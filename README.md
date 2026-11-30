@@ -87,6 +87,7 @@ node scripts/bump_version.js 20261124_v142
 * Kiến trúc hệ thống, CSDL & API: [ARCHITECTURE.md](ARCHITECTURE.md)
 * Quy chuẩn giao diện UI/UX: [DESIGN.md](DESIGN.md)
 * Nhật ký phát hành & danh sách task: [PROGRESS.md](PROGRESS.md) · [TASKS.md](TASKS.md) · [docs/TIEN_DO.md](docs/TIEN_DO.md)
+* Tài chính, đối soát 3 nguồn, RBAC & nhật ký Admin (Tab 5, 7–11): [docs/NGUOI_3_TAI_CHINH_BAO_MAT.md](docs/NGUOI_3_TAI_CHINH_BAO_MAT.md)
 
 ---
 
