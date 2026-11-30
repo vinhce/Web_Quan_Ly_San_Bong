@@ -510,3 +510,20 @@ select.input-field.text-xs {
 @media (max-width: 640px) {
   .vn-dp-day, .vn-dp-quick-btn, .vn-dp-nav-btn { min-height: 44px; }
 }
+
+/* CLS prevention: reserve heights for dynamically hydrated sections */
+#featured-pitches-grid {
+  min-height: 444px;
+}
+
+#vouchers-list {
+  min-height: 176px;
+}
+
+#home-reviews-grid {
+  min-height: 128px;
+}
+
+#app-footer {
+  min-height: 320px;
+}

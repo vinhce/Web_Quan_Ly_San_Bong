@@ -88,9 +88,8 @@ body {
   top: 0;
   z-index: 50;
   width: 100%;
-  min-height: 64px;
+  min-height: 73px;
   background-color: #FFFFFF;
-  border-bottom: 1px solid #E2E8F0;
 }
 
 .font-heading {

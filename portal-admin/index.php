@@ -112,7 +112,7 @@ $currentUserJson = json_encode($safeUserPayload, JSON_HEX_TAG | JSON_HEX_APOS | 
     })();
   </script>
   <link rel="stylesheet" href="<?php echo $basePath; ?>/css/tailwind.generated.css?v=20261127_v144">
-  <link rel="stylesheet" href="<?php echo $basePath; ?>/css/style.css?v=20261130_v146">
+  <link rel="stylesheet" href="<?php echo $basePath; ?>/css/style.css?v=20261130_v147">
 <style>
     @keyframes qrLaserAnim {
       0% { top: 12%; opacity: 0.7; }
