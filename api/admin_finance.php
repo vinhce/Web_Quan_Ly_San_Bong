@@ -128,7 +128,8 @@ if ($action === 'pending_deposits') {
         $mgr = require_manager_or_admin($pdo);
 
         if ($method === 'GET') {
-            $statusFilter = sanitize_string($_GET['status'] ?? 'pending', 20);
+            // UI Tab 7 gửi tham số `filter` (pending/resolved/all); giữ tương thích `status` cho client cũ
+            $statusFilter = sanitize_string($_GET['status'] ?? $_GET['filter'] ?? 'pending', 20);
             $whereSql = '';
             $params = [];
 
