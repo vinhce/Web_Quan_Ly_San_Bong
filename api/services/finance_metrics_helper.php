@@ -5,6 +5,16 @@ declare(strict_types=1);
  * Shared Finance Metrics & Shift Cash Helper (Single Source of Truth across Tab 1 Overview, Tab 8 Shifts, Tab 9 Reports)
  */
 
+/**
+ * Kiểm tra chuỗi ngày YYYY-MM-DD có tồn tại thật (chặn 2026-02-31, 2026-13-01...).
+ */
+function finance_is_valid_ymd(string $date): bool {
+    if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $date, $m)) {
+        return false;
+    }
+    return checkdate((int)$m[2], (int)$m[3], (int)$m[1]);
+}
+
 function finance_is_cash_method(?string $method): bool {
     return mb_stripos((string)$method, 'Tiền mặt') !== false;
 }
