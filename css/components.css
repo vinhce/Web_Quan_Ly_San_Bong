@@ -444,3 +444,69 @@ select.input-field.text-xs {
     color: #334155;
   }
 }
+
+.sb-fab-hidden {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+/* ==========================================================================
+   Vietnamese Datepicker (.vn-dp-*) - static CSS (avoids runtime <style> inject)
+   ========================================================================== */
+.vn-dp-wrap { position: relative; display: block; width: 100%; }
+.vn-dp-field { position: relative; display: flex; align-items: center; width: 100%; }
+.vn-dp-text {
+  width: 100%; min-height: 44px; padding-right: 44px !important;
+  font-variant-numeric: tabular-nums;
+}
+.vn-dp-btn {
+  position: absolute; right: 0; top: 0; bottom: 0; width: 44px; min-height: 44px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; border: none; color: #475569; cursor: pointer;
+  border-radius: 0 0.5rem 0.5rem 0;
+}
+.vn-dp-btn:hover { color: #15803D; background: #ECFDF3; }
+.vn-dp-btn:focus-visible, .vn-dp-text:focus-visible, .vn-dp-popover button:focus-visible {
+  outline: 2px solid #16A34A; outline-offset: 2px;
+}
+.vn-dp-popover {
+  position: absolute; left: 0; top: calc(100% + 6px); z-index: 9999;
+  width: 296px; max-width: calc(100vw - 24px);
+  background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 0.75rem;
+  box-shadow: 0 14px 36px -8px rgba(15, 23, 42, 0.22);
+  padding: 12px; color: #0F172A; font-family: inherit;
+}
+.vn-dp-popover.vn-dp-align-right { left: auto; right: 0; }
+.vn-dp-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.vn-dp-nav-btn {
+  width: 36px; height: 36px; min-width: 36px; min-height: 36px;
+  border-radius: 0.5rem; border: 1px solid #E2E8F0; background: #F8FAFC;
+  color: #0F172A; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+}
+.vn-dp-nav-btn:hover { background: #ECFDF3; color: #15803D; border-color: #86EFAC; }
+.vn-dp-title { font-size: 13px; font-weight: 800; color: #0F172A; }
+.vn-dp-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; text-align: center; }
+.vn-dp-wk { font-size: 11px; font-weight: 700; color: #64748B; padding: 4px 0; }
+.vn-dp-day {
+  min-height: 36px; border-radius: 0.5rem; border: 1px solid transparent;
+  background: transparent; color: #0F172A; font-size: 12px; font-weight: 600;
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+.vn-dp-day:hover:not(:disabled) { background: #ECFDF3; color: #15803D; border-color: #86EFAC; }
+.vn-dp-day.is-today { border-color: #16A34A; color: #15803D; font-weight: 800; }
+.vn-dp-day.is-selected { background: #16A34A !important; color: #FFFFFF !important; font-weight: 800; }
+.vn-dp-day:disabled { color: #CBD5E1; cursor: not-allowed; text-decoration: line-through; }
+.vn-dp-quick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid #F1F5F9; }
+.vn-dp-quick-btn {
+  min-height: 36px; padding: 4px 6px; border-radius: 0.5rem;
+  border: 1px solid #BBF7D0; background: #ECFDF3; color: #15803D;
+  font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap;
+}
+.vn-dp-quick-btn:hover:not(:disabled) { background: #16A34A; color: #FFFFFF; border-color: #16A34A; }
+.vn-dp-quick-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.vn-dp-error { font-size: 11px; font-weight: 600; color: #DC2626; margin-top: 4px; }
+@media (max-width: 640px) {
+  .vn-dp-day, .vn-dp-quick-btn, .vn-dp-nav-btn { min-height: 44px; }
+}

@@ -818,10 +818,10 @@ function initBookingPage() {
   }
 }
 
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', initBookingPage);
-} else {
+if (document.readyState === 'complete') {
   initBookingPage();
+} else {
+  document.addEventListener('DOMContentLoaded', initBookingPage);
 }
 
 function renderPitchTypeSelector() {

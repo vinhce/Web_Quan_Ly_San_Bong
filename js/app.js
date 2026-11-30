@@ -46,14 +46,21 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }))
   });
 
+  let _lastNavbarHtml = '';
+  let _lastFooterHtml = '';
+
   function renderShellNavbar() {
     const currentUI = window.SanBongUI || ui;
     const navPlaceholder = document.getElementById('app-navbar');
     if (navPlaceholder && currentUI.renderNavbar) {
       const activePage = navPlaceholder.dataset ? navPlaceholder.dataset.activePage : navPlaceholder.getAttribute?.('data-active-page');
-      navPlaceholder.innerHTML = activePage
+      const nextHtml = activePage
         ? currentUI.renderNavbar(activePage)
         : currentUI.renderNavbar();
+      if (nextHtml !== _lastNavbarHtml) {
+        _lastNavbarHtml = nextHtml;
+        navPlaceholder.innerHTML = nextHtml;
+      }
     }
 
     if (!window._sbUserMenuBound && typeof document !== 'undefined') {
@@ -92,7 +99,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const currentUI = window.SanBongUI || ui;
     const footerPlaceholder = document.getElementById('app-footer');
     if (footerPlaceholder && currentUI.renderFooter) {
-      footerPlaceholder.innerHTML = currentUI.renderFooter();
+      const nextHtml = currentUI.renderFooter();
+      if (nextHtml !== _lastFooterHtml) {
+        _lastFooterHtml = nextHtml;
+        footerPlaceholder.innerHTML = nextHtml;
+      }
     }
   }
 
@@ -113,9 +124,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initAppShell);
-  } else {
+  if (document.readyState === 'complete') {
     initAppShell();
+  } else {
+    document.addEventListener('DOMContentLoaded', initAppShell);
   }
 })();

@@ -2,6 +2,10 @@
 (function () {
   'use strict';
 
+  let lastFeaturedSignature = '';
+  let lastVouchersSignature = '';
+  let lastPricingSignature = '';
+
   function initHomePage() {
     const app = window.SanBongApp;
     const db = window.SanBongDB || app?.SanBongDB;
@@ -72,6 +76,9 @@
         const activeVouchers = currentVouchers.filter(v => v.isActive !== false);
         const monthlyVoucher = activeVouchers.find(v => String(v.code || '').toUpperCase() === 'DATTHANG15');
         const regularVouchers = activeVouchers.filter(v => String(v.code || '').toUpperCase() !== 'DATTHANG15');
+        const vSig = activeVouchers.map(v => `${v.code}:${v.minOrder}:${v.description || ''}`).join('|');
+        if (vSig === lastVouchersSignature && vouchersContainer.childElementCount > 0) return;
+        lastVouchersSignature = vSig;
         const pkg3m = db?.getPackagePromotion ? db.getPackagePromotion(12) : window.SanBongData?.PACKAGE_PROMOTIONS?.[12];
         const discountPct = pkg3m?.discountRate ? Math.round(pkg3m.discountRate * 100) : 15;
         const giftValueText = app.formatVND(pkg3m?.perMatchGiftValue || 390000);
@@ -264,7 +271,10 @@
       `;
     }).filter(Boolean).join('');
 
-    if (rowsHtml) tbody.innerHTML = rowsHtml;
+    if (rowsHtml && rowsHtml !== lastPricingSignature) {
+      lastPricingSignature = rowsHtml;
+      tbody.innerHTML = rowsHtml;
+    }
   }
 
   function renderReviewsFallback(container, isError) {
@@ -342,9 +352,18 @@
 
     const featuredPitches = allPitches.filter(p => p.status !== 'Ẩn' && p.status !== 'Bảo trì' && !p.inMaintenance);
     if (featuredPitches.length === 0) {
+      lastFeaturedSignature = 'EMPTY';
       grid.innerHTML = `<div class="w-full py-10 text-center text-sm text-[#64748B]">Hiện chưa có sân đang mở đặt.</div>`;
       return;
     }
+
+    const featuredSig = featuredPitches
+      .map(p => `${p.id}:${p.name}:${p.status}:${p.basePrice}:${p.rating || 0}:${p.reviewCount || 0}`)
+      .join('|');
+    if (featuredSig === lastFeaturedSignature && grid.childElementCount > 0) {
+      return;
+    }
+    lastFeaturedSignature = featuredSig;
 
     grid.innerHTML = featuredPitches.map(p => {
       const safeId = esc(p.id);
@@ -487,6 +506,7 @@
 
   function setupCarousel(grid) {
     if (!grid) return;
+    let controlsRaf = 0;
     const updateCarouselControls = () => {
       const maxScroll = grid.scrollWidth - grid.clientWidth;
       const isAtStart = grid.scrollLeft <= 10;
@@ -518,6 +538,13 @@
         }
       }
     };
+    const scheduleControlsUpdate = () => {
+      if (controlsRaf) return;
+      controlsRaf = requestAnimationFrame(() => {
+        controlsRaf = 0;
+        updateCarouselControls();
+      });
+    };
 
     const scrollCarousel = (direction) => {
       const card = grid.querySelector('.ui-card');
@@ -543,15 +570,18 @@
       }
     });
 
-    grid.addEventListener('scroll', updateCarouselControls, { passive: true });
-    window.addEventListener('resize', updateCarouselControls, { passive: true });
-    setTimeout(updateCarouselControls, 100);
+    if (!grid._carouselBound) {
+      grid._carouselBound = true;
+      grid.addEventListener('scroll', scheduleControlsUpdate, { passive: true });
+      window.addEventListener('resize', scheduleControlsUpdate, { passive: true });
+    }
+    scheduleControlsUpdate();
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initHomePage);
-  } else {
+  if (document.readyState === 'complete') {
     initHomePage();
+  } else {
+    document.addEventListener('DOMContentLoaded', initHomePage);
   }
 })();
 

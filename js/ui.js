@@ -305,115 +305,6 @@ function handleLogout() {
       </div>
 
       <!-- FLOATING QUICK ACTIONS (ZALO & HOTLINE) -->
-      <style id="zalo-floating-motion-style">
-        .zalo-floating-btn {
-          position: relative;
-          box-shadow: 0 4px 16px rgba(0, 104, 255, 0.45);
-          transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s ease;
-        }
-        .zalo-floating-btn:hover {
-          transform: scale(1.15) !important;
-          box-shadow: 0 6px 22px rgba(0, 104, 255, 0.65);
-        }
-        .zalo-icon-inner {
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          animation: zaloWiggle 2.6s infinite ease-in-out;
-          transform-origin: center center;
-        }
-        .zalo-pulse-ring {
-          position: absolute;
-          inset: -4px;
-          border-radius: 9999px;
-          background: rgba(0, 104, 255, 0.45);
-          animation: zaloPulseRing 2s infinite cubic-bezier(0.24, 0, 0.38, 1);
-          z-index: 1;
-          pointer-events: none;
-        }
-        .zalo-pulse-wave {
-          position: absolute;
-          inset: -10px;
-          border-radius: 9999px;
-          border: 2px solid rgba(0, 104, 255, 0.35);
-          animation: zaloPulseWave 2s infinite cubic-bezier(0.24, 0, 0.38, 1);
-          animation-delay: 0.4s;
-          z-index: 1;
-          pointer-events: none;
-        }
-        @keyframes zaloWiggle {
-          0%, 100% { transform: scale(1) rotate(0deg); }
-          8%, 22% { transform: scale(1.12) rotate(-12deg); }
-          15%, 28% { transform: scale(1.12) rotate(12deg); }
-          35% { transform: scale(1.05) rotate(0deg); }
-          45% { transform: scale(1) rotate(0deg); }
-        }
-        @keyframes zaloPulseRing {
-          0% { transform: scale(0.9); opacity: 0.85; }
-          70% { transform: scale(1.35); opacity: 0; }
-          100% { transform: scale(1.4); opacity: 0; }
-        }
-        @keyframes zaloPulseWave {
-          0% { transform: scale(0.85); opacity: 0.9; }
-          80% { transform: scale(1.5); opacity: 0; }
-          100% { transform: scale(1.6); opacity: 0; }
-        }
-
-        /* Hotline Floating Motion */
-        .hotline-floating-btn {
-          position: relative;
-          box-shadow: 0 4px 16px rgba(22, 163, 74, 0.45);
-          transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s ease;
-        }
-        .hotline-floating-btn:hover {
-          transform: scale(1.15) !important;
-          box-shadow: 0 6px 22px rgba(22, 163, 74, 0.65);
-        }
-        .hotline-icon-inner {
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          animation: phoneRing 2.6s infinite ease-in-out;
-          animation-delay: 1.3s;
-          transform-origin: center center;
-        }
-        .hotline-pulse-ring {
-          position: absolute;
-          inset: -4px;
-          border-radius: 9999px;
-          background: rgba(22, 163, 74, 0.45);
-          animation: hotlinePulseRing 2s infinite cubic-bezier(0.24, 0, 0.38, 1);
-          z-index: 1;
-          pointer-events: none;
-        }
-        .hotline-pulse-wave {
-          position: absolute;
-          inset: -10px;
-          border-radius: 9999px;
-          border: 2px solid rgba(22, 163, 74, 0.35);
-          animation: hotlinePulseWave 2s infinite cubic-bezier(0.24, 0, 0.38, 1);
-          animation-delay: 0.4s;
-          z-index: 1;
-          pointer-events: none;
-        }
-        @keyframes phoneRing {
-          0%, 100% { transform: scale(1) rotate(0deg); }
-          8%, 22% { transform: scale(1.15) rotate(-15deg); }
-          15%, 28% { transform: scale(1.15) rotate(15deg); }
-          35% { transform: scale(1.05) rotate(0deg); }
-          45% { transform: scale(1) rotate(0deg); }
-        }
-        @keyframes hotlinePulseRing {
-          0% { transform: scale(0.9); opacity: 0.85; }
-          70% { transform: scale(1.35); opacity: 0; }
-          100% { transform: scale(1.4); opacity: 0; }
-        }
-        @keyframes hotlinePulseWave {
-          0% { transform: scale(0.85); opacity: 0.9; }
-          80% { transform: scale(1.5); opacity: 0; }
-          100% { transform: scale(1.6); opacity: 0; }
-        }
-      </style>
       ${(() => {
         const p = (typeof window !== 'undefined' && window.location && window.location.pathname) ? window.location.pathname.toLowerCase() : '';
         if (/(?:\/|^)(booking|checkout|login|forgot-password)(?:\.html|\/|$)/.test(p)) return '';
@@ -833,17 +724,20 @@ Hệ thống áp dụng các biện pháp mã hóa đường truyền HTTPS/TLS,
       try {
         const suspicious = document.querySelectorAll('iframe, [id*="chat"], [class*="chat"], [id*="widget"]');
         suspicious.forEach(el => {
-          const t = (el.innerText || el.textContent || '').trim();
+          const t = (el.textContent || '').trim();
           if (/blocked/i.test(t) || t === 'hi' || /hi\s*[-—]\s*blocked/i.test(t)) {
             el.classList.add('hidden');
             el.style.display = 'none';
           }
         });
+        let fabRafId = 0;
         const syncFabVisibility = () => {
           const fab = document.getElementById('sb-floating-contact');
           if (!fab) return;
-          fab.style.display = '';
           const rFab = fab.getBoundingClientRect();
+          const winW = window.innerWidth;
+          const winH = window.innerHeight;
+          const scrollY = window.scrollY;
           const pad = 10;
           const overlapsRect = (rect) => {
             if (!rect || (rect.width === 0 && rect.height === 0)) return false;
@@ -855,36 +749,40 @@ Hệ thống áp dụng các biện pháp mã hóa đường truyền HTTPS/TLS,
             );
           };
 
-          let shouldHide = false;
           const heroBtn = document.getElementById('hero-submit-btn');
-          if (heroBtn && overlapsRect(heroBtn.getBoundingClientRect())) {
+          const rHero = heroBtn ? heroBtn.getBoundingClientRect() : null;
+          const vouchersList = winW < 640 ? document.getElementById('vouchers-list') : null;
+          const rV = vouchersList ? vouchersList.getBoundingClientRect() : null;
+          const docEl = document.documentElement;
+          const docScrollH = docEl ? docEl.scrollHeight : 0;
+
+          let shouldHide = false;
+          if (rHero && overlapsRect(rHero)) {
             shouldHide = true;
           }
-          if (!shouldHide && window.innerWidth < 640) {
-            const vouchersList = document.getElementById('vouchers-list');
-            if (vouchersList) {
-              const rV = vouchersList.getBoundingClientRect();
-              if (rV.top <= rFab.bottom + pad && rV.bottom >= rFab.top - pad) {
-                shouldHide = true;
-              }
+          if (!shouldHide && rV) {
+            if (rV.top <= rFab.bottom + pad && rV.bottom >= rFab.top - pad) {
+              shouldHide = true;
             }
           }
-          if (!shouldHide) {
-            const docEl = document.documentElement;
-            if (docEl && docEl.scrollHeight > window.innerHeight + 120) {
-              if (window.innerHeight + window.scrollY >= docEl.scrollHeight - 80) {
-                shouldHide = true;
-              }
+          if (!shouldHide && docScrollH > winH + 120) {
+            if (winH + scrollY >= docScrollH - 80) {
+              shouldHide = true;
             }
           }
-          if (shouldHide) {
-            fab.style.display = 'none';
-          }
+          fab.classList.toggle('sb-fab-hidden', shouldHide);
         };
-        window._sbSyncFabVisibility = syncFabVisibility;
-        syncFabVisibility();
-        window.addEventListener('scroll', syncFabVisibility, { passive: true });
-        window.addEventListener('resize', syncFabVisibility, { passive: true });
+        const scheduleSyncFab = () => {
+          if (fabRafId) return;
+          fabRafId = requestAnimationFrame(() => {
+            fabRafId = 0;
+            syncFabVisibility();
+          });
+        };
+        window._sbSyncFabVisibility = scheduleSyncFab;
+        scheduleSyncFab();
+        window.addEventListener('scroll', scheduleSyncFab, { passive: true });
+        window.addEventListener('resize', scheduleSyncFab, { passive: true });
       } catch (e) {}
     });
   }

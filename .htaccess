@@ -107,15 +107,31 @@ LimitRequestBody 10485760
         Header set Expires "0"
     </FilesMatch>
 
-    # Cho phép cache trình duyệt cho tài nguyên tĩnh có versioning ?v= (giảm số request đồng thời chống 503)
-    <FilesMatch "\.(js|css|svg|ico|png|jpg|jpeg|webp|woff2?)$">
-        Header set Cache-Control "public, max-age=86400, must-revalidate"
+    # Cho phép cache dài hạn (1 năm immutable) cho tài nguyên tĩnh có versioning ?v= (tối ưu PageSpeed Insights)
+    <FilesMatch "\.(woff2?|ttf|eot|svg|ico|png|jpe?g|webp|avif|gif)$">
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </FilesMatch>
+    <FilesMatch "\.(js|css)$">
+        Header set Cache-Control "public, max-age=31536000, immutable"
     </FilesMatch>
 
     # Đảm bảo các trang lỗi & riêng tư nếu truy cập trực tiếp file HTML vẫn có X-Robots-Tag: noindex
     <FilesMatch "^(403|404|500|checkout|success|history|login|forgot-password)\.html$">
         Header always set X-Robots-Tag "noindex, nofollow"
     </FilesMatch>
+</IfModule>
+
+<IfModule mod_expires.c>
+    ExpiresActive On
+    ExpiresByType text/css "access plus 1 year"
+    ExpiresByType application/javascript "access plus 1 year"
+    ExpiresByType application/x-javascript "access plus 1 year"
+    ExpiresByType font/woff2 "access plus 1 year"
+    ExpiresByType image/svg+xml "access plus 1 year"
+    ExpiresByType image/x-icon "access plus 1 year"
+    ExpiresByType image/png "access plus 1 year"
+    ExpiresByType image/jpeg "access plus 1 year"
+    ExpiresByType image/webp "access plus 1 year"
 </IfModule>
 
 # 6. UTF-8 mặc định

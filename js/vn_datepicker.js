@@ -93,6 +93,7 @@
 
   function injectStyles() {
     if (document.getElementById('vn-dp-styles')) return;
+    if (document.querySelector('link[href*="site.min.css"], link[href*="style.css"], link[href*="components.css"]')) return;
     const style = document.createElement('style');
     style.id = 'vn-dp-styles';
     style.textContent = `
@@ -504,9 +505,9 @@
     vnToISO
   };
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => initAll(document));
-  } else {
+  if (document.readyState === 'complete') {
     initAll(document);
+  } else {
+    document.addEventListener('DOMContentLoaded', () => initAll(document));
   }
 })();

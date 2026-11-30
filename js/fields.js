@@ -87,10 +87,10 @@ function initFieldsPage() {
   }
 }
 
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', initFieldsPage);
-} else {
+if (document.readyState === 'complete') {
   initFieldsPage();
+} else {
+  document.addEventListener('DOMContentLoaded', initFieldsPage);
 }
 
 function syncFieldsBreadcrumb(typeVal) {
