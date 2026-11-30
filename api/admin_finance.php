@@ -61,7 +61,13 @@ function handle_admin_pending_deposits(PDO $pdo, ?array $actor = null): void {
                 if ($tx) {
                     $txAmt = (int)($tx['transfer_amount'] ?? 0);
                     $mStatus = (string)($tx['match_status'] ?? '');
-                    if ($mStatus === 'matched' || $mStatus === 'overpaid' || ($txAmt >= $amt && $amt > 0)) {
+                    if ($mStatus === 'ignored') {
+                        // Giao dịch đã bị Quản lý đánh dấu bỏ qua (CK nhầm/hoàn tiền) => không tính là đã nhận tiền,
+                        // phải kiểm tra trước khi so sánh số tiền
+                        $txAmt = 0;
+                        $txStatus = 'missing';
+                        $txLabel = 'Chưa thấy tiền';
+                    } elseif ($mStatus === 'matched' || $mStatus === 'overpaid' || ($txAmt >= $amt && $amt > 0)) {
                         $txStatus = 'matched';
                         $txLabel = ($txAmt > $amt && $amt > 0) ? 'Nhận thừa' : 'Đã nhận đủ';
                     } elseif ($mStatus === 'underpaid' || ($txAmt > 0 && $txAmt < $amt)) {
@@ -69,11 +75,6 @@ function handle_admin_pending_deposits(PDO $pdo, ?array $actor = null): void {
                         $txLabel = 'Nhận thiếu';
                     } elseif ($mStatus === 'unmatched') {
                         $txStatus = 'unmatched';
-                        $txLabel = 'Chưa thấy tiền';
-                    } elseif ($mStatus === 'ignored') {
-                        // Giao dịch đã bị Quản lý đánh dấu bỏ qua (CK nhầm/hoàn tiền) => không tính là đã nhận tiền
-                        $txAmt = 0;
-                        $txStatus = 'missing';
                         $txLabel = 'Chưa thấy tiền';
                     } else {
                         $txStatus = 'matched';
