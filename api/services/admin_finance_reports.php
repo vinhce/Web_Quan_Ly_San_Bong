@@ -457,10 +457,10 @@ function handle_admin_finance_reports(string $action, string $method, PDO $pdo, 
     $toDate   = sanitize_string($_GET['to'] ?? $data['to'] ?? '', 15);
     $format   = strtolower(sanitize_string($_GET['format'] ?? $data['format'] ?? 'csv', 10));
 
-    if ($fromDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $fromDate)) {
+    if ($fromDate !== '' && !finance_is_valid_ymd($fromDate)) {
         $fromDate = '';
     }
-    if ($toDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $toDate)) {
+    if ($toDate !== '' && !finance_is_valid_ymd($toDate)) {
         $toDate = '';
     }
     if ($fromDate !== '' && $toDate !== '' && $fromDate > $toDate) {

@@ -6,6 +6,8 @@ if (!defined('SANBONG_ADMIN_ROUTER')) {
     exit;
 }
 
+require_once __DIR__ . '/finance_metrics_helper.php';
+
 function handle_admin_maintenance_vouchers(string $action, string $method, PDO $pdo, array $data, array $actor): bool {
     // 5.4 Vouchers: Danh sách
     if ($action === 'get_vouchers') {
@@ -75,10 +77,10 @@ function handle_admin_maintenance_vouchers(string $action, string $method, PDO $
         $validFrom = !empty($data['valid_from']) ? trim(sanitize_string((string)$data['valid_from'], 15)) : null;
         $validTo = !empty($data['valid_to']) ? trim(sanitize_string((string)$data['valid_to'], 15)) : null;
 
-        if ($validFrom !== null && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $validFrom)) {
+        if ($validFrom !== null && !finance_is_valid_ymd($validFrom)) {
             json_error('Ngày bắt đầu (valid_from) không hợp lệ (YYYY-MM-DD).', 400, 'ERR_INVALID_DATE_RANGE');
         }
-        if ($validTo !== null && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $validTo)) {
+        if ($validTo !== null && !finance_is_valid_ymd($validTo)) {
             json_error('Ngày kết thúc (valid_to) không hợp lệ (YYYY-MM-DD).', 400, 'ERR_INVALID_DATE_RANGE');
         }
         if ($validFrom !== null && $validTo !== null && $validTo < $validFrom) {
@@ -255,6 +257,9 @@ function handle_admin_maintenance_vouchers(string $action, string $method, PDO $
         }
         $stmt = $pdo->prepare("DELETE FROM vouchers WHERE code = ?");
         $stmt->execute([$code]);
+        if ($stmt->rowCount() === 0) {
+            json_error("Không tìm thấy mã voucher {$code}.", 404, 'ERR_VOUCHER_NOT_FOUND');
+        }
         write_audit_log($pdo, 'VOUCHER_DELETE', "Voucher: {$code}", null, "Xóa voucher {$code}", $mgr, 'voucher');
         json_response(['success' => true, 'message' => "Đã xóa voucher {$code}!"]);
         return true;

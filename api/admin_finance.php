@@ -61,7 +61,13 @@ function handle_admin_pending_deposits(PDO $pdo, ?array $actor = null): void {
                 if ($tx) {
                     $txAmt = (int)($tx['transfer_amount'] ?? 0);
                     $mStatus = (string)($tx['match_status'] ?? '');
-                    if ($mStatus === 'matched' || $mStatus === 'overpaid' || ($txAmt >= $amt && $amt > 0)) {
+                    if ($mStatus === 'ignored') {
+                        // Giao dịch đã bị Quản lý đánh dấu bỏ qua (CK nhầm/hoàn tiền) => không tính là đã nhận tiền,
+                        // phải kiểm tra trước khi so sánh số tiền
+                        $txAmt = 0;
+                        $txStatus = 'missing';
+                        $txLabel = 'Chưa thấy tiền';
+                    } elseif ($mStatus === 'matched' || $mStatus === 'overpaid' || ($txAmt >= $amt && $amt > 0)) {
                         $txStatus = 'matched';
                         $txLabel = ($txAmt > $amt && $amt > 0) ? 'Nhận thừa' : 'Đã nhận đủ';
                     } elseif ($mStatus === 'underpaid' || ($txAmt > 0 && $txAmt < $amt)) {
@@ -123,7 +129,8 @@ if ($action === 'pending_deposits') {
         $mgr = require_manager_or_admin($pdo);
 
         if ($method === 'GET') {
-            $statusFilter = sanitize_string($_GET['status'] ?? 'pending', 20);
+            // UI Tab 7 gửi tham số `filter` (pending/resolved/all); giữ tương thích `status` cho client cũ
+            $statusFilter = sanitize_string($_GET['status'] ?? $_GET['filter'] ?? 'pending', 20);
             $whereSql = '';
             $params = [];
 
@@ -214,8 +221,9 @@ if ($action === 'pending_deposits') {
                         $newPaid = max((int)($booking['paid_amount'] ?? 0), $txAmt);
                     } else {
                         if ($prevMatched !== '' && $prevMatched !== $booking['code']) {
-                            $revStmt = $pdo->prepare("UPDATE bookings SET paid_amount = GREATEST(0, paid_amount - ?), remaining_amount = GREATEST(0, total_price - GREATEST(0, paid_amount - ?)) WHERE code = ?");
-                            $revStmt->execute([$txAmt, $txAmt, $prevMatched]);
+                            $revStmt = $pdo->prepare("UPDATE bookings SET paid_amount = GREATEST(0, paid_amount - ?), remaining_amount = GREATEST(0, total_price - paid_amount) WHERE code = ?");
+                            // MySQL gán SET từ trái sang phải: paid_amount ở vế sau đã là giá trị mới => không trừ txAmt lần 2
+                            $revStmt->execute([$txAmt, $prevMatched]);
                         }
                         $newPaid = max(0, (int)($booking['paid_amount'] ?? 0)) + $txAmt;
                     }
@@ -294,15 +302,30 @@ if ($action === 'pending_deposits') {
                     json_error('Vui lòng nhập ghi chú mô tả cách xử lý giao dịch (VD: Đã hoàn tiền thừa / CK nhầm)!', 400, 'ERR_NOTE_REQUIRED');
                 }
 
-                $txStmt = $pdo->prepare("SELECT * FROM bank_transactions WHERE id = ? LIMIT 1");
-                $txStmt->execute([$txId]);
-                $tx = $txStmt->fetch();
-                if (!$tx) {
-                    json_error('Không tìm thấy giao dịch tương ứng.', 404, 'ERR_TX_NOT_FOUND');
-                }
+                $pdo->beginTransaction();
+                try {
+                    $txStmt = $pdo->prepare("SELECT * FROM bank_transactions WHERE id = ? LIMIT 1 FOR UPDATE");
+                    $txStmt->execute([$txId]);
+                    $tx = $txStmt->fetch();
+                    if (!$tx) {
+                        $pdo->rollBack();
+                        json_error('Không tìm thấy giao dịch tương ứng.', 404, 'ERR_TX_NOT_FOUND');
+                    }
+                    // Không cho đổi trạng thái giao dịch đã khớp/đã xử lý (tránh lệch paid_amount của đơn đã gán)
+                    if (in_array($tx['match_status'] ?? '', ['matched', 'resolved', 'ignored'], true)) {
+                        $pdo->rollBack();
+                        json_error('Giao dịch này đã được đối soát/xử lý trước đó.', 400, 'ERR_TX_ALREADY_RESOLVED');
+                    }
 
-                $updTx = $pdo->prepare("UPDATE bank_transactions SET match_status = ?, resolved_by = ?, resolved_note = ?, resolved_at = NOW() WHERE id = ?");
-                $updTx->execute([$resStatus, (int)$mgr['id'], $note, $txId]);
+                    $updTx = $pdo->prepare("UPDATE bank_transactions SET match_status = ?, resolved_by = ?, resolved_note = ?, resolved_at = NOW() WHERE id = ?");
+                    $updTx->execute([$resStatus, (int)$mgr['id'], $note, $txId]);
+                    $pdo->commit();
+                } catch (Exception $txEx) {
+                    if ($pdo->inTransaction()) {
+                        $pdo->rollBack();
+                    }
+                    throw $txEx;
+                }
 
                 write_audit_log(
                     $pdo,
@@ -359,11 +382,11 @@ if ($action === 'pending_deposits') {
 
         $where = ["1=1"];
         $params = [];
-        if ($fromDate !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $fromDate)) {
+        if ($fromDate !== '' && finance_is_valid_ymd($fromDate)) {
             $where[] = "expense_date >= ?";
             $params[] = $fromDate;
         }
-        if ($toDate !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $toDate)) {
+        if ($toDate !== '' && finance_is_valid_ymd($toDate)) {
             $where[] = "expense_date <= ?";
             $params[] = $toDate;
         }
@@ -432,7 +455,7 @@ if ($action === 'pending_deposits') {
             json_error('Số tiền chi tối thiểu 1.000đ.', 400, 'ERR_INVALID_AMOUNT');
         }
         $date = sanitize_string($data['expense_date'] ?? date('Y-m-d'), 15);
-        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+        if (!finance_is_valid_ymd($date)) {
             json_error('Ngày chi không hợp lệ.', 400, 'ERR_INVALID_DATE');
         }
         $payer = sanitize_string($data['payer_name'] ?? ($mgr['full_name'] ?? 'Ban Quản Trị Sân'), 100);
@@ -488,11 +511,17 @@ if ($action === 'pending_deposits') {
             json_error('Số tiền chi tối thiểu 1.000đ.', 400, 'ERR_INVALID_AMOUNT');
         }
         $date = sanitize_string($data['expense_date'] ?? date('Y-m-d'), 15);
-        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+        if (!finance_is_valid_ymd($date)) {
             json_error('Ngày chi không hợp lệ.', 400, 'ERR_INVALID_DATE');
         }
         $payer = sanitize_string($data['payer_name'] ?? ($mgr['full_name'] ?? 'Ban Quản Trị Sân'), 100);
         $note = sanitize_string($data['receipt_note'] ?? '', 255);
+
+        $existStmt = $pdo->prepare("SELECT id FROM expenses WHERE id = ? LIMIT 1");
+        $existStmt->execute([$id]);
+        if (!$existStmt->fetchColumn()) {
+            json_error("Không tìm thấy khoản chi #{$id}.", 404, 'ERR_EXPENSE_NOT_FOUND');
+        }
 
         $stmt = $pdo->prepare("
             UPDATE expenses
@@ -518,6 +547,9 @@ if ($action === 'pending_deposits') {
         }
         $stmt = $pdo->prepare("DELETE FROM expenses WHERE id = ?");
         $stmt->execute([$id]);
+        if ($stmt->rowCount() === 0) {
+            json_error("Không tìm thấy khoản chi #{$id}.", 404, 'ERR_EXPENSE_NOT_FOUND');
+        }
         write_audit_log($pdo, 'EXPENSE_DELETE', "EXP-#{$id}", null, "Xóa khoản chi #{$id}", $mgr);
         json_response(['success' => true, 'message' => "Đã xóa khoản chi!"]);
     }

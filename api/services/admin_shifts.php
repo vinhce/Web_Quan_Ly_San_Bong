@@ -824,8 +824,16 @@ function handle_admin_shifts(PDO $pdo, string $method, array $data, array $actor
                     ? (float)$shift['staff_counted_cash']
                     : ($shift['actual_cash_received'] !== null ? (float)$shift['actual_cash_received'] : null);
 
-                $actualCash = isset($data['actual_cash_received']) && $data['actual_cash_received'] !== ''
-                    ? (float)$data['actual_cash_received']
+                $rawActual = $data['actual_cash_received'] ?? null;
+                if (is_string($rawActual)) {
+                    $rawActual = trim($rawActual);
+                }
+                if ($rawActual !== null && $rawActual !== '' && !is_numeric($rawActual)) {
+                    $pdo->rollBack();
+                    json_error('Số tiền thực nhận không hợp lệ.', 400, 'ERR_INVALID_ACTUAL_CASH');
+                }
+                $actualCash = ($rawActual !== null && $rawActual !== '')
+                    ? (float)$rawActual
                     : (float)($origStaffCount ?? ((int)$shift['cash_total'] + (int)($shift['initial_cash'] ?? 0)));
 
                 if ($actualCash < 0) {
@@ -922,12 +930,12 @@ function handle_admin_shifts(PDO $pdo, string $method, array $data, array $actor
 
                 if (abs($discrepancy) > 0.0001 && function_exists('send_telegram_notification')) {
                     $tgMsg = "🚨 <b>CẢNH BÁO CHÊNH LỆCH TIỀN MẶT CA TRỰC</b>\n"
-                           . "• Ca trực: <b>SHIFT-{$shiftId}</b> (NV: {$shift['staff_name']})\n"
+                           . "• Ca trực: <b>SHIFT-{$shiftId}</b> (NV: " . tg_escape($shift['staff_name'] ?? '') . ")\n"
                            . "• Hệ thống tính: <b>" . number_format((int)$shift['cash_total']) . " đ</b>\n"
                            . "• Tiền đầu ca: <b>" . number_format((int)$shift['initial_cash']) . " đ</b>\n"
                            . "• Thực nhận: <b>" . number_format((int)round($actualCash)) . " đ</b>\n"
                            . "• Chênh lệch: <b>" . ($discrepancy > 0 ? '+' : '') . number_format((int)round($discrepancy)) . " đ</b>\n"
-                           . "• Quản lý duyệt: " . ($mgr['full_name'] ?? $mgr['username'] ?? 'Quản lý');
+                           . "• Quản lý duyệt: " . tg_escape($mgr['full_name'] ?? $mgr['username'] ?? 'Quản lý');
                     send_telegram_notification($tgMsg, 'shift_diff', $pdo);
                 }
 
