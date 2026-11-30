@@ -264,12 +264,21 @@ function seo_serve_page(string $pageKey): void {
     if (!headers_sent()) {
         @header_remove('X-Powered-By');
         header('Content-Type: text/html; charset=UTF-8');
-        header('Cache-Control: private, no-cache, no-store, must-revalidate, max-age=0');
+        if (isset($publicRoutes[$pageKey])) {
+            header('Cache-Control: public, max-age=60, s-maxage=300, stale-while-revalidate=600');
+        } else {
+            header('Cache-Control: private, no-cache, no-store, must-revalidate, max-age=0');
+            header('Pragma: no-cache');
+            header('Expires: 0');
+        }
     }
 
     $sendNotFound = static function (int $status = 404) use ($rootDir): void {
         http_response_code($status);
         if (!headers_sent()) {
+            header('Cache-Control: private, no-cache, no-store, must-revalidate, max-age=0');
+            header('Pragma: no-cache');
+            header('Expires: 0');
             header('X-Robots-Tag: noindex, nofollow');
         }
         $file404 = $rootDir . '/html/404.html';

@@ -100,11 +100,9 @@ LimitRequestBody 10485760
     # Content Security Policy (CSP) dùng Tailwind & Fonts nội bộ, cho phép Turnstile, VietQR API, SePay API, Open-Meteo
     Header always set Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: https: blob:; connect-src 'self' https://challenges.cloudflare.com https://api.sepay.vn https://userapi.sepay.vn https://userapi-sandbox.sepay.vn https://api.telegram.org https://api.open-meteo.com https://api.vietqr.io; frame-src 'self' https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self';"
 
-    # Chống lưu cache cũ trên HTML, PHP và API động (Bảo vệ dữ liệu cá nhân theo NĐ 13/2023)
+    # Mặc định chống cache trên HTML/PHP/JSON nếu PHP chưa chủ động gửi Cache-Control public cho trang SEO công khai
     <FilesMatch "\.(html|htm|php|json)$">
-        Header set Cache-Control "private, no-cache, no-store, must-revalidate, max-age=0"
-        Header set Pragma "no-cache"
-        Header set Expires "0"
+        Header setifempty Cache-Control "private, no-cache, no-store, must-revalidate, max-age=0"
     </FilesMatch>
 
     # Cho phép cache dài hạn (1 năm immutable) cho tài nguyên tĩnh có versioning ?v= (tối ưu PageSpeed Insights)

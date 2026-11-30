@@ -172,10 +172,10 @@ function handleLogout() {
     } else {
       authSectionHtml = `
       <div class="flex items-center gap-1.5 sm:gap-2 shrink-0 whitespace-nowrap">
-        <a href="${getRelativePath('login')}" class="min-h-[44px] sm:min-h-0 sm:h-9 px-3 sm:px-4 rounded-lg flex items-center justify-center text-xs font-bold text-[#16A34A] border border-[#16A34A] hover:bg-[#ECFDF3] hover:text-[#15803D] transition-all whitespace-nowrap">
+        <a href="${getRelativePath('login')}" class="min-h-[44px] sm:min-h-0 sm:h-9 px-3 sm:px-4 rounded-lg flex items-center justify-center text-xs font-bold text-[#15803D] border border-[#15803D] hover:bg-[#ECFDF3] hover:text-[#166534] transition-all whitespace-nowrap">
           Đăng nhập
         </a>
-        <a href="${getRelativePath('login')}?tab=register" class="hidden sm:flex h-9 px-4 rounded-lg items-center justify-center text-xs font-bold bg-[#16A34A] text-white hover:bg-[#15803D] shadow-sm transition-all whitespace-nowrap">
+        <a href="${getRelativePath('login')}?tab=register" class="hidden sm:flex h-9 px-4 rounded-lg items-center justify-center text-xs font-bold bg-[#15803D] text-white hover:bg-[#166534] shadow-sm transition-all whitespace-nowrap">
           Đăng ký
         </a>
       </div>`;
@@ -194,12 +194,12 @@ function handleLogout() {
       <div class="h-[72px] px-2.5 sm:px-4 lg:px-6 xl:px-10 flex items-center justify-between gap-2 sm:gap-3">
         <div class="flex items-center gap-4 lg:gap-6 xl:gap-8 shrink-0">
           <a href="${getRelativePath('')}" class="min-h-[44px] flex items-center gap-2 sm:gap-2.5 group shrink-0 whitespace-nowrap">
-            <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-[10px] bg-[#16A34A] text-white flex items-center justify-center shadow-md group-hover:bg-[#15803D] transition-all shrink-0">
+            <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-[10px] bg-[#15803D] text-white flex items-center justify-center shadow-md group-hover:bg-[#166534] transition-all shrink-0">
               ${Icons.ball}
             </div>
             <div class="leading-none">
               <span class="block font-heading font-extrabold text-[15px] sm:text-[19px] text-[#0F172A] tracking-tight whitespace-nowrap">Sân Bóng Pro</span>
-              <span class="hidden sm:block text-[10px] font-medium text-[#16A34A] uppercase tracking-wider mt-0.5 whitespace-nowrap">Hệ thống sân đỉnh cao</span>
+              <span class="hidden sm:block text-[10px] font-medium text-[#15803D] uppercase tracking-wider mt-0.5 whitespace-nowrap">Hệ thống sân đỉnh cao</span>
             </div>
           </a>
 
@@ -208,10 +208,10 @@ function handleLogout() {
               const isAct = item.label === activePage;
               return `
               <a href="${item.href}" class="h-full flex items-center relative text-[13px] xl:text-[14px] font-medium transition-colors whitespace-nowrap shrink-0 ${
-                isAct ? 'text-[#16A34A] font-semibold' : 'text-[#475569] hover:text-[#15803D]'
+                isAct ? 'text-[#15803D] font-semibold' : 'text-[#475569] hover:text-[#15803D]'
               }">
                 <span>${escapeHTML(item.label)}</span>
-                ${isAct ? `<span class="absolute bottom-0 left-0 right-0 h-[3px] bg-[#16A34A] rounded-t-full"></span>` : ''}
+                ${isAct ? `<span class="absolute bottom-0 left-0 right-0 h-[3px] bg-[#15803D] rounded-t-full"></span>` : ''}
               </a>`;
             }).join('')}
           </nav>
@@ -229,8 +229,8 @@ function handleLogout() {
         ${mobileNavHtml}
         ${!currentUser ? `
         <div class="sm:hidden pt-2 mt-2 border-t border-[#E2E8F0] grid grid-cols-2 gap-2">
-          <a href="${getRelativePath('login')}" class="min-h-[44px] rounded-lg flex items-center justify-center text-xs font-bold text-[#16A34A] border border-[#16A34A] hover:bg-[#ECFDF3] hover:text-[#15803D] transition-all">Đăng nhập</a>
-          <a href="${getRelativePath('login')}?tab=register" class="min-h-[44px] rounded-lg flex items-center justify-center text-xs font-bold bg-[#16A34A] text-white hover:bg-[#15803D] shadow-sm transition-all">Đăng ký</a>
+          <a href="${getRelativePath('login')}" class="min-h-[44px] rounded-lg flex items-center justify-center text-xs font-bold text-[#15803D] border border-[#15803D] hover:bg-[#ECFDF3] hover:text-[#166534] transition-all">Đăng nhập</a>
+          <a href="${getRelativePath('login')}?tab=register" class="min-h-[44px] rounded-lg flex items-center justify-center text-xs font-bold bg-[#15803D] text-white hover:bg-[#166534] shadow-sm transition-all">Đăng ký</a>
         </div>` : ''}
       </nav>
     </header>`;
@@ -296,7 +296,7 @@ function handleLogout() {
         </div>
       </div>
 
-      <div class="max-w-7xl mx-auto px-4 md:px-8 pt-6 border-t border-[#1E293B] flex flex-col sm:flex-row items-center justify-between text-[12px] text-[#64748B] gap-4">
+      <div class="max-w-7xl mx-auto px-4 md:px-8 pt-6 border-t border-[#1E293B] flex flex-col sm:flex-row items-center justify-between text-[12px] text-[#94A3B8] gap-4">
         <div>© 2026 Sân Bóng Pro. Bản quyền hệ thống đặt sân hiện đại.</div>
         <div class="flex items-center gap-6">
           <button type="button" id="footer-btn-terms" class="hover:text-white transition-colors cursor-pointer text-left bg-transparent border-none p-0 text-[12px] text-[#94A3B8]">Điều khoản sử dụng</button>
@@ -315,7 +315,7 @@ function handleLogout() {
           <span class="zalo-pulse-wave" aria-hidden="true"></span>
           <span class="zalo-icon-inner relative z-10 text-[11px] sm:text-xs font-black tracking-tighter drop-shadow-sm">Zalo</span>
         </a>
-        <a href="tel:0352313548" class="hotline-floating-btn w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-[#16A34A] text-white flex items-center justify-center font-bold text-base sm:text-lg" aria-label="Gọi Hotline đặt sân 0352 313 548" title="Gọi Hotline đặt sân 0352 313 548">
+        <a href="tel:0352313548" class="hotline-floating-btn w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-[#15803D] text-white flex items-center justify-center font-bold text-base sm:text-lg" aria-label="Gọi Hotline đặt sân 0352 313 548" title="Gọi Hotline đặt sân 0352 313 548">
           <span class="hotline-pulse-ring" aria-hidden="true"></span>
           <span class="hotline-pulse-wave" aria-hidden="true"></span>
           <span class="hotline-icon-inner relative z-10 flex items-center justify-center">
@@ -323,7 +323,7 @@ function handleLogout() {
           </span>
         </a>
       </div>`;
-      })()}${(() => { if (typeof window !== 'undefined') setTimeout(() => { if (typeof window._sbSyncFabVisibility === 'function') window._sbSyncFabVisibility(); }, 20); return ''; })()}
+      })()}
     </footer>`;
   }
 
@@ -780,7 +780,6 @@ Hệ thống áp dụng các biện pháp mã hóa đường truyền HTTPS/TLS,
           });
         };
         window._sbSyncFabVisibility = scheduleSyncFab;
-        scheduleSyncFab();
         window.addEventListener('scroll', scheduleSyncFab, { passive: true });
         window.addEventListener('resize', scheduleSyncFab, { passive: true });
       } catch (e) {}

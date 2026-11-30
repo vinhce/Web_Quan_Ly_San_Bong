@@ -195,13 +195,13 @@
     }
     const ariaLabel = origInput.getAttribute('aria-label') || (linkedLabel ? linkedLabel.textContent.trim() : 'Chọn ngày (dd/mm/yyyy)');
     textInput.setAttribute('aria-label', `${ariaLabel} (định dạng dd/mm/yyyy)`);
-    textInput.setAttribute('aria-haspopup', 'dialog');
-    textInput.setAttribute('aria-expanded', 'false');
 
     const calBtn = document.createElement('button');
     calBtn.type = 'button';
     calBtn.className = 'vn-dp-btn';
     calBtn.setAttribute('aria-label', `Mở lịch chọn ${ariaLabel}`);
+    calBtn.setAttribute('aria-haspopup', 'dialog');
+    calBtn.setAttribute('aria-expanded', 'false');
     calBtn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>';
 
     const errEl = document.createElement('div');
@@ -345,7 +345,7 @@
 
     function closePopover(returnFocus) {
       popover.classList.add('hidden');
-      textInput.setAttribute('aria-expanded', 'false');
+      calBtn.setAttribute('aria-expanded', 'false');
       if (activePopoverCloser === closePopover) activePopoverCloser = null;
       if (returnFocus) textInput.focus();
     }
@@ -364,7 +364,7 @@
       if (rect.right > window.innerWidth - 8) {
         popover.classList.add('vn-dp-align-right');
       }
-      textInput.setAttribute('aria-expanded', 'true');
+      calBtn.setAttribute('aria-expanded', 'true');
       activePopoverCloser = closePopover;
     }
 
