@@ -38,6 +38,7 @@ const orchestrator = `(function () {
     SanBongDB: db,
     renderNavbar: ui.renderNavbar || (() => ''),
     renderFooter: ui.renderFooter || (() => ''),
+    renderBreadcrumb: ui.renderBreadcrumb || (() => ''),
     handleLogout: ui.handleLogout || (() => {}),
     showToast: ui.showToast || ((m) => console.log(m)),
     showModal: ui.showModal || ((cfg) => { if (confirm(cfg.message || cfg.title)) cfg.onConfirm && cfg.onConfirm(); }),

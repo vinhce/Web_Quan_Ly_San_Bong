@@ -21,22 +21,14 @@
   <link rel="alternate icon" type="image/x-icon" href="../favicon.ico">
   <link rel="apple-touch-icon" href="../favicon.svg">
   <link rel="stylesheet" href="../css/tailwind.generated.css?v=20261127_v144">
-  <link rel="stylesheet" href="../css/style.css?v=20261124_v135">
+  <link rel="stylesheet" href="../css/style.css?v=20261130_v145">
 </head>
 <body class="min-h-screen flex flex-col antialiased">
 
   <div id="app-navbar" class="sticky top-0 z-50 w-full" data-active-page="Danh sách sân"></div>
 
-  <div class="bg-white border-b border-[#E2E8F0]">
-    <div class="max-w-7xl mx-auto px-4 md:px-8 py-4">
-      <div class="text-xs text-[#64748B] flex items-center gap-2">
-        <a href="/" class="hover:text-[#16A34A] transition-colors">Trang chủ</a>
-        <span>/</span>
-        <a href="/fields" class="hover:text-[#16A34A] transition-colors">Danh sách sân</a>
-        <span>/</span>
-        <span id="breadcrumb-pitch-name" class="text-[#0F172A] font-semibold">Chi tiết sân</span>
-      </div>
-    </div>
+  <div class="sb-breadcrumb-bar">
+    <div id="app-breadcrumb-slot" class="sb-breadcrumb-container"><!-- SEO_BREADCRUMB --></div>
   </div>
 
   <main class="flex-1 max-w-7xl w-full mx-auto px-4 md:px-8 py-8 space-y-8">

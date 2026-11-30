@@ -263,9 +263,9 @@ function handleLogout() {
         <div>
           <h4 class="font-heading font-semibold text-[15px] mb-4 text-[#F8FAFC]">Hệ Thống Sân</h4>
           <ul class="space-y-2.5 text-[13px] text-[#94A3B8]">
-            <li><a href="${getRelativePath('fields')}" class="hover:text-white transition-colors">Sân 5 người tiêu chuẩn</a></li>
-            <li><a href="${getRelativePath('fields')}" class="hover:text-white transition-colors">Sân 7 người trung tâm</a></li>
-            <li><a href="${getRelativePath('fields')}" class="hover:text-white transition-colors">Sân 11 người ghép chuẩn VFF</a></li>
+            <li><a href="${getRelativePath('fields?type=5')}" class="hover:text-white transition-colors">Sân 5 người tiêu chuẩn</a></li>
+            <li><a href="${getRelativePath('fields?type=7')}" class="hover:text-white transition-colors">Sân 7 người trung tâm</a></li>
+            <li><a href="${getRelativePath('fields?type=11')}" class="hover:text-white transition-colors">Sân 11 người ghép chuẩn VFF</a></li>
             <li><a href="${getRelativePath('booking')}" class="hover:text-white transition-colors">Bảng giá &amp; Khung giờ</a></li>
           </ul>
         </div>
@@ -1070,9 +1070,51 @@ Hệ thống áp dụng các biện pháp mã hóa đường truyền HTTPS/TLS,
     }
   }
 
+  function renderBreadcrumb(crumbs, containerId = 'app-breadcrumb-slot') {
+    if (!Array.isArray(crumbs) || crumbs.length <= 1) {
+      if (typeof document !== 'undefined' && containerId) {
+        const target = document.getElementById(containerId);
+        if (target) target.innerHTML = '';
+      }
+      return '';
+    }
+
+    const items = [];
+    const total = crumbs.length;
+    for (let i = 0; i < total; i++) {
+      const c = crumbs[i] || {};
+      const label = String(c.label ?? '').trim();
+      if (!label) continue;
+      const isLast = i === total - 1;
+      const isMid = i > 0 && !isLast;
+      const url = c.url !== null && c.url !== undefined && String(c.url).trim() !== ''
+        ? String(c.url).trim()
+        : null;
+      const safeLabel = escapeHTML(label);
+      const idAttr = c.id ? ` id="${escapeHTML(String(c.id))}"` : '';
+      const liClass = `sb-breadcrumb-item${isMid ? ' sb-breadcrumb-mid' : ''}`;
+
+      const inner = (url !== null && !isLast)
+        ? `<a class="sb-breadcrumb-link" href="${escapeHTML(url)}" title="${safeLabel}" aria-label="${safeLabel}"><span class="sb-breadcrumb-text">${safeLabel}</span></a>`
+        : `<span class="sb-breadcrumb-current"${idAttr} aria-current="page" title="${safeLabel}">${safeLabel}</span>`;
+
+      items.push(`<li class="${liClass}">${inner}</li>`);
+    }
+
+    if (items.length <= 1) return '';
+
+    const html = `<nav class="sb-breadcrumb" aria-label="Breadcrumb" data-crumb-count="${items.length}"><ol class="sb-breadcrumb-list">${items.join('')}</ol></nav>`;
+    if (typeof document !== 'undefined' && containerId) {
+      const target = document.getElementById(containerId);
+      if (target) target.innerHTML = html;
+    }
+    return html;
+  }
+
   window.SanBongUI = {
     renderNavbar,
     renderFooter,
+    renderBreadcrumb,
     handleLogout,
     showToast,
     showModal,
