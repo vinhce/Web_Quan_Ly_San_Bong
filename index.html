@@ -21,7 +21,6 @@
   <link rel="alternate icon" type="image/x-icon" href="favicon.ico">
   <link rel="apple-touch-icon" href="favicon.svg">
   <link rel="preload" as="font" type="font/woff2" href="assets/fonts/inter-vietnamese-wght-normal.woff2" crossorigin>
-  <link rel="preload" as="font" type="font/woff2" href="assets/fonts/inter-latin-wght-normal.woff2" crossorigin>
   <link rel="preload" as="font" type="font/woff2" href="assets/fonts/plus-jakarta-sans-vietnamese-wght-normal.woff2" crossorigin>
   <link rel="preload" as="font" type="font/woff2" href="assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2" crossorigin>
   <style id="sb-critical-css">
@@ -43,6 +42,7 @@
     .inline-flex{display:inline-flex}
     .flex-wrap{flex-wrap:wrap}
     .flex-1{flex:1 1 0%}
+    .shrink-0{flex-shrink:0}
     .items-center{align-items:center}
     .items-end{align-items:flex-end}
     .justify-between{justify-content:space-between}
@@ -52,6 +52,9 @@
     .sticky{position:sticky}
     .inset-0{inset:0}
     .top-0{top:0}
+    .bottom-0{bottom:0}
+    .left-0{left:0}
+    .right-0{right:0}
     .-top-24{top:-6rem}
     .-left-24{left:-6rem}
     .-bottom-24{bottom:-6rem}
@@ -64,20 +67,28 @@
     .h-full{height:100%}
     .w-2{width:.5rem}
     .h-2{height:.5rem}
+    .w-5{width:1.25rem}
+    .h-5{height:1.25rem}
+    .w-9{width:2.25rem}
+    .h-9{height:2.25rem}
     .w-10{width:2.5rem}
     .h-10{height:2.5rem}
+    .w-11{width:2.75rem}
     .h-11{height:2.75rem}
     .w-96{width:24rem}
     .h-96{height:24rem}
+    .min-h-\[44px\]{min-height:44px}
     .max-w-3xl{max-width:48rem}
     .max-w-7xl{max-width:80rem}
     .mx-auto{margin-left:auto;margin-right:auto}
+    .mt-0\.5{margin-top:.125rem}
     .mt-1{margin-top:.25rem}
     .mt-6{margin-top:1.5rem}
     .mb-1\.5{margin-bottom:.375rem}
     .mb-4{margin-bottom:1rem}
     .mb-6{margin-bottom:1.5rem}
     .mb-8{margin-bottom:2rem}
+    .px-2\.5{padding-left:.625rem;padding-right:.625rem}
     .px-3{padding-left:.75rem;padding-right:.75rem}
     .px-4{padding-left:1rem;padding-right:1rem}
     .py-1\.5{padding-top:.375rem;padding-bottom:.375rem}
@@ -89,6 +100,7 @@
     .pl-4{padding-left:1rem}
     .pr-9{padding-right:2.25rem}
     .gap-1{gap:.25rem}
+    .gap-1\.5{gap:.375rem}
     .gap-2{gap:.5rem}
     .gap-3{gap:.75rem}
     .gap-4{gap:1rem}
@@ -118,12 +130,24 @@
     .uppercase{text-transform:uppercase}
     .tracking-tight{letter-spacing:-.025em}
     .tracking-wider{letter-spacing:.05em}
+    .leading-none{line-height:1}
     .leading-tight{line-height:1.25}
     .leading-relaxed{line-height:1.625}
     .whitespace-nowrap{white-space:nowrap}
     .space-y-12>:not([hidden])~:not([hidden]){margin-top:3rem}
     #app-navbar{min-height:73px;position:sticky;top:0;z-index:50;width:100%;background:#fff}
+    .sb-nav-header{width:100%;background:#fff;border-bottom:1px solid #E2E8F0;position:sticky;top:0;z-index:50;box-shadow:0 1px 2px 0 rgba(0,0,0,.05)}
+    .sb-nav-bar{height:72px;padding:0 .625rem;display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+    .sb-nav-brand-icon{width:2.25rem;height:2.25rem;border-radius:10px;background:#15803D;color:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+    .sb-nav-brand-title{display:block;font-family:'Plus Jakarta Sans','Inter',system-ui,sans-serif;font-weight:800;font-size:15px;color:#0F172A;letter-spacing:-.025em;white-space:nowrap}
+    .sb-nav-brand-sub{display:none;font-size:10px;font-weight:500;color:#15803D;text-transform:uppercase;letter-spacing:.05em;margin-top:.125rem;white-space:nowrap}
+    .sb-nav-links{display:none;align-items:center;gap:1rem;height:72px}
+    .sb-nav-login{min-height:44px;padding:0 .75rem;border-radius:.5rem;display:flex;align-items:center;justify-content:center;font-size:.75rem;font-weight:700;color:#15803D;border:1px solid #15803D;white-space:nowrap}
+    .sb-nav-reg{display:none;height:2.25rem;padding:0 1rem;border-radius:.5rem;align-items:center;justify-content:center;font-size:.75rem;font-weight:700;background:#15803D;color:#fff;white-space:nowrap}
+    .sb-nav-burger{width:2.75rem;height:2.75rem;border-radius:.5rem;border:1px solid #E2E8F0;display:flex;align-items:center;justify-content:center;color:#334155;flex-shrink:0}
     .sb-hero{position:relative;background:#0F172A;color:#fff;overflow:hidden;padding:3rem 0;border-bottom:1px solid #1E293B}
+    .sb-hero-orb-green{background:radial-gradient(circle,rgba(22,163,74,.28) 0%,rgba(22,163,74,0) 70%)}
+    .sb-hero-orb-blue{background:radial-gradient(circle,rgba(37,99,235,.22) 0%,rgba(37,99,235,0) 70%)}
     .sb-hero-inner{position:relative;max-width:80rem;margin:0 auto;padding:0 1rem}
     .sb-hero-badge-green{background:rgba(22,163,74,.2);border:1px solid rgba(22,163,74,.4);color:#4ADE80}
     .sb-hero-badge-sky{background:rgba(14,165,233,.2);border:1px solid rgba(56,189,248,.4);color:#7DD3FC}
@@ -135,6 +159,12 @@
     .sb-search-grid label{color:#475569}
     .sb-search-grid input,.sb-search-grid select{width:100%;height:2.75rem;padding:0 .75rem;border-radius:.5rem;border:1px solid #E2E8F0;background:#fff;font-size:.875rem;font-weight:500;color:#0F172A}
     .sb-search-grid select{-webkit-appearance:none;appearance:none;padding-right:2.25rem}
+    .vn-dp-wrap{position:relative;display:block;width:100%}
+    .vn-dp-field{position:relative;display:flex;align-items:center;width:100%}
+    .vn-dp-text{width:100%;min-height:44px;padding-right:44px !important;font-variant-numeric:tabular-nums}
+    .vn-dp-btn{position:absolute;right:0;top:0;bottom:0;width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;background:transparent;border:none;color:#475569;cursor:pointer}
+    .vn-dp-popover{position:absolute;left:0;top:calc(100% + 6px);z-index:9999}
+    .vn-dp-error{font-size:11px;font-weight:600;color:#DC2626;margin-top:4px}
     #hero-submit-btn{width:100%;height:2.75rem;border-radius:.5rem;background:#15803D;color:#fff;font-weight:700;font-size:.875rem;display:flex;align-items:center;justify-content:center;gap:.5rem;cursor:pointer}
     .sb-stat-val{color:#4ADE80}
     .sb-heading-accent{color:#15803D}
@@ -143,16 +173,48 @@
     #vouchers-list{min-height:176px}
     #home-reviews-grid{min-height:128px}
     #app-footer{min-height:320px;margin-top:auto;width:100%;background:#0F172A}
-    @media(min-width:640px){.sb-hero-h1{font-size:2.25rem;line-height:1.25}.sb-hero-desc{font-size:1.125rem;line-height:1.625}.sb-search-card{padding:1.25rem;margin-bottom:0}.sb-search-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}.sm\:pb-0{padding-bottom:0}.sm\:gap-10{gap:2.5rem}.sm\:text-sm{font-size:.875rem;line-height:1.25rem}.sm\:text-xl{font-size:1.25rem;line-height:1.75rem}.sm\:text-3xl{font-size:1.875rem;line-height:2.25rem}}
+    @media(min-width:640px){.sb-nav-bar{padding:0 1rem;gap:.75rem}.sb-nav-brand-icon{width:2.5rem;height:2.5rem}.sb-nav-brand-title{font-size:19px}.sb-nav-brand-sub{display:block}.sb-nav-login{min-height:0;height:2.25rem;padding:0 1rem}.sb-nav-reg{display:flex}.sb-hero-h1{font-size:2.25rem;line-height:1.25}.sb-hero-desc{font-size:1.125rem;line-height:1.625}.sb-search-card{padding:1.25rem;margin-bottom:0}.sb-search-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}.sm\:pb-0{padding-bottom:0}.sm\:gap-10{gap:2.5rem}.sm\:text-sm{font-size:.875rem;line-height:1.25rem}.sm\:text-xl{font-size:1.25rem;line-height:1.75rem}.sm\:text-3xl{font-size:1.875rem;line-height:2.25rem}}
     @media(min-width:768px){.sb-hero-inner,.md\:px-8{padding-left:2rem;padding-right:2rem}}
-    @media(min-width:1024px){.sb-hero{padding:5rem 0}.sb-hero-h1{font-size:3rem;line-height:1.25}.sb-search-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.lg\:mb-10{margin-bottom:2.5rem}}
+    @media(min-width:1024px){.sb-nav-bar{padding:0 1.5rem}.sb-nav-links{display:flex}.sb-nav-burger{display:none}.sb-hero{padding:5rem 0}.sb-hero-h1{font-size:3rem;line-height:1.25}.sb-search-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.lg\:mb-10{margin-bottom:2.5rem}}
+    @media(min-width:1280px){.sb-nav-bar{padding:0 2.5rem}.sb-nav-links{gap:1.5rem}}
   </style>
-  <link rel="stylesheet" href="css/site.min.css?v=20261130_v149" media="print" onload="this.media='all'">
-  <noscript><link rel="stylesheet" href="css/site.min.css?v=20261130_v149"></noscript>
+  <link rel="stylesheet" href="css/site.min.css?v=20261201_v152" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="css/site.min.css?v=20261201_v152"></noscript>
 </head>
 <body class="min-h-screen flex flex-col antialiased">
 
-  <div id="app-navbar" class="sticky top-0 z-50 w-full" data-active-page="Trang chủ"></div>
+  <div id="app-navbar" class="sticky top-0 z-50 w-full" data-active-page="Trang chủ">
+    <header class="sb-nav-header">
+      <div class="sb-nav-bar">
+        <div class="flex items-center gap-4 shrink-0">
+          <a href="/" class="min-h-[44px] flex items-center gap-2 shrink-0 whitespace-nowrap">
+            <div class="sb-nav-brand-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="12 7 16.5 10.5 14.8 16 9.2 16 7.5 10.5"/></svg>
+            </div>
+            <div class="leading-none">
+              <span class="sb-nav-brand-title">Sân Bóng Pro</span>
+              <span class="sb-nav-brand-sub">Hệ thống sân đỉnh cao</span>
+            </div>
+          </a>
+          <nav aria-label="Điều hướng chính" class="sb-nav-links">
+            <a href="/" class="h-full flex items-center relative text-sm font-semibold whitespace-nowrap shrink-0" style="color:#15803D"><span>Trang chủ</span><span class="absolute bottom-0 left-0 right-0" style="height:3px;background:#15803D;border-radius:9999px 9999px 0 0"></span></a>
+            <a href="fields" class="h-full flex items-center relative text-sm font-medium whitespace-nowrap shrink-0" style="color:#475569"><span>Danh sách sân</span></a>
+            <a href="booking" class="h-full flex items-center relative text-sm font-medium whitespace-nowrap shrink-0" style="color:#475569"><span>Đặt sân nhanh</span></a>
+            <a href="matchmaking" class="h-full flex items-center relative text-sm font-medium whitespace-nowrap shrink-0" style="color:#475569"><span>Tìm đối / Ghép kèo</span></a>
+          </nav>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <div class="flex items-center gap-1.5 shrink-0 whitespace-nowrap">
+            <a href="login" class="sb-nav-login">Đăng nhập</a>
+            <a href="login?tab=register" class="sb-nav-reg">Đăng ký</a>
+          </div>
+          <button type="button" id="mobile-nav-toggle-btn" aria-label="Mở menu điều hướng" aria-expanded="false" class="sb-nav-burger">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+  </div>
 
   <main class="flex-1 w-full">
   <section class="sb-hero relative bg-[#0F172A] text-white overflow-hidden py-12 lg:py-20 border-b border-[#1E293B]">
@@ -161,15 +223,15 @@
       <div class="absolute inset-0 opacity-20">
         <div id="hero-pitch-bg" class="w-full h-full"></div>
       </div>
-      <div class="absolute -top-24 -left-24 w-96 h-96 rounded-full bg-[#16A34A]/25 blur-3xl"></div>
-      <div class="absolute -bottom-24 -right-24 w-96 h-96 rounded-full bg-[#2563EB]/20 blur-3xl"></div>
+      <div class="sb-hero-orb-green absolute -top-24 -left-24 w-96 h-96 rounded-full"></div>
+      <div class="sb-hero-orb-blue absolute -bottom-24 -right-24 w-96 h-96 rounded-full"></div>
     </div>
 
     <div class="sb-hero-inner relative max-w-7xl mx-auto px-4 md:px-8">
       <div class="max-w-3xl mb-8 lg:mb-10">
         <div class="flex flex-wrap items-center gap-3 mb-4">
           <div class="sb-hero-badge-green inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#16A34A]/20 border border-[#16A34A]/40 text-[#4ADE80] text-xs font-semibold uppercase tracking-wider">
-            <span class="w-2 h-2 rounded-full bg-[#4ADE80] animate-pulse"></span>
+            <span class="w-2 h-2 rounded-full bg-[#4ADE80]"></span>
             Cập nhật khung giờ trống theo thời gian thực
           </div>
           <div id="hero-weather-badge" class="sb-hero-badge-sky inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-sky-500/20 border border-sky-400/40 text-sky-300 text-xs font-semibold">
