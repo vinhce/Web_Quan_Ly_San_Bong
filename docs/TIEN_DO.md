@@ -50,3 +50,8 @@ Hệ thống tự kiểm chuẩn cấu trúc DB qua `ensureSchemaInitialized()` 
 - **Robots / Sitemap / 404:** Có `robots.txt` (`200`, 23 B, chưa trỏ `Sitemap:`); **chưa có** `sitemap.xml` (`404`). URL lạ trả `404` thật, nhưng `/field-detail?id=KHONG_TON_TAI` trả **`200` (soft 404)**.
 - **Ảnh / CDN / Số liệu gán cứng:** 0 `<img>` thiếu `alt` (chưa có ảnh sân thật, chỉ SVG); 0 CDN CSS/Font (Tailwind & font cục bộ sẵn, chỉ có API động ngoài `open-meteo`/`vietqr`/`turnstile`); còn số liệu gán cứng giá `350k/450k/900k` trong `index.html` và `★ 5.0` trong `html/field-detail.html`.
 - **Tổng lỗi mở SEO cần xử lý ở S1–S6:** 9 nhóm (thiếu `sitemap.xml`/`robots.txt`, thiếu `noindex` trang giao dịch & API, trùng URL dấu `/` + thiếu `canonical`, soft 404 & URL `?id=`, link sân bằng `onclick`, thiếu `description`/OG/Twitter & `h1` ở `/booking`, số liệu gán cứng, thiếu ảnh sân & JSON-LD, nội dung công khai phụ thuộc CSR).
+
+## 6. Thu thập & Lập chỉ mục (`S1` — 2026-11-30)
+- **Quyết định:** Dùng `api/seo_helper.php` làm cổng phục vụ Clean URLs (`/`, `/fields`, `/booking`, `/matchmaking`, `/field-detail`, trang riêng tư) để giữ nguyên các template HTML hiện có; giữ cơ chế redirect `http -> https` ở OneShield edge (tránh lỗi 403 trên LiteSpeed) kết hợp `301` bỏ `www.` và bỏ `/` cuối trong `.htaccess`.
+- **Thay đổi:** Thêm `sitemap.php` (30 URL công khai, `lastmod` từ DB/file), `api/seo_helper.php` (canonical từ `APP_URL`, thẻ xác minh Google/Bing/Yandex từ `.env`, `404`/`410` thật cho sân không tồn tại/ẩn), `robots.txt`, `X-Robots-Tag: noindex, nofollow` cho API/Admin/riêng tư và `noindex` cho `checkout`/`success`/`history`.
+- **Kiểm thử:** `17/17` kiểm tra S1 + hồi quy đạt (`php -l` 106/106, `node --check` 51/51, `security_hardening_test` 26/26). Còn mở `6` nhóm cho S2–S6.

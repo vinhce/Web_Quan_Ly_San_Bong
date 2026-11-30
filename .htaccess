@@ -25,9 +25,16 @@ ErrorDocument 500 /html/500.html
     # Lưu ý: Không dùng RewriteRule ^ https://... trong .htaccess vì LiteSpeed Web Server
     # trên hosting chặn 403 toàn site; OneShield edge đã tự redirect HTTP -> HTTPS (301) kèm HSTS.
 
+    # Chuyển hướng 301 từ www sang non-www (tránh trùng lặp URL)
+    RewriteCond %{HTTP_HOST} ^www\.(.+)$ [NC]
+    RewriteRule ^(.*)$ https://%1/$1 [R=301,L]
+
     # Chặn mọi file và thư mục ẩn (.env*, .git/*, .agents/*) trừ .well-known cho SSL
     RewriteCond %{REQUEST_URI} !(^|/)\.well-known(/|$) [NC]
     RewriteRule (^|/)\. - [F,L]
+
+    # Sitemap XML động
+    RewriteRule ^sitemap\.xml$ sitemap.php [L]
 
     # Chặn truy cập trực tiếp các file .json, .log trong api/ và logs/
     RewriteRule ^(api|logs)/.*\.(json|log)$ - [F,L]
@@ -53,8 +60,13 @@ ErrorDocument 500 /html/500.html
     RewriteCond %{THE_REQUEST} ^[A-Z]{3,9}\ /(?:html/)?(fields|booking|checkout|success|history|login|field-detail|matchmaking|forgot-password)\.html(\?[^\ ]*)?\ HTTP/ [NC]
     RewriteRule ^(html/)?(fields|booking|checkout|success|history|login|field-detail|matchmaking|forgot-password)\.html$ /$2 [R=301,L]
 
-    # 3.4. Rewrite nội bộ phục vụ file từ thư mục html/ cho Clean URLs
-    RewriteRule ^(fields|booking|checkout|success|history|login|field-detail|matchmaking|forgot-password)/?$ html/$1.html [L,QSA]
+    # 3.3b. Thống nhất không có dấu "/" cuối cho các Clean URLs (trừ trang chủ / và /portal-admin/)
+    RewriteCond %{THE_REQUEST} ^[A-Z]{3,9}\ /(fields|booking|checkout|success|history|login|field-detail|matchmaking|forgot-password)/(\?[^\ ]*)?\ HTTP/ [NC]
+    RewriteRule ^(fields|booking|checkout|success|history|login|field-detail|matchmaking|forgot-password)/$ /$1 [R=301,L]
+
+    # 3.4. Phục vụ trang chủ & Clean URLs qua SEO helper (canonical động, X-Robots-Tag, 404/410 thật)
+    RewriteRule ^$ api/seo_helper.php?seo_page=home [L,QSA]
+    RewriteRule ^(fields|booking|checkout|success|history|login|field-detail|matchmaking|forgot-password)$ api/seo_helper.php?seo_page=$1 [L,QSA]
 </IfModule>
 
 # 4. Chặn tuyệt đối truy cập các tệp tin & thư mục nhạy cảm
@@ -98,6 +110,11 @@ LimitRequestBody 10485760
     # Cho phép cache trình duyệt cho tài nguyên tĩnh có versioning ?v= (giảm số request đồng thời chống 503)
     <FilesMatch "\.(js|css|svg|ico|png|jpg|jpeg|webp|woff2?)$">
         Header set Cache-Control "public, max-age=86400, must-revalidate"
+    </FilesMatch>
+
+    # Đảm bảo các trang lỗi & riêng tư nếu truy cập trực tiếp file HTML vẫn có X-Robots-Tag: noindex
+    <FilesMatch "^(403|404|500|checkout|success|history|login|forgot-password)\.html$">
+        Header always set X-Robots-Tag "noindex, nofollow"
     </FilesMatch>
 </IfModule>
 
