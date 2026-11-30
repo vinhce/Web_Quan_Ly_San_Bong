@@ -594,7 +594,8 @@
       }, { passive: true });
       window.addEventListener('resize', scheduleControlsUpdate, { passive: true });
     }
-    const initNextDisabled = featuredPitches.length <= 1;
+    const totalCards = grid.childElementCount + (Array.isArray(grid._remainingPitches) ? grid._remainingPitches.length : 0);
+    const initNextDisabled = totalCards <= 1;
     const initNextBtn = document.getElementById('featured-next-btn');
     const initFloatNext = document.getElementById('featured-float-next');
     if (initNextBtn) initNextBtn.disabled = initNextDisabled;
