@@ -39,3 +39,14 @@ Hệ thống tự kiểm chuẩn cấu trúc DB qua `ensureSchemaInitialized()` 
 - **Bộ dữ liệu mẫu:** Gồm ca Sân 5 (`P5-C`, `P5-D`, `P5-E`), ca Sân 11 (`P11-A`, `P11-B`, `P11-C` có bán nước và lệch tiền), 4 khoản chi mẫu và ca trực phát sinh.
 - **Lệnh dọn sạch an toàn:** `php tests/test_v5_sample_data.php --clean` (hoặc API `manage_sample_data?sub_action=clean`).
 - **Lỗi mở hiện tại:** `0` (`https://fxzioyr.id.vn` hoạt động ổn định).
+
+## 5. Khảo sát SEO Google Search Central (`S0` — 2026-11-30)
+- **Môi trường:** Apache/MySQL local (`127.0.0.1`) đang tắt; khảo sát trực tiếp mã nguồn local + kiểm tra header/redirect trên `https://fxzioyr.id.vn` (trang chủ `200`, `0.171s`, `22,893 B`).
+- **URL công khai (5):** `/` (`200`, `lang=vi`, 1 `h1`), `/fields` (`200`, 1 `h1`), `/field-detail?id=...` (`200`, `h1="Đang tải thông tin sân..."`), `/booking` (`200`, **0 `h1`**), `/matchmaking` (`200`, 1 `h1`). Tất cả đều **thiếu** `meta description`, `canonical`, Open Graph/Twitter, JSON-LD.
+- **Trang riêng tư thiếu `noindex`:** `/checkout`, `/success`, `/history` (`200`, không có `meta robots`/`X-Robots-Tag`), `/api/*` thiếu header `X-Robots-Tag: noindex`. Đã có `noindex`: `/login`, `/forgot-password`, `403/404/500`, `/portal-admin/`.
+- **HTML gốc (CSR vs SSR):** `#app-navbar`, `#app-footer`, danh sách sân, link sân, chi tiết sân và ghép kèo đều **rỗng trong HTML gốc** (chỉ hiện sau khi JS gọi API).
+- **Điều hướng & liên kết:** Navbar/footer sinh bằng JS (`js/ui.js`); các thẻ sân dùng `<button onclick="openPitchDetail(...)">` thay vì `<a href>` tới trang chi tiết sân.
+- **Trùng lặp URL:** `http://` -> `301 https://`, `/index.html` -> `301 /`, `/html/fields.html` -> `301 /fields`; nhưng `/fields` và `/fields/` đều trả `200` (chưa chuẩn hóa dấu `/`), chi tiết sân còn dùng query `?id=...`, thiếu `canonical` tuyệt đối.
+- **Robots / Sitemap / 404:** Có `robots.txt` (`200`, 23 B, chưa trỏ `Sitemap:`); **chưa có** `sitemap.xml` (`404`). URL lạ trả `404` thật, nhưng `/field-detail?id=KHONG_TON_TAI` trả **`200` (soft 404)**.
+- **Ảnh / CDN / Số liệu gán cứng:** 0 `<img>` thiếu `alt` (chưa có ảnh sân thật, chỉ SVG); 0 CDN CSS/Font (Tailwind & font cục bộ sẵn, chỉ có API động ngoài `open-meteo`/`vietqr`/`turnstile`); còn số liệu gán cứng giá `350k/450k/900k` trong `index.html` và `★ 5.0` trong `html/field-detail.html`.
+- **Tổng lỗi mở SEO cần xử lý ở S1–S6:** 9 nhóm (thiếu `sitemap.xml`/`robots.txt`, thiếu `noindex` trang giao dịch & API, trùng URL dấu `/` + thiếu `canonical`, soft 404 & URL `?id=`, link sân bằng `onclick`, thiếu `description`/OG/Twitter & `h1` ở `/booking`, số liệu gán cứng, thiếu ảnh sân & JSON-LD, nội dung công khai phụ thuộc CSR).
