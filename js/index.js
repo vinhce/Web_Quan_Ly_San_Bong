@@ -88,9 +88,9 @@
           ? `<button type="button" data-voucher-code="${escapeHTML(monthlyVoucher.code)}" onclick="useVoucher(this.getAttribute('data-voucher-code'), true)" class="btn-sm btn-secondary !h-7 !px-2.5 text-[11px] font-bold hover:border-[#16A34A] hover:text-[#16A34A]">Dùng ngay</button>`
           : '';
         const packagePromoBanner = `
-          <div class="col-span-full ui-card px-4 py-2.5 border-l-4 border-l-[#16A34A] bg-gradient-to-r from-emerald-50/90 via-white to-white flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div class="col-span-full ui-card px-4 py-2.5 border-l-4 border-l-[#15803D] bg-gradient-to-r from-emerald-50/90 via-white to-white flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0">
-              <span class="inline-block px-2 py-0.5 rounded-full bg-[#16A34A] text-white text-[10px] font-extrabold uppercase tracking-wide shrink-0">GÓI 3 THÁNG · GIẢM ${discountPct}%</span>
+              <span class="inline-block px-2 py-0.5 rounded-full bg-[#15803D] text-white text-[10px] font-extrabold uppercase tracking-wide shrink-0">GÓI 3 THÁNG · GIẢM ${discountPct}%</span>
               <span class="text-xs font-bold text-[#0F172A]">Tặng 2 thùng nước &amp; 1 trọng tài mỗi trận</span>
               <span class="text-[11px] text-[#475569]">(${escapeHTML(minMonthlyHint)}Quà ${escapeHTML(giftValueText)}/trận)</span>
             </div>
@@ -124,13 +124,13 @@
           const minLabel = Number(v.minOrder) > 0 ? `Đơn từ ${app.formatVND(v.minOrder)}` : 'Áp dụng mọi đơn';
           const borderClass = isPurple
             ? 'border-l-purple-600 bg-purple-50/30'
-            : (isGreen ? 'border-l-[#16A34A]' : 'border-l-[#F59E0B]');
+            : (isGreen ? 'border-l-[#15803D]' : 'border-l-[#B45309]');
           const badgeClass = isPurple
-            ? 'bg-purple-100 text-purple-700'
-            : (isGreen ? 'bg-[#DCFCE7] text-[#15803D]' : 'bg-[#FEF3C7] text-[#B45309]');
+            ? 'bg-purple-100 text-purple-800'
+            : (isGreen ? 'bg-[#DCFCE7] text-[#166534]' : 'bg-[#FEF3C7] text-[#92400E]');
           const btnHoverClass = isPurple
-            ? 'hover:border-purple-600 hover:text-purple-600'
-            : 'hover:border-[#16A34A] hover:text-[#16A34A]';
+            ? 'hover:border-purple-600 hover:text-purple-700'
+            : 'hover:border-[#15803D] hover:text-[#15803D]';
 
           return `
             <div class="ui-card p-3.5 border-l-4 ${borderClass} flex flex-col justify-between gap-2 ${spanAt(idx)}">
@@ -139,7 +139,7 @@
                 <button type="button" data-voucher-code="${safeCode}" onclick="useVoucher(this.getAttribute('data-voucher-code'))" class="btn-sm btn-secondary !h-7 !px-2.5 text-[11px] shrink-0 font-bold ${btnHoverClass}">Dùng ngay</button>
               </div>
               <p class="text-xs font-semibold text-[#0F172A] leading-snug line-clamp-2">${escapeHTML(v.description)}</p>
-              <div class="text-[11px] text-[#64748B]">${minLabel}</div>
+              <div class="text-[11px] text-[#475569]">${minLabel}</div>
             </div>`;
         }).join('');
       }
@@ -159,7 +159,7 @@
       }
       const descPitchEl = document.getElementById('hero-desc-pitch-count');
       if (descPitchEl && Number(stats.pitchCount) > 0) {
-        descPitchEl.textContent = `cụm ${Number(stats.pitchCount)} sân`;
+        descPitchEl.textContent = `${Number(stats.pitchCount)} sân`;
       }
       const allPitchesLbl = document.getElementById('home-all-pitches-label');
       if (allPitchesLbl && Number(stats.pitchCount) > 0) {
@@ -263,10 +263,10 @@
       const sizeText = matched[0].size || t.size;
       return `
         <tr>
-          <td class="py-2.5 px-2 sm:py-3.5 sm:px-3.5 font-bold text-[#0F172A]">${esc(t.label)}<div class="sm:hidden text-[11px] font-normal text-[#64748B] mt-0.5">${esc(sizeText)}</div></td>
-          <td class="hidden sm:table-cell py-3.5 px-3.5 text-[#64748B] whitespace-nowrap">${esc(sizeText)}</td>
+          <td class="py-2.5 px-2 sm:py-3.5 sm:px-3.5 font-bold text-[#0F172A]">${esc(t.label)}<div class="sm:hidden text-[11px] font-normal text-[#475569] mt-0.5">${esc(sizeText)}</div></td>
+          <td class="hidden sm:table-cell py-3.5 px-3.5 text-[#475569] whitespace-nowrap">${esc(sizeText)}</td>
           <td class="py-2.5 px-2 sm:py-3.5 sm:px-3.5 text-[#475569]"><span class="hidden sm:inline">05:30 - 11:30 &amp; 14:30 - 22:30</span><span class="sm:hidden block leading-snug">05:30 - 11:30<br>14:30 - 22:30</span></td>
-          <td class="py-2.5 px-2 sm:py-3.5 sm:px-3.5 text-right sm:text-left font-bold text-[#16A34A] whitespace-nowrap">${minBase ? esc(app.formatVND(minBase)) + '/ca 2h' : 'Liên hệ'}</td>
+          <td class="py-2.5 px-2 sm:py-3.5 sm:px-3.5 text-right sm:text-left font-bold text-[#15803D] whitespace-nowrap">${minBase ? esc(app.formatVND(minBase)) + '/ca 2h' : 'Liên hệ'}</td>
         </tr>
       `;
     }).filter(Boolean).join('');
@@ -320,8 +320,8 @@
           <div class="ui-card p-4 flex flex-col justify-between">
             <div>
               <div class="flex items-center justify-between mb-2">
-                <div class="text-[#F59E0B] text-xs">${stars}</div>
-                <span class="text-[11px] font-semibold text-[#64748B]">${esc(r.pitch_name || r.pitch_id || '')}</span>
+                <div class="text-[#B45309] text-xs" aria-label="Đánh giá ${rating} trên 5 sao">${stars}</div>
+                <span class="text-[11px] font-semibold text-[#475569]">${esc(r.pitch_name || r.pitch_id || '')}</span>
               </div>
               <p class="text-xs text-[#475569] leading-relaxed">"${esc(r.comment || 'Chất lượng sân và dịch vụ tốt.')}"</p>
             </div>
@@ -347,13 +347,14 @@
       const descPitchEl = document.getElementById('hero-desc-pitch-count');
       if (heroPitchEl) heroPitchEl.textContent = `${visibleCount} sân`;
       if (allLblEl) allLblEl.textContent = `Xem tất cả ${visibleCount} sân`;
-      if (descPitchEl) descPitchEl.textContent = `cụm ${visibleCount} sân`;
+      if (descPitchEl) descPitchEl.textContent = `${visibleCount} sân`;
     }
 
     const featuredPitches = allPitches.filter(p => p.status !== 'Ẩn' && p.status !== 'Bảo trì' && !p.inMaintenance);
     if (featuredPitches.length === 0) {
       lastFeaturedSignature = 'EMPTY';
-      grid.innerHTML = `<div class="w-full py-10 text-center text-sm text-[#64748B]">Hiện chưa có sân đang mở đặt.</div>`;
+      grid._remainingPitches = [];
+      grid.innerHTML = `<div class="w-full py-10 text-center text-sm text-[#475569]">Hiện chưa có sân đang mở đặt.</div>`;
       return;
     }
 
@@ -365,11 +366,11 @@
     }
     lastFeaturedSignature = featuredSig;
 
-    grid.innerHTML = featuredPitches.map(p => {
+    const renderPitchCardHtml = (p) => {
       const safeId = esc(p.id);
       const isMaint = p.status === 'Bảo trì' || Boolean(p.inMaintenance);
       const ratingBadge = Number(p.reviewCount || 0) > 0
-        ? `<span class="text-[11px] font-bold text-[#0F172A] flex items-center gap-1"><span class="text-[#F59E0B]">★</span> ${Number(p.rating || 5).toFixed(1)} (${Number(p.reviewCount)})</span>`
+        ? `<span class="text-[11px] font-bold text-[#0F172A] flex items-center gap-1"><span class="text-[#B45309]" aria-hidden="true">★</span> ${Number(p.rating || 5).toFixed(1)} (${Number(p.reviewCount)})</span>`
         : '';
       return `
       <div class="ui-card overflow-hidden flex flex-col hover:shadow-lg transition-all border-[#E2E8F0] w-[85vw] sm:w-[calc(50%-12px)] lg:w-[calc(33.333%-16px)] shrink-0 snap-start">
@@ -380,7 +381,7 @@
             <span class="px-3 py-1 rounded-full text-xs font-bold bg-white text-[#0F172A] shadow-sm">${esc(p.typeName)}</span>
           </div>
           <div class="absolute bottom-3 left-3">
-            <span class="px-2.5 py-1 rounded-full text-xs font-bold ${isMaint ? 'bg-[#FEE2E2] text-[#DC2626]' : 'bg-[#DCFCE7] text-[#16A34A]'} shadow-sm">
+            <span class="px-2.5 py-1 rounded-full text-xs font-bold ${isMaint ? 'bg-[#FEE2E2] text-[#B91C1C]' : 'bg-[#DCFCE7] text-[#166534]'} shadow-sm">
               ${isMaint ? 'Đang bảo trì mặt cỏ' : 'Còn khung giờ trống hôm nay'}
             </span>
           </div>
@@ -390,28 +391,28 @@
           <div>
             <div class="flex items-center justify-between gap-2 mb-1.5">
               <h3 class="font-heading font-bold text-lg text-[#0F172A]">
-                <button type="button" class="text-left bg-transparent border-0 p-0 font-bold text-inherit hover:text-[#16A34A] transition-colors cursor-pointer" data-pitch-id="${safeId}" onclick="openPitchDetail(this.getAttribute('data-pitch-id'))">${esc(p.name)}</button>
+                <button type="button" class="text-left bg-transparent border-0 p-0 font-bold text-inherit hover:text-[#15803D] transition-colors cursor-pointer" data-pitch-id="${safeId}" onclick="openPitchDetail(this.getAttribute('data-pitch-id'))">${esc(p.name)}</button>
               </h3>
               ${ratingBadge}
             </div>
-            <p class="text-xs text-[#64748B] mb-3 line-clamp-2">${esc(p.grass)}</p>
+            <p class="text-xs text-[#475569] mb-3 line-clamp-2">${esc(p.grass)}</p>
             <div class="flex flex-wrap gap-1.5 mb-4">
-              ${(p.amenities || []).slice(0, 3).map(a => `<span class="px-2 py-0.5 rounded bg-[#F1F5F9] text-[11px] text-[#475569] font-medium">${esc(a)}</span>`).join('')}
+              ${(p.amenities || []).slice(0, 3).map(a => `<span class="px-2 py-0.5 rounded bg-[#F1F5F9] text-[11px] text-[#334155] font-medium">${esc(a)}</span>`).join('')}
             </div>
           </div>
           <div class="pt-3 border-t border-[#F1F5F9] flex flex-col gap-2.5">
             <div class="flex items-baseline justify-between gap-2">
-              <span class="text-[11px] text-[#64748B]">Giá từ</span>
-              <div class="font-heading font-extrabold text-[#16A34A] text-base sm:text-lg whitespace-nowrap">${app.formatVND(p.basePrice)}<span class="text-xs font-normal text-[#64748B]">/trận</span></div>
+              <span class="text-[11px] text-[#475569]">Giá từ</span>
+              <div class="font-heading font-extrabold text-[#15803D] text-base sm:text-lg whitespace-nowrap">${app.formatVND(p.basePrice)}<span class="text-xs font-normal text-[#475569]">/trận</span></div>
             </div>
             <div class="flex items-center gap-2">
-              <button type="button" data-pitch-id="${safeId}" onclick="openPitchDetail(this.getAttribute('data-pitch-id'))" class="btn-sm btn-secondary flex-1 whitespace-nowrap justify-center text-xs font-bold px-3 hover:border-[#16A34A] hover:text-[#16A34A] transition-colors">
+              <button type="button" data-pitch-id="${safeId}" onclick="openPitchDetail(this.getAttribute('data-pitch-id'))" class="btn-sm btn-secondary flex-1 whitespace-nowrap justify-center text-xs font-bold px-3 hover:border-[#15803D] hover:text-[#15803D] transition-colors">
                 Chi tiết sân
               </button>
               ${isMaint ? `
                 <span class="btn-sm btn-disabled flex-1 whitespace-nowrap justify-center text-xs font-bold px-3 opacity-60 cursor-not-allowed">Bảo trì</span>
               ` : `
-                <a href="/booking?pitchId=${encodeURIComponent(p.id)}" class="btn-sm btn-primary flex-1 whitespace-nowrap justify-center text-xs font-bold px-3 shadow-sm hover:bg-[#15803D] transition-colors">
+                <a href="/booking?pitchId=${encodeURIComponent(p.id)}" aria-label="Đặt ${esc(p.name)} ngay" class="btn-sm btn-primary flex-1 whitespace-nowrap justify-center text-xs font-bold px-3 shadow-sm hover:bg-[#166534] transition-colors">
                   Đặt sân ngay
                 </a>
               `}
@@ -420,7 +421,17 @@
         </div>
       </div>
     `;
-    }).join('');
+    };
+
+    const INITIAL_CAROUSEL_COUNT = 6;
+    grid.innerHTML = featuredPitches.slice(0, INITIAL_CAROUSEL_COUNT).map(renderPitchCardHtml).join('');
+    grid._remainingPitches = featuredPitches.slice(INITIAL_CAROUSEL_COUNT);
+    grid._renderPitchCardHtml = renderPitchCardHtml;
+    grid._hydrateRemainingPitches = () => {
+      if (!grid._remainingPitches || grid._remainingPitches.length === 0) return;
+      const chunk = grid._remainingPitches.splice(0, grid._remainingPitches.length);
+      grid.insertAdjacentHTML('beforeend', chunk.map(grid._renderPitchCardHtml).join(''));
+    };
 
     window.openPitchDetail = function(pitchId) {
       const db = window.SanBongApp?.SanBongDB || window.SanBongDB;
@@ -547,6 +558,9 @@
     };
 
     const scrollCarousel = (direction) => {
+      if (direction > 0 && typeof grid._hydrateRemainingPitches === 'function') {
+        grid._hydrateRemainingPitches();
+      }
       const card = grid.querySelector('.ui-card');
       const cardWidth = card ? card.offsetWidth + 24 : 360;
       const isDesktop = window.innerWidth >= 1024;
@@ -572,10 +586,24 @@
 
     if (!grid._carouselBound) {
       grid._carouselBound = true;
-      grid.addEventListener('scroll', scheduleControlsUpdate, { passive: true });
+      grid.addEventListener('scroll', () => {
+        if (grid.scrollLeft > 40 && typeof grid._hydrateRemainingPitches === 'function') {
+          grid._hydrateRemainingPitches();
+        }
+        scheduleControlsUpdate();
+      }, { passive: true });
       window.addEventListener('resize', scheduleControlsUpdate, { passive: true });
     }
-    scheduleControlsUpdate();
+    const totalCards = grid.childElementCount + (Array.isArray(grid._remainingPitches) ? grid._remainingPitches.length : 0);
+    const initNextDisabled = totalCards <= 1;
+    const initNextBtn = document.getElementById('featured-next-btn');
+    const initFloatNext = document.getElementById('featured-float-next');
+    if (initNextBtn) initNextBtn.disabled = initNextDisabled;
+    if (initFloatNext) {
+      initFloatNext.disabled = initNextDisabled;
+      initFloatNext.classList.toggle('opacity-0', initNextDisabled);
+      initFloatNext.classList.toggle('pointer-events-none', initNextDisabled);
+    }
   }
 
   if (document.readyState === 'complete') {
