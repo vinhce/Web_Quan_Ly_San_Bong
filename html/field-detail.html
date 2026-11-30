@@ -149,7 +149,7 @@
               <p class="text-xs text-[#64748B] mt-0.5">Cập nhật trực tiếp theo thời gian thực</p>
             </div>
             <div class="flex items-center gap-2">
-              <input type="date" id="detail-schedule-date" class="h-9 px-3 rounded-lg border border-[#E2E8F0] text-xs font-semibold focus:outline-none focus:border-[#16A34A]">
+              <input type="date" id="detail-schedule-date" aria-label="Chọn ngày xem lịch sân" class="h-9 px-3 rounded-lg border border-[#E2E8F0] text-xs font-semibold focus:outline-none focus:border-[#16A34A]">
             </div>
           </div>
 
@@ -180,18 +180,18 @@
       <aside class="lg:col-span-4 sticky top-24 space-y-6">
         <div class="ui-card p-6 space-y-5 border-slate-300 shadow-xl">
           <div class="flex items-center justify-between pb-3 border-b border-[#E2E8F0]">
-            <h3 class="font-heading font-bold text-base text-[#0F172A]">Đặt sân nhanh</h3>
+            <h2 class="font-heading font-bold text-base text-[#0F172A]">Đặt sân nhanh</h2>
             <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#DCFCE7] text-[#16A34A]">Giữ chỗ 15p</span>
           </div>
 
           <div class="space-y-3.5 text-xs">
             <div>
-              <label class="block font-bold text-[#475569] uppercase tracking-wider mb-1">Ngày thi đấu</label>
+              <label for="widget-date" class="block font-bold text-[#475569] uppercase tracking-wider mb-1">Ngày thi đấu</label>
               <input type="date" id="widget-date" class="w-full h-10 px-3 rounded-lg border border-[#E2E8F0] font-medium text-sm focus:outline-none focus:border-[#16A34A]">
             </div>
 
             <div>
-              <label class="block font-bold text-[#475569] uppercase tracking-wider mb-1">Khung giờ ưa thích</label>
+              <label for="widget-slot" class="block font-bold text-[#475569] uppercase tracking-wider mb-1">Khung giờ ưa thích</label>
               <select id="widget-slot" class="w-full h-10 px-3 rounded-lg border border-[#E2E8F0] bg-white font-medium text-sm focus:outline-none focus:border-[#16A34A]">
                 
               </select>
@@ -243,7 +243,7 @@
   </main>
 
   <div id="app-footer" class="mt-auto w-full bg-[#0F172A]"></div>
-  <script defer src="../js/core.bundle.js?v=20261130_v146"></script>
+  <script defer src="../js/core.bundle.js?v=20261130_v148"></script>
   <script defer src="../js/field-detail.js?v=20261130_v146"></script>
 </body>
 </html>

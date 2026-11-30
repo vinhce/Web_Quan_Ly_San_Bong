@@ -96,7 +96,7 @@
         </div>
 
         <div id="history-cancel-policy-box" class="ui-card p-5 space-y-2 text-xs text-[#64748B]">
-          <h4 class="font-bold text-[#0F172A] text-sm mb-1">Chính sách hủy sân linh hoạt</h4>
+          <div class="font-bold text-[#0F172A] text-sm mb-1">Chính sách hủy sân linh hoạt</div>
           <p id="history-policy-full">• Hủy trước <b class="text-[#0F172A]">24 giờ</b> trở lên: Hoàn lại <b class="text-[#16A34A]">100% tiền cọc</b> về tài khoản ngân hàng.</p>
           <p id="history-policy-partial">• Hủy trước từ <b class="text-[#0F172A]">4 giờ đến dưới 24 giờ</b>: Hoàn <b class="text-[#D97706]">50% tiền cọc</b> (phạt 50% chi phí giữ chỗ).</p>
           <p id="history-policy-forfeit">• Hủy sát giờ dưới <b class="text-[#0F172A]">4 giờ</b>: Không hoàn cọc theo quy định đảm bảo chi phí vận hành sân.</p>
@@ -113,7 +113,7 @@
 
           <div class="flex flex-wrap items-center gap-2">
             <div class="relative w-full sm:w-56">
-              <input type="text" id="history-search-input" oninput="renderHistory()" placeholder="Tìm mã đơn, SĐT..." class="w-full h-9 px-3 pl-8 rounded-xl border border-[#E2E8F0] bg-white text-xs text-[#0F172A] placeholder-[#94A3B8] outline-none focus:border-[#16A34A] focus:ring-1 focus:ring-[#16A34A] transition-all">
+              <input type="text" id="history-search-input" aria-label="Tìm kiếm mã đơn hoặc tên sân" oninput="renderHistory()" placeholder="Tìm mã đơn, SĐT..." class="w-full h-9 px-3 pl-8 rounded-xl border border-[#E2E8F0] bg-white text-xs text-[#0F172A] placeholder-[#94A3B8] outline-none focus:border-[#16A34A] focus:ring-1 focus:ring-[#16A34A] transition-all">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="absolute left-2.5 top-2.5 text-slate-400"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
             </div>
             <div class="flex flex-wrap sm:flex-nowrap bg-white p-1 rounded-xl border border-[#E2E8F0] text-xs font-bold w-full sm:w-auto gap-1 sm:gap-0">
@@ -270,7 +270,7 @@
 
   <div id="app-footer" class="mt-auto w-full bg-[#0F172A]"></div>
 
-  <script defer src="../js/core.bundle.js?v=20261130_v146"></script>
+  <script defer src="../js/core.bundle.js?v=20261130_v148"></script>
   <script defer src="../js/history.js?v=20261130_v146"></script>
 </body>
 </html>

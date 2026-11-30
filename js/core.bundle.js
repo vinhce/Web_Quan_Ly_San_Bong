@@ -3229,7 +3229,7 @@ function handleLogout() {
         </div>
 
         <div id="user-menu-container" class="relative group shrink-0">
-          <button id="user-menu-btn" aria-expanded="false" class="min-h-[44px] flex items-center gap-1.5 sm:gap-2 pl-1.5 py-1 pr-2 sm:pr-3 rounded-full hover:bg-[#F1F5F9] transition-colors border border-transparent hover:border-[#E2E8F0] text-left whitespace-nowrap">
+          <button type="button" id="user-menu-btn" aria-haspopup="menu" aria-expanded="false" class="min-h-[44px] flex items-center gap-1.5 sm:gap-2 pl-1.5 py-1 pr-2 sm:pr-3 rounded-full hover:bg-[#F1F5F9] transition-colors border border-transparent hover:border-[#E2E8F0] text-left whitespace-nowrap">
             <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#DCFCE7] text-[#16A34A] font-heading font-bold text-xs sm:text-sm flex items-center justify-center shrink-0">
               ${escapeHTML(user.avatar || 'VIP')}
             </div>
@@ -3306,7 +3306,7 @@ function handleLogout() {
             </div>
           </a>
 
-          <nav class="hidden lg:flex items-center gap-4 xl:gap-6 h-[72px]">
+          <nav aria-label="Điều hướng chính" class="hidden lg:flex items-center gap-4 xl:gap-6 h-[72px]">
             ${navItems.map(item => {
               const isAct = item.label === activePage;
               return `
@@ -3328,7 +3328,7 @@ function handleLogout() {
         </div>
       </div>
 
-      <nav id="mobile-nav-drawer" class="hidden lg:hidden border-t border-[#E2E8F0] bg-white px-3 py-2.5 space-y-1 shadow-md">
+      <nav id="mobile-nav-drawer" aria-label="Điều hướng di động" class="hidden lg:hidden border-t border-[#E2E8F0] bg-white px-3 py-2.5 space-y-1 shadow-md">
         ${mobileNavHtml}
         ${!currentUser ? `
         <div class="sm:hidden pt-2 mt-2 border-t border-[#E2E8F0] grid grid-cols-2 gap-2">
@@ -3364,7 +3364,7 @@ function handleLogout() {
         </div>
 
         <div>
-          <h4 class="font-heading font-semibold text-[15px] mb-4 text-[#F8FAFC]">Hệ Thống Sân</h4>
+          <h2 class="font-heading font-semibold text-[15px] mb-4 text-[#F8FAFC]">Hệ Thống Sân</h2>
           <ul class="space-y-2.5 text-[13px] text-[#94A3B8]">
             <li><a href="${getRelativePath('fields?type=5')}" class="hover:text-white transition-colors">Sân 5 người tiêu chuẩn</a></li>
             <li><a href="${getRelativePath('fields?type=7')}" class="hover:text-white transition-colors">Sân 7 người trung tâm</a></li>
@@ -3374,7 +3374,7 @@ function handleLogout() {
         </div>
 
         <div>
-          <h4 class="font-heading font-semibold text-[15px] mb-4 text-[#F8FAFC]">Dịch Vụ Đi Kèm</h4>
+          <h2 class="font-heading font-semibold text-[15px] mb-4 text-[#F8FAFC]">Dịch Vụ Đi Kèm</h2>
           <ul class="space-y-2.5 text-[13px] text-[#94A3B8]">
             <li>Áo bib phân đội dạ quang</li>
             <li>Nước giải khát Aquafina & Revive</li>
@@ -3384,7 +3384,7 @@ function handleLogout() {
         </div>
 
         <div>
-          <h4 class="font-heading font-semibold text-[15px] mb-4 text-[#F8FAFC]">Địa Chỉ Liên Hệ</h4>
+          <h2 class="font-heading font-semibold text-[15px] mb-4 text-[#F8FAFC]">Địa Chỉ Liên Hệ</h2>
           <p class="text-[13px] text-[#94A3B8] leading-relaxed mb-3">
             Khu liên hợp Thể thao Pro, Số 18 Đường Lê Đức Thọ, Phường Mỹ Đình, Quận Nam Từ Liêm, TP. Hà Nội.
           </p>
@@ -3413,16 +3413,16 @@ function handleLogout() {
         if (/(?:\/|^)(booking|checkout|login|forgot-password)(?:\.html|\/|$)/.test(p)) return '';
         return `
       <div id="sb-floating-contact" class="fixed right-3 sm:right-5 bottom-16 sm:bottom-6 z-40 flex flex-col gap-2.5 pointer-events-auto transition-opacity duration-200">
-        <a href="https://zalo.me/0352313548" target="_blank" rel="noopener noreferrer" class="zalo-floating-btn w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-[#0068FF] text-white flex items-center justify-center font-bold text-[11px] sm:text-xs" title="Chat Zalo hỗ trợ 24/7">
-          <span class="zalo-pulse-ring"></span>
-          <span class="zalo-pulse-wave"></span>
+        <a href="https://zalo.me/0352313548" target="_blank" rel="noopener noreferrer" class="zalo-floating-btn w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-[#0068FF] text-white flex items-center justify-center font-bold text-[11px] sm:text-xs" aria-label="Chat Zalo hỗ trợ 24/7" title="Chat Zalo hỗ trợ 24/7">
+          <span class="zalo-pulse-ring" aria-hidden="true"></span>
+          <span class="zalo-pulse-wave" aria-hidden="true"></span>
           <span class="zalo-icon-inner relative z-10 text-[11px] sm:text-xs font-black tracking-tighter drop-shadow-sm">Zalo</span>
         </a>
-        <a href="tel:0352313548" class="hotline-floating-btn w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-[#16A34A] text-white flex items-center justify-center font-bold text-base sm:text-lg" title="Gọi Hotline đặt sân 0352 313 548">
-          <span class="hotline-pulse-ring"></span>
-          <span class="hotline-pulse-wave"></span>
+        <a href="tel:0352313548" class="hotline-floating-btn w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-[#16A34A] text-white flex items-center justify-center font-bold text-base sm:text-lg" aria-label="Gọi Hotline đặt sân 0352 313 548" title="Gọi Hotline đặt sân 0352 313 548">
+          <span class="hotline-pulse-ring" aria-hidden="true"></span>
+          <span class="hotline-pulse-wave" aria-hidden="true"></span>
           <span class="hotline-icon-inner relative z-10 flex items-center justify-center">
-            <svg class="w-5 h-5 text-white fill-current drop-shadow-sm" viewBox="0 0 24 24"><path d="M6.62 10.79a15.053 15.053 0 006.59 6.59l2.2-2.2a1 1 0 011.02-.24c1.12.37 2.33.57 3.57.57a1 1 0 011 1V20a1 1 0 01-1 1A17 17 0 013 4a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.45.57 3.57a1 1 0 01-.25 1.02l-2.2 2.2z"/></svg>
+            <svg aria-hidden="true" class="w-5 h-5 text-white fill-current drop-shadow-sm" viewBox="0 0 24 24"><path d="M6.62 10.79a15.053 15.053 0 006.59 6.59l2.2-2.2a1 1 0 011.02-.24c1.12.37 2.33.57 3.57.57a1 1 0 011 1V20a1 1 0 01-1 1A17 17 0 013 4a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.45.57 3.57a1 1 0 01-.25 1.02l-2.2 2.2z"/></svg>
           </span>
         </a>
       </div>`;
@@ -4327,6 +4327,9 @@ Hệ thống áp dụng các biện pháp mã hóa đường truyền HTTPS/TLS,
     textInput.className = (origInput.className || 'input-field') + ' vn-dp-text';
     textInput.id = origInput.id ? `${origInput.id}-vn` : '';
     const linkedLabel = origInput.id ? document.querySelector(`label[for="${origInput.id}"]`) : null;
+    if (linkedLabel && textInput.id) {
+      linkedLabel.setAttribute('for', textInput.id);
+    }
     const ariaLabel = origInput.getAttribute('aria-label') || (linkedLabel ? linkedLabel.textContent.trim() : 'Chọn ngày (dd/mm/yyyy)');
     textInput.setAttribute('aria-label', `${ariaLabel} (định dạng dd/mm/yyyy)`);
     textInput.setAttribute('aria-haspopup', 'dialog');

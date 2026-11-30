@@ -366,7 +366,7 @@ function openPitchDetail(pitchId) {
     </div>
 
     <div>
-      <h4 class="font-heading font-bold text-sm text-[#0F172A] mb-2.5">Tiện ích tại sân</h4>
+      <h3 class="font-heading font-bold text-sm text-[#0F172A] mb-2.5">Tiện ích tại sân</h3>
       <div class="grid grid-cols-2 gap-2 text-xs">
         ${(pitch.amenities || []).map(a => `
           <div class="p-2.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] flex items-center gap-2">

@@ -190,6 +190,9 @@
     textInput.className = (origInput.className || 'input-field') + ' vn-dp-text';
     textInput.id = origInput.id ? `${origInput.id}-vn` : '';
     const linkedLabel = origInput.id ? document.querySelector(`label[for="${origInput.id}"]`) : null;
+    if (linkedLabel && textInput.id) {
+      linkedLabel.setAttribute('for', textInput.id);
+    }
     const ariaLabel = origInput.getAttribute('aria-label') || (linkedLabel ? linkedLabel.textContent.trim() : 'Chọn ngày (dd/mm/yyyy)');
     textInput.setAttribute('aria-label', `${ariaLabel} (định dạng dd/mm/yyyy)`);
     textInput.setAttribute('aria-haspopup', 'dialog');
