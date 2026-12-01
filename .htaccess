@@ -25,15 +25,22 @@ ErrorDocument 500 /html/500.html
     # Lưu ý: Không dùng RewriteRule ^ https://... trong .htaccess vì LiteSpeed Web Server
     # trên hosting chặn 403 toàn site; OneShield edge đã tự redirect HTTP -> HTTPS (301) kèm HSTS.
 
+    # Chuyển hướng 301 từ www sang non-www (tránh trùng lặp URL)
+    RewriteCond %{HTTP_HOST} ^www\.(.+)$ [NC]
+    RewriteRule ^(.*)$ https://%1/$1 [R=301,L]
+
     # Chặn mọi file và thư mục ẩn (.env*, .git/*, .agents/*) trừ .well-known cho SSL
     RewriteCond %{REQUEST_URI} !(^|/)\.well-known(/|$) [NC]
     RewriteRule (^|/)\. - [F,L]
+
+    # Sitemap XML động
+    RewriteRule ^sitemap\.xml$ sitemap.php [L]
 
     # Chặn truy cập trực tiếp các file .json, .log trong api/ và logs/
     RewriteRule ^(api|logs)/.*\.(json|log)$ - [F,L]
 
     # Chặn truy cập trực tiếp vào các thư mục nội bộ & partials (áp dụng trước mọi Clean URL rewrite)
-    RewriteRule ^(config|database|sql|logs|scripts|backups|cron|portal-admin/partials|docs|tests|node_modules)(/|$) - [NC,F,L]
+    RewriteRule ^(config|database|sql|logs|scripts|backups|cron|partials|portal-admin/partials|docs|tests|node_modules)(/|$) - [NC,F,L]
 
     # Route /portal-admin/ và /portal-admin/index.html qua cổng kiểm tra session PHP
     RewriteRule ^portal-admin/?$ portal-admin/index.php [L,QSA]
@@ -53,8 +60,13 @@ ErrorDocument 500 /html/500.html
     RewriteCond %{THE_REQUEST} ^[A-Z]{3,9}\ /(?:html/)?(fields|booking|checkout|success|history|login|field-detail|matchmaking|forgot-password)\.html(\?[^\ ]*)?\ HTTP/ [NC]
     RewriteRule ^(html/)?(fields|booking|checkout|success|history|login|field-detail|matchmaking|forgot-password)\.html$ /$2 [R=301,L]
 
-    # 3.4. Rewrite nội bộ phục vụ file từ thư mục html/ cho Clean URLs
-    RewriteRule ^(fields|booking|checkout|success|history|login|field-detail|matchmaking|forgot-password)/?$ html/$1.html [L,QSA]
+    # 3.3b. Thống nhất không có dấu "/" cuối cho các Clean URLs (trừ trang chủ / và /portal-admin/)
+    RewriteCond %{THE_REQUEST} ^[A-Z]{3,9}\ /(fields|booking|checkout|success|history|login|field-detail|matchmaking|forgot-password)/(\?[^\ ]*)?\ HTTP/ [NC]
+    RewriteRule ^(fields|booking|checkout|success|history|login|field-detail|matchmaking|forgot-password)/$ /$1 [R=301,L]
+
+    # 3.4. Phục vụ trang chủ & Clean URLs qua SEO helper (canonical động, X-Robots-Tag, 404/410 thật)
+    RewriteRule ^$ api/seo_helper.php?seo_page=home [L,QSA]
+    RewriteRule ^(fields|booking|checkout|success|history|login|field-detail|matchmaking|forgot-password)$ api/seo_helper.php?seo_page=$1 [L,QSA]
 </IfModule>
 
 # 4. Chặn tuyệt đối truy cập các tệp tin & thư mục nhạy cảm
@@ -88,17 +100,36 @@ LimitRequestBody 10485760
     # Content Security Policy (CSP) dùng Tailwind & Fonts nội bộ, cho phép Turnstile, VietQR API, SePay API, Open-Meteo
     Header always set Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: https: blob:; connect-src 'self' https://challenges.cloudflare.com https://api.sepay.vn https://userapi.sepay.vn https://userapi-sandbox.sepay.vn https://api.telegram.org https://api.open-meteo.com https://api.vietqr.io; frame-src 'self' https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self';"
 
-    # Chống lưu cache cũ trên HTML, PHP và API động (Bảo vệ dữ liệu cá nhân theo NĐ 13/2023)
+    # Mặc định chống cache trên HTML/PHP/JSON nếu PHP chưa chủ động gửi Cache-Control public cho trang SEO công khai
     <FilesMatch "\.(html|htm|php|json)$">
-        Header set Cache-Control "private, no-cache, no-store, must-revalidate, max-age=0"
-        Header set Pragma "no-cache"
-        Header set Expires "0"
+        Header setifempty Cache-Control "private, no-cache, no-store, must-revalidate, max-age=0"
     </FilesMatch>
 
-    # Cho phép cache trình duyệt cho tài nguyên tĩnh có versioning ?v= (giảm số request đồng thời chống 503)
-    <FilesMatch "\.(js|css|svg|ico|png|jpg|jpeg|webp|woff2?)$">
-        Header set Cache-Control "public, max-age=86400, must-revalidate"
+    # Cho phép cache dài hạn (1 năm immutable) cho tài nguyên tĩnh có versioning ?v= (tối ưu PageSpeed Insights)
+    <FilesMatch "\.(woff2?|ttf|eot|svg|ico|png|jpe?g|webp|avif|gif)$">
+        Header set Cache-Control "public, max-age=31536000, immutable"
     </FilesMatch>
+    <FilesMatch "\.(js|css)$">
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </FilesMatch>
+
+    # Đảm bảo các trang lỗi & riêng tư nếu truy cập trực tiếp file HTML vẫn có X-Robots-Tag: noindex
+    <FilesMatch "^(403|404|500|checkout|success|history|login|forgot-password)\.html$">
+        Header always set X-Robots-Tag "noindex, nofollow"
+    </FilesMatch>
+</IfModule>
+
+<IfModule mod_expires.c>
+    ExpiresActive On
+    ExpiresByType text/css "access plus 1 year"
+    ExpiresByType application/javascript "access plus 1 year"
+    ExpiresByType application/x-javascript "access plus 1 year"
+    ExpiresByType font/woff2 "access plus 1 year"
+    ExpiresByType image/svg+xml "access plus 1 year"
+    ExpiresByType image/x-icon "access plus 1 year"
+    ExpiresByType image/png "access plus 1 year"
+    ExpiresByType image/jpeg "access plus 1 year"
+    ExpiresByType image/webp "access plus 1 year"
 </IfModule>
 
 # 6. UTF-8 mặc định

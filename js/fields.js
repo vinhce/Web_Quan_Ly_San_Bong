@@ -87,10 +87,41 @@ function initFieldsPage() {
   }
 }
 
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', initFieldsPage);
-} else {
+if (document.readyState === 'complete') {
   initFieldsPage();
+} else {
+  document.addEventListener('DOMContentLoaded', initFieldsPage);
+}
+
+function syncFieldsBreadcrumb(typeVal) {
+  const renderBc = window.SanBongUI?.renderBreadcrumb || window.SanBongApp?.renderBreadcrumb;
+  if (typeof renderBc !== 'function') return;
+  const cleanType = ['5', '7', '11'].includes(String(typeVal || '')) ? String(typeVal) : '';
+  if (cleanType) {
+    renderBc([
+      { label: 'Trang chủ', url: '/' },
+      { label: 'Danh sách sân', url: '/fields' },
+      { label: `Sân ${cleanType} người`, url: null }
+    ]);
+  } else {
+    renderBc([
+      { label: 'Trang chủ', url: '/' },
+      { label: 'Danh sách sân', url: null }
+    ]);
+  }
+}
+
+function syncFieldsTypeQuery(typeVal) {
+  if (typeof window === 'undefined' || !window.history || typeof window.history.replaceState !== 'function') return;
+  try {
+    const url = new URL(window.location.href);
+    if (['5', '7', '11'].includes(String(typeVal || ''))) {
+      url.searchParams.set('type', String(typeVal));
+    } else {
+      url.searchParams.delete('type');
+    }
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+  } catch (e) {}
 }
 
 function renderPitches() {
@@ -102,6 +133,7 @@ function renderPitches() {
   setCountTxt('filter-count-11', `Sân 11 người (${visibleBase.filter(p => Number(p.type) === 11).length} sân)`);
 
   const typeVal = document.querySelector('input[name="filter-type"]:checked')?.value || 'all';
+  syncFieldsBreadcrumb(typeVal);
   const activeOnly = document.getElementById('filter-active-only')?.checked;
   const maxPrice = Number(document.getElementById('price-range')?.value) || 1500000;
   const sortVal = document.getElementById('sort-select')?.value || 'default';
@@ -134,7 +166,7 @@ function renderPitches() {
 
   const app = window.SanBongApp;
   const esc = (s) => (app?.escapeHTML ? app.escapeHTML(s) : String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])));
-  const buildBookingHref = (pitchId) => `/booking?pitchId=${encodeURIComponent(pitchId)}${selectedFilterDate ? '&date=' + encodeURIComponent(selectedFilterDate) : ''}`;
+  const buildBookingHref = (pitchId, pitchType) => `/booking?pitchId=${encodeURIComponent(pitchId)}${pitchType ? '&type=' + encodeURIComponent(pitchType) : ''}${selectedFilterDate ? '&date=' + encodeURIComponent(selectedFilterDate) : ''}`;
 
   grid.innerHTML = list.map(p => {
     const safeId = esc(p.id);
@@ -191,7 +223,7 @@ function renderPitches() {
                 Đang bảo trì
               </button>
             ` : `
-              <a href="${buildBookingHref(p.id)}" class="btn-base btn-primary flex-1 !px-3 whitespace-nowrap justify-center text-xs font-bold text-center">
+              <a href="${buildBookingHref(p.id, p.type)}" class="btn-base btn-primary flex-1 !px-3 whitespace-nowrap justify-center text-xs font-bold text-center">
                 Đặt sân này
               </a>
             `}
@@ -206,7 +238,10 @@ function setupEventListeners() {
   document.querySelectorAll('input[name="filter-type"]').forEach(r => {
     if (!r._bound) {
       r._bound = true;
-      r.addEventListener('change', renderPitches);
+      r.addEventListener('change', () => {
+        syncFieldsTypeQuery(r.value);
+        renderPitches();
+      });
     }
   });
   const activeCheck = document.getElementById('filter-active-only');
@@ -278,6 +313,7 @@ function setupEventListeners() {
       if (timeFilterEl) timeFilterEl.value = 'all';
       const db = window.SanBongDB || window.SanBongApp?.SanBongDB;
       if (db?.getPitches) currentPitches = db.getPitches();
+      syncFieldsTypeQuery('all');
       renderPitches();
     });
   }
@@ -295,7 +331,7 @@ function openPitchDetail(pitchId) {
   const app = window.SanBongApp;
   const esc = (s) => (app?.escapeHTML ? app.escapeHTML(s) : String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])));
   const isMaint = pitch.status === 'Bảo trì' || Boolean(pitch.inMaintenance);
-  const bookingHref = `/booking?pitchId=${encodeURIComponent(pitch.id)}${selectedFilterDate ? '&date=' + encodeURIComponent(selectedFilterDate) : ''}`;
+  const bookingHref = `/booking?pitchId=${encodeURIComponent(pitch.id)}${pitch.type ? '&type=' + encodeURIComponent(pitch.type) : ''}${selectedFilterDate ? '&date=' + encodeURIComponent(selectedFilterDate) : ''}`;
 
   content.innerHTML = `
     <div class="flex items-start justify-between">
@@ -330,7 +366,7 @@ function openPitchDetail(pitchId) {
     </div>
 
     <div>
-      <h4 class="font-heading font-bold text-sm text-[#0F172A] mb-2.5">Tiện ích tại sân</h4>
+      <h3 class="font-heading font-bold text-sm text-[#0F172A] mb-2.5">Tiện ích tại sân</h3>
       <div class="grid grid-cols-2 gap-2 text-xs">
         ${(pitch.amenities || []).map(a => `
           <div class="p-2.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] flex items-center gap-2">

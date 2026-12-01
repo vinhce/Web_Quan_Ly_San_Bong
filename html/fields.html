@@ -4,6 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Danh Sách Sân Bóng – Hệ Thống Sân Tiêu Chuẩn FIFA</title>
+  <meta name="description" content="Khám phá danh sách 26 sân bóng đá chuẩn FIFA (Sân 5, Sân 7, Sân 11) tại Sân Bóng Pro Mỹ Đình. Lọc sân trống theo ngày, khung giờ và loại sân dễ dàng.">
+  <meta name="theme-color" content="#0F172A">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="vi_VN">
+  <meta property="og:site_name" content="Sân Bóng Pro">
+  <meta property="og:title" content="Danh Sách Sân Bóng – Hệ Thống Sân Tiêu Chuẩn FIFA">
+  <meta property="og:description" content="Danh sách 26 sân bóng đá chuẩn FIFA (Sân 5, Sân 7, Sân 11) tại Mỹ Đình, Hà Nội. Xem lịch trống và đặt sân ngay.">
+  <meta name="twitter:card" content="summary">
 
   <script>
     (function () {
@@ -20,8 +28,7 @@
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
   <link rel="alternate icon" type="image/x-icon" href="../favicon.ico">
   <link rel="apple-touch-icon" href="../favicon.svg">
-  <link rel="stylesheet" href="../css/tailwind.generated.css?v=20261127_v144">
-  <link rel="stylesheet" href="../css/style.css?v=20261124_v135">
+  <link rel="stylesheet" href="../css/site.min.css?v=20261130_v149">
 </head>
 <body class="min-h-screen flex flex-col antialiased">
 
@@ -29,18 +36,14 @@
 
   <div class="bg-white border-b border-[#E2E8F0]">
     <div class="max-w-[1720px] mx-auto px-4 sm:px-6 lg:px-8 py-5">
-      <div class="text-xs text-[#64748B] mb-1.5 flex items-center gap-1.5">
-        <a href="/" class="hover:text-[#16A34A]">Trang chủ</a>
-        <span>/</span>
-        <span class="text-[#0F172A] font-semibold">Danh sách sân bóng</span>
-      </div>
+      <div id="app-breadcrumb-slot" class="mb-2"><!-- SEO_BREADCRUMB --></div>
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 class="font-heading font-extrabold text-2xl sm:text-3xl text-[#0F172A]">Hệ thống sân bóng đá Pro</h1>
           <p class="text-sm text-[#475569] mt-0.5">Mặt cỏ nhân tạo FIFA Quality Pro, hệ thống chiếu sáng chuẩn thi đấu</p>
         </div>
         <div class="flex items-center gap-2">
-          <label class="text-xs text-[#64748B] font-semibold hidden sm:inline">Sắp xếp:</label>
+          <label for="sort-select" class="text-xs text-[#64748B] font-semibold hidden sm:inline">Sắp xếp:</label>
           <select id="sort-select" class="h-10 px-3 rounded-lg border border-[#E2E8F0] bg-white text-xs sm:text-sm font-semibold focus:outline-none focus:border-[#16A34A]">
             <option value="default">Mặc định (Sân 5 -> 7 -> 11)</option>
             <option value="price-asc">Giá: Thấp đến Cao</option>
@@ -56,10 +59,10 @@
 
       <aside class="w-full lg:w-72 xl:w-80 shrink-0 ui-card p-5 space-y-6 static lg:sticky lg:top-24">
         <div class="flex items-center justify-between pb-3 border-b border-[#E2E8F0]">
-          <h3 class="font-heading font-bold text-base text-[#0F172A] flex items-center gap-2">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+          <h2 class="font-heading font-bold text-base text-[#0F172A] flex items-center gap-2">
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
             Bộ lọc tìm kiếm
-          </h3>
+          </h2>
           <button type="button" id="reset-filter-btn" class="text-xs font-semibold text-[#16A34A] hover:underline">Đặt lại</button>
         </div>
 
@@ -114,7 +117,7 @@
             <span>Mức giá tối đa</span>
             <span id="price-val-label" class="text-sm font-extrabold text-[#16A34A]">1.500.000đ/ca 2h</span>
           </div>
-          <input type="range" id="price-range" min="200000" max="1500000" step="50000" value="1500000" class="w-full accent-[#16A34A]">
+          <input type="range" id="price-range" aria-label="Mức giá tối đa mỗi ca" min="200000" max="1500000" step="50000" value="1500000" class="w-full accent-[#16A34A]">
           <div class="flex justify-between text-[11px] text-[#94A3B8] mt-1 font-semibold">
             <span>200.000đ</span>
             <span>850.000đ</span>
@@ -154,7 +157,7 @@
     </div>
   </main>
 
-  <div id="pitch-detail-modal" role="dialog" aria-modal="true" class="fixed inset-0 bg-[#0F172A]/70 backdrop-blur-sm z-50 hidden items-center justify-center p-4" onclick="if(event.target===this)closeModal()">
+  <div id="pitch-detail-modal" role="dialog" aria-modal="true" aria-label="Chi tiết sân bóng" class="fixed inset-0 bg-[#0F172A]/70 backdrop-blur-sm z-50 hidden items-center justify-center p-4" onclick="if(event.target===this)closeModal()">
     <div class="bg-white rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200">
       <div id="modal-content" class="p-6 space-y-6">
         
@@ -163,18 +166,8 @@
   </div>
 
   <div id="app-footer" class="mt-auto w-full bg-[#0F172A]"></div>
-  <script src="../js/data.js?v=20261127_v144"></script>
-  <script src="../js/helpers.js?v=20261127_v144"></script>
-  <script src="../js/db_core.js?v=20261127_v144"></script>
-  <script src="../js/db_pricing.js?v=20261122_v130"></script>
-  <script src="../js/db_bookings.js?v=20261125_v143"></script>
-  <script src="../js/db_operations.js?v=20261124_v134"></script>
-  <script src="../js/db.js?v=20261122_v130"></script>
-  <script src="../js/ui.js?v=20261125_v143"></script>
-  <script src="../js/vn_datepicker.js?v=20261122_v130"></script>
-  <script src="../js/app.js?v=20261122_v130"></script>
-  <script src="../js/api.js?v=20261127_v144"></script>
-  <script src="../js/fields.js?v=20261127_v144"></script>
+  <script defer src="../js/core.bundle.js?v=20261130_v148"></script>
+  <script defer src="../js/fields.js?v=20261130_v148"></script>
 </body>
 </html>
 

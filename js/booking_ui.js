@@ -507,6 +507,7 @@ function initBookingPage() {
 
   renderPitchTypeSelector();
   initPitchSelect();
+  syncBookingBreadcrumb();
   initDateStrip();
   renderSlots();
   const weeksSel = document.getElementById('monthly-weeks-select');
@@ -721,6 +722,7 @@ function initBookingPage() {
       }
       renderSlots();
       updateBillSummary();
+      syncBookingBreadcrumb();
     });
   }
 
@@ -816,10 +818,10 @@ function initBookingPage() {
   }
 }
 
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', initBookingPage);
-} else {
+if (document.readyState === 'complete') {
   initBookingPage();
+} else {
+  document.addEventListener('DOMContentLoaded', initBookingPage);
 }
 
 function renderPitchTypeSelector() {
@@ -884,7 +886,33 @@ window.selectPitchType = function(type) {
   initPitchSelect();
   renderSlots();
   updateBillSummary();
+  syncBookingBreadcrumb();
 };
+
+function syncBookingBreadcrumb() {
+  const renderBc = window.SanBongUI?.renderBreadcrumb || window.SanBongApp?.renderBreadcrumb;
+  if (typeof renderBc !== 'function') return;
+  const db = window.SanBongApp?.SanBongDB || window.SanBongDB;
+  const pitch = db && typeof db.getPitchById === 'function' ? db.getPitchById(selectedPitchId) : null;
+  const rawType = String(pitch?.type || selectedPitchType || '');
+  const typeStr = ['5', '7', '11'].includes(rawType) ? rawType : '';
+  const fieldsUrl = typeStr ? `/fields?type=${encodeURIComponent(typeStr)}` : '/fields';
+
+  if (pitch && pitch.id && pitch.name) {
+    renderBc([
+      { label: 'Trang chủ', url: '/' },
+      { label: 'Danh sách sân', url: fieldsUrl },
+      { label: pitch.name, url: `/field-detail?id=${encodeURIComponent(pitch.id)}${typeStr ? '&type=' + encodeURIComponent(typeStr) : ''}` },
+      { label: 'Đặt sân', url: null }
+    ]);
+  } else {
+    renderBc([
+      { label: 'Trang chủ', url: '/' },
+      { label: 'Danh sách sân', url: fieldsUrl },
+      { label: 'Đặt sân', url: null }
+    ]);
+  }
+}
 
 function initPitchSelect() {
   const db = window.SanBongApp?.SanBongDB || window.SanBongDB;

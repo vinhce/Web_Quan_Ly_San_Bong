@@ -4,6 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Chi Tiết Sân Bóng – Sân Bóng Pro</title>
+  <meta name="description" content="Xem chi tiết kích thước sân, chất lượng cỏ nhân tạo FIFA Quality Pro, tiện ích, đánh giá cầu thủ và lịch khung giờ trống trực tuyến tại Sân Bóng Pro.">
+  <meta name="theme-color" content="#0F172A">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="vi_VN">
+  <meta property="og:site_name" content="Sân Bóng Pro">
+  <meta property="og:title" content="Chi Tiết Sân Bóng – Sân Bóng Pro">
+  <meta property="og:description" content="Thông tin chi tiết sân bóng, giá ca 2 tiếng, tiện ích và lịch trống theo thời gian thực tại Sân Bóng Pro Mỹ Đình.">
+  <meta name="twitter:card" content="summary">
 
   <script>
     (function () {
@@ -20,23 +28,14 @@
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
   <link rel="alternate icon" type="image/x-icon" href="../favicon.ico">
   <link rel="apple-touch-icon" href="../favicon.svg">
-  <link rel="stylesheet" href="../css/tailwind.generated.css?v=20261127_v144">
-  <link rel="stylesheet" href="../css/style.css?v=20261124_v135">
+  <link rel="stylesheet" href="../css/site.min.css?v=20261130_v149">
 </head>
 <body class="min-h-screen flex flex-col antialiased">
 
   <div id="app-navbar" class="sticky top-0 z-50 w-full" data-active-page="Danh sách sân"></div>
 
-  <div class="bg-white border-b border-[#E2E8F0]">
-    <div class="max-w-7xl mx-auto px-4 md:px-8 py-4">
-      <div class="text-xs text-[#64748B] flex items-center gap-2">
-        <a href="/" class="hover:text-[#16A34A] transition-colors">Trang chủ</a>
-        <span>/</span>
-        <a href="/fields" class="hover:text-[#16A34A] transition-colors">Danh sách sân</a>
-        <span>/</span>
-        <span id="breadcrumb-pitch-name" class="text-[#0F172A] font-semibold">Chi tiết sân</span>
-      </div>
-    </div>
+  <div class="sb-breadcrumb-bar">
+    <div id="app-breadcrumb-slot" class="sb-breadcrumb-container"><!-- SEO_BREADCRUMB --></div>
   </div>
 
   <main class="flex-1 max-w-7xl w-full mx-auto px-4 md:px-8 py-8 space-y-8">
@@ -158,7 +157,7 @@
               <p class="text-xs text-[#64748B] mt-0.5">Cập nhật trực tiếp theo thời gian thực</p>
             </div>
             <div class="flex items-center gap-2">
-              <input type="date" id="detail-schedule-date" class="h-9 px-3 rounded-lg border border-[#E2E8F0] text-xs font-semibold focus:outline-none focus:border-[#16A34A]">
+              <input type="date" id="detail-schedule-date" aria-label="Chọn ngày xem lịch sân" class="h-9 px-3 rounded-lg border border-[#E2E8F0] text-xs font-semibold focus:outline-none focus:border-[#16A34A]">
             </div>
           </div>
 
@@ -189,18 +188,18 @@
       <aside class="lg:col-span-4 sticky top-24 space-y-6">
         <div class="ui-card p-6 space-y-5 border-slate-300 shadow-xl">
           <div class="flex items-center justify-between pb-3 border-b border-[#E2E8F0]">
-            <h3 class="font-heading font-bold text-base text-[#0F172A]">Đặt sân nhanh</h3>
+            <h2 class="font-heading font-bold text-base text-[#0F172A]">Đặt sân nhanh</h2>
             <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#DCFCE7] text-[#16A34A]">Giữ chỗ 15p</span>
           </div>
 
           <div class="space-y-3.5 text-xs">
             <div>
-              <label class="block font-bold text-[#475569] uppercase tracking-wider mb-1">Ngày thi đấu</label>
+              <label for="widget-date" class="block font-bold text-[#475569] uppercase tracking-wider mb-1">Ngày thi đấu</label>
               <input type="date" id="widget-date" class="w-full h-10 px-3 rounded-lg border border-[#E2E8F0] font-medium text-sm focus:outline-none focus:border-[#16A34A]">
             </div>
 
             <div>
-              <label class="block font-bold text-[#475569] uppercase tracking-wider mb-1">Khung giờ ưa thích</label>
+              <label for="widget-slot" class="block font-bold text-[#475569] uppercase tracking-wider mb-1">Khung giờ ưa thích</label>
               <select id="widget-slot" class="w-full h-10 px-3 rounded-lg border border-[#E2E8F0] bg-white font-medium text-sm focus:outline-none focus:border-[#16A34A]">
                 
               </select>
@@ -252,18 +251,8 @@
   </main>
 
   <div id="app-footer" class="mt-auto w-full bg-[#0F172A]"></div>
-  <script src="../js/data.js?v=20261127_v144"></script>
-  <script src="../js/helpers.js?v=20261127_v144"></script>
-  <script src="../js/db_core.js?v=20261127_v144"></script>
-  <script src="../js/db_pricing.js?v=20261122_v130"></script>
-  <script src="../js/db_bookings.js?v=20261125_v143"></script>
-  <script src="../js/db_operations.js?v=20261124_v134"></script>
-  <script src="../js/db.js?v=20261122_v130"></script>
-  <script src="../js/ui.js?v=20261125_v143"></script>
-  <script src="../js/vn_datepicker.js?v=20261122_v130"></script>
-  <script src="../js/app.js?v=20261122_v130"></script>
-  <script src="../js/api.js?v=20261127_v144"></script>
-  <script src="../js/field-detail.js?v=20261127_v144"></script>
+  <script defer src="../js/core.bundle.js?v=20261130_v148"></script>
+  <script defer src="../js/field-detail.js?v=20261130_v146"></script>
 </body>
 </html>
 

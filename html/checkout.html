@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
   <title>Thanh Toán Đặt Sân – Chuyển Khoản Đặt Cọc 30%</title>
 
   <script>
@@ -20,12 +21,15 @@
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
   <link rel="alternate icon" type="image/x-icon" href="../favicon.ico">
   <link rel="apple-touch-icon" href="../favicon.svg">
-  <link rel="stylesheet" href="../css/tailwind.generated.css?v=20261127_v144">
-  <link rel="stylesheet" href="../css/style.css?v=20261124_v135">
+  <link rel="stylesheet" href="../css/site.min.css?v=20261130_v147">
 </head>
 <body class="min-h-screen flex flex-col antialiased">
 
   <div id="app-navbar" class="sticky top-0 z-50 w-full" data-active-page="Đặt sân nhanh"></div>
+
+  <div class="sb-breadcrumb-bar">
+    <div id="app-breadcrumb-slot" class="sb-breadcrumb-container"><!-- SEO_BREADCRUMB --></div>
+  </div>
 
   <div class="bg-white border-b border-[#E2E8F0] py-4">
     <div class="max-w-4xl mx-auto px-4 flex items-center justify-between">
@@ -293,17 +297,8 @@
   </main>
 
   <div id="app-footer" class="mt-auto w-full bg-[#0F172A]"></div>
-  <script src="../js/data.js?v=20261127_v144"></script>
-  <script src="../js/helpers.js?v=20261127_v144"></script>
-  <script src="../js/db_core.js?v=20261127_v144"></script>
-  <script src="../js/db_pricing.js?v=20261124_v136"></script>
-  <script src="../js/db_bookings.js?v=20261125_v143"></script>
-  <script src="../js/db_operations.js?v=20261124_v136"></script>
-  <script src="../js/db.js?v=20261122_v130"></script>
-  <script src="../js/ui.js?v=20261125_v143"></script>
-  <script src="../js/app.js?v=20261122_v130"></script>
-  <script src="../js/api.js?v=20261127_v144"></script>
-  <script src="../js/checkout.js?v=20261127_v144"></script>
+  <script defer src="../js/core.bundle.js?v=20261130_v148"></script>
+  <script defer src="../js/checkout.js?v=20261130_v146"></script>
 </body>
 </html>
 

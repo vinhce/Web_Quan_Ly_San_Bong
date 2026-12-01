@@ -1,2 +1,14 @@
 User-agent: *
 Allow: /
+Allow: /css/
+Allow: /js/
+Allow: /assets/
+Disallow: /config/
+Disallow: /database/
+Disallow: /logs/
+Disallow: /cron/
+Disallow: /scripts/
+Disallow: /backups/
+Disallow: /tests/
+
+Sitemap: https://fxzioyr.id.vn/sitemap.xml

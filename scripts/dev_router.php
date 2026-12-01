@@ -14,6 +14,7 @@ $query = isset($parsed['query']) && $parsed['query'] !== '' ? '?' . $parsed['que
 
 $serveError = static function (int $code, string $file) use ($root): bool {
     http_response_code($code);
+    header('X-Robots-Tag: noindex, nofollow');
     $full = $root . '/html/' . $file;
     if (is_file($full)) {
         header('Content-Type: text/html; charset=utf-8');
@@ -29,13 +30,22 @@ if (!preg_match('#(^|/)\.well-known(/|$)#i', $relPath) && preg_match('#(^|/)\.#'
     return $serveError(403, '403.html');
 }
 
+// 1b. Dynamic sitemap.xml
+if ($relPath === 'sitemap.xml') {
+    $sitemapTarget = $root . '/sitemap.php';
+    if (is_file($sitemapTarget)) {
+        require $sitemapTarget;
+        return true;
+    }
+}
+
 // 2. Block direct access to api/*.json, api/*.log, logs/*.json, logs/*.log
 if (preg_match('#^(api|logs)/.*\.(json|log)$#i', $relPath)) {
     return $serveError(403, '403.html');
 }
 
 // 3. Block internal directories
-if (preg_match('#^(config|database|sql|logs|scripts|backups|cron|portal-admin/partials|docs|tests|node_modules)(/|$)#i', $relPath)) {
+if (preg_match('#^(config|database|sql|logs|scripts|backups|cron|partials|portal-admin/partials|docs|tests|node_modules)(/|$)#i', $relPath)) {
     return $serveError(403, '403.html');
 }
 
@@ -71,6 +81,11 @@ if (preg_match('#^(?:html/)?(' . $cleanPages . ')\.html$#i', $relPath, $m)) {
     return true;
 }
 
+if (preg_match('#^(' . $cleanPages . ')/$#i', $relPath, $m)) {
+    header('Location: /' . strtolower($m[1]) . $query, true, 301);
+    return true;
+}
+
 // 6. Internal rewrites
 if (preg_match('#^portal-admin(/index\.html)?/?$#i', $relPath)) {
     $target = $root . '/portal-admin/index.php';
@@ -81,8 +96,16 @@ if (preg_match('#^portal-admin(/index\.html)?/?$#i', $relPath)) {
     }
 }
 
-if (preg_match('#^(' . $cleanPages . ')/?$#i', $relPath, $m)) {
-    $target = $root . '/html/' . strtolower($m[1]) . '.html';
+$seoHelper = $root . '/api/seo_helper.php';
+if (preg_match('#^(' . $cleanPages . ')$#i', $relPath, $m)) {
+    $pageKey = strtolower($m[1]);
+    if (is_file($seoHelper)) {
+        $_GET['seo_page'] = $pageKey;
+        require_once $seoHelper;
+        seo_serve_page($pageKey);
+        return true;
+    }
+    $target = $root . '/html/' . $pageKey . '.html';
     if (is_file($target)) {
         header('Content-Type: text/html; charset=utf-8');
         readfile($target);
@@ -92,6 +115,12 @@ if (preg_match('#^(' . $cleanPages . ')/?$#i', $relPath, $m)) {
 
 // 7. Root index
 if ($relPath === '') {
+    if (is_file($seoHelper)) {
+        $_GET['seo_page'] = 'home';
+        require_once $seoHelper;
+        seo_serve_page('home');
+        return true;
+    }
     if (is_file($root . '/index.php')) {
         require $root . '/index.php';
         return true;

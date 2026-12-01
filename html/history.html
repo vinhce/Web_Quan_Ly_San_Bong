@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
   <title>Lịch Sử Đặt Sân & Hội Viên – Sân Bóng Pro</title>
 
   <script>
@@ -20,12 +21,15 @@
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
   <link rel="alternate icon" type="image/x-icon" href="../favicon.ico">
   <link rel="apple-touch-icon" href="../favicon.svg">
-  <link rel="stylesheet" href="../css/tailwind.generated.css?v=20261127_v144">
-  <link rel="stylesheet" href="../css/style.css?v=20261124_v135">
+  <link rel="stylesheet" href="../css/site.min.css?v=20261130_v147">
 </head>
 <body class="min-h-screen flex flex-col antialiased">
 
   <div id="app-navbar" class="sticky top-0 z-50 w-full" data-active-page="Lịch sử & Hội viên"></div>
+
+  <div class="sb-breadcrumb-bar">
+    <div id="app-breadcrumb-slot" class="sb-breadcrumb-container"><!-- SEO_BREADCRUMB --></div>
+  </div>
 
   <main class="flex-1 max-w-7xl w-full mx-auto px-4 md:px-8 py-8">
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
@@ -92,7 +96,7 @@
         </div>
 
         <div id="history-cancel-policy-box" class="ui-card p-5 space-y-2 text-xs text-[#64748B]">
-          <h4 class="font-bold text-[#0F172A] text-sm mb-1">Chính sách hủy sân linh hoạt</h4>
+          <div class="font-bold text-[#0F172A] text-sm mb-1">Chính sách hủy sân linh hoạt</div>
           <p id="history-policy-full">• Hủy trước <b class="text-[#0F172A]">24 giờ</b> trở lên: Hoàn lại <b class="text-[#16A34A]">100% tiền cọc</b> về tài khoản ngân hàng.</p>
           <p id="history-policy-partial">• Hủy trước từ <b class="text-[#0F172A]">4 giờ đến dưới 24 giờ</b>: Hoàn <b class="text-[#D97706]">50% tiền cọc</b> (phạt 50% chi phí giữ chỗ).</p>
           <p id="history-policy-forfeit">• Hủy sát giờ dưới <b class="text-[#0F172A]">4 giờ</b>: Không hoàn cọc theo quy định đảm bảo chi phí vận hành sân.</p>
@@ -109,7 +113,7 @@
 
           <div class="flex flex-wrap items-center gap-2">
             <div class="relative w-full sm:w-56">
-              <input type="text" id="history-search-input" oninput="renderHistory()" placeholder="Tìm mã đơn, SĐT..." class="w-full h-9 px-3 pl-8 rounded-xl border border-[#E2E8F0] bg-white text-xs text-[#0F172A] placeholder-[#94A3B8] outline-none focus:border-[#16A34A] focus:ring-1 focus:ring-[#16A34A] transition-all">
+              <input type="text" id="history-search-input" aria-label="Tìm kiếm mã đơn hoặc tên sân" oninput="renderHistory()" placeholder="Tìm mã đơn, SĐT..." class="w-full h-9 px-3 pl-8 rounded-xl border border-[#E2E8F0] bg-white text-xs text-[#0F172A] placeholder-[#94A3B8] outline-none focus:border-[#16A34A] focus:ring-1 focus:ring-[#16A34A] transition-all">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="absolute left-2.5 top-2.5 text-slate-400"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
             </div>
             <div class="flex flex-wrap sm:flex-nowrap bg-white p-1 rounded-xl border border-[#E2E8F0] text-xs font-bold w-full sm:w-auto gap-1 sm:gap-0">
@@ -266,17 +270,7 @@
 
   <div id="app-footer" class="mt-auto w-full bg-[#0F172A]"></div>
 
-  <script src="../js/data.js?v=20261127_v144"></script>
-  <script src="../js/helpers.js?v=20261127_v144"></script>
-  <script src="../js/db_core.js?v=20261127_v144"></script>
-  <script src="../js/db_pricing.js?v=20261122_v130"></script>
-  <script src="../js/db_bookings.js?v=20261125_v143"></script>
-  <script src="../js/db_operations.js?v=20261124_v134"></script>
-  <script src="../js/db.js?v=20261122_v130"></script>
-  <script src="../js/ui.js?v=20261125_v143"></script>
-  <script src="../js/vn_datepicker.js?v=20261122_v130"></script>
-  <script src="../js/app.js?v=20261122_v130"></script>
-  <script src="../js/api.js?v=20261127_v144"></script>
-  <script src="../js/history.js?v=20261127_v144"></script>
+  <script defer src="../js/core.bundle.js?v=20261130_v148"></script>
+  <script defer src="../js/history.js?v=20261130_v146"></script>
 </body>
 </html>

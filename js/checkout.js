@@ -530,9 +530,35 @@ async function createInitialBookingRecord() {
   }
 }
 
+function syncCheckoutBreadcrumb(pitch) {
+  const renderBc = window.SanBongUI?.renderBreadcrumb || window.SanBongApp?.renderBreadcrumb;
+  if (typeof renderBc !== 'function') return;
+  const rawType = String(pitch?.type || '');
+  const typeStr = ['5', '7', '11'].includes(rawType) ? rawType : '';
+  const fieldsUrl = typeStr ? `/fields?type=${encodeURIComponent(typeStr)}` : '/fields';
+  if (pitch && pitch.id && pitch.name) {
+    const qType = typeStr ? `&type=${encodeURIComponent(typeStr)}` : '';
+    renderBc([
+      { label: 'Trang chủ', url: '/' },
+      { label: 'Danh sách sân', url: fieldsUrl },
+      { label: pitch.name, url: `/field-detail?id=${encodeURIComponent(pitch.id)}${qType}` },
+      { label: 'Đặt sân', url: `/booking?pitchId=${encodeURIComponent(pitch.id)}${qType}` },
+      { label: 'Thanh toán', url: null }
+    ]);
+  } else {
+    renderBc([
+      { label: 'Trang chủ', url: '/' },
+      { label: 'Danh sách sân', url: fieldsUrl },
+      { label: 'Đặt sân', url: '/booking' },
+      { label: 'Thanh toán', url: null }
+    ]);
+  }
+}
+
 function renderCheckoutDetails(shouldLoadQR = true) {
   const db = window.SanBongApp.SanBongDB;
   const pitch = db.getPitchById(currentDraft.pitchId) || db.getPitches()[0] || { id: currentDraft.pitchId, name: 'Sân bóng', typeName: 'Sân bóng', variant: 'standard' };
+  syncCheckoutBreadcrumb(pitch);
   const slots = db.getTimeSlots();
   const slot = slots.find(s => s.id === currentDraft.slotId) || slots[3];
 

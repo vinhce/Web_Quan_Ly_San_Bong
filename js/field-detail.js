@@ -23,8 +23,20 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (!pitch) return;
 
   document.title = `${pitch.name} – Chi Tiết Sân Tiêu Chuẩn FIFA | Sân Bóng Pro`;
-  const breadcrumbName = document.getElementById('breadcrumb-pitch-name');
-  if (breadcrumbName) breadcrumbName.textContent = pitch.name;
+  const activeType = ['5', '7', '11'].includes(String(urlParams.get('type') || ''))
+    ? String(urlParams.get('type'))
+    : (['5', '7', '11'].includes(String(pitch.type || '')) ? String(pitch.type) : '');
+  const renderBc = window.SanBongUI?.renderBreadcrumb || window.SanBongApp?.renderBreadcrumb;
+  if (typeof renderBc === 'function') {
+    renderBc([
+      { label: 'Trang chủ', url: '/' },
+      { label: 'Danh sách sân', url: activeType ? `/fields?type=${encodeURIComponent(activeType)}` : '/fields' },
+      { label: pitch.name, url: null, id: 'breadcrumb-pitch-name' }
+    ]);
+  } else {
+    const breadcrumbName = document.getElementById('breadcrumb-pitch-name');
+    if (breadcrumbName) breadcrumbName.textContent = pitch.name;
+  }
 
   const svgContainer = document.getElementById('detail-pitch-svg');
   if (svgContainer && window.SanBongApp) {
@@ -74,7 +86,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       primaryBookBtn.removeAttribute('href');
       primaryBookBtn.setAttribute('disabled', 'true');
     } else {
-      primaryBookBtn.href = `/booking?pitchId=${pitch.id}`;
+      primaryBookBtn.href = `/booking?pitchId=${encodeURIComponent(pitch.id)}${activeType ? '&type=' + encodeURIComponent(activeType) : ''}`;
     }
   }
 

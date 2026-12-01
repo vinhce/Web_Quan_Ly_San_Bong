@@ -2,6 +2,12 @@
 
 require_once __DIR__ . '/../config/database.php';
 @header_remove('X-Powered-By');
+if (PHP_SAPI !== 'cli' && !headers_sent()) {
+    $scriptPath = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? ''));
+    if (preg_match('#/api/[^/]+\.php$#i', $scriptPath) && !isset($_GET['seo_page'])) {
+        header('X-Robots-Tag: noindex, nofollow');
+    }
+}
 
 ini_set('display_errors', '0');
 ini_set('display_startup_errors', '0');
