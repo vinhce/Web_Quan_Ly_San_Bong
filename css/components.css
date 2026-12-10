@@ -453,18 +453,23 @@ select.input-field.text-xs {
 
 @media (max-width: 640px) {
   body {
-    padding-bottom: 56px;
+    padding-bottom: 92px;
   }
   #sb-floating-contact {
     right: 0.5rem !important;
-    bottom: 0.75rem !important;
+    bottom: 0.625rem !important;
     gap: 0.375rem !important;
   }
   #sb-floating-contact .zalo-floating-btn,
   #sb-floating-contact .hotline-floating-btn {
-    width: 2.25rem !important;
-    height: 2.25rem !important;
-    opacity: 0.9;
+    width: 2rem !important;
+    height: 2rem !important;
+    font-size: 10px !important;
+    opacity: 0.88;
+  }
+  #sb-floating-contact .zalo-pulse-ring,
+  #sb-floating-contact .zalo-pulse-wave {
+    display: none !important;
   }
 }
 
