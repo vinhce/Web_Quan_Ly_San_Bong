@@ -6,6 +6,8 @@ if (!defined('SANBONG_ADMIN_ROUTER')) {
     exit;
 }
 
+require_once __DIR__ . '/pitch_links.php';
+
 function handle_admin_recurring_waitlist(string $action, string $method, PDO $pdo, array $data, array $actor): bool {
     // 5.2 Lịch lặp cố định: Danh sách
     if ($action === 'get_recurring_schedules') {
@@ -307,14 +309,16 @@ function handle_admin_recurring_waitlist(string $action, string $method, PDO $pd
                     json_error('Khung giờ không hợp lệ.', 400, 'ERR_INVALID_SLOT');
                 }
 
+                $wlConflictIds = get_conflicting_pitch_ids((string)$wlRow['pitch_id']);
+                $wlPh = sql_in_placeholders($wlConflictIds);
                 $busyStmt = $pdo->prepare("
                     SELECT code FROM bookings
-                    WHERE pitch_id = ? AND booking_date = ? AND slot_id = ?
+                    WHERE pitch_id IN ({$wlPh}) AND booking_date = ? AND slot_id = ?
                       AND status NOT IN ('Đã hủy', 'Khách chưa đến')
                       AND payment_status NOT IN ('Đã hủy', 'Tịch thu cọc 30%', 'Đã hoàn cọc 100%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc')
                     LIMIT 1 FOR UPDATE
                 ");
-                $busyStmt->execute([$wlRow['pitch_id'], $wlRow['booking_date'], $wlRow['slot_id']]);
+                $busyStmt->execute(array_merge($wlConflictIds, [$wlRow['booking_date'], $wlRow['slot_id']]));
                 if ($busyCode = $busyStmt->fetchColumn()) {
                     $pdo->rollBack();
                     json_error("Khung giờ này vẫn đang có đơn #{$busyCode} hoạt động.", 409, 'ERR_DOUBLE_BOOKING');

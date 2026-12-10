@@ -76,6 +76,8 @@
     _csrfMemoryToken = '';
     try {
       sessionStorage.removeItem('sb_csrf_token');
+      const meta = document.querySelector('meta[name="csrf-token"]');
+      if (meta) meta.content = '';
     } catch (e) {}
   }
 

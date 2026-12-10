@@ -452,7 +452,7 @@ function initBookingPage() {
             noteInput.value = restoredUserNote;
             if (noteCounter) noteCounter.textContent = String(restoredUserNote.length);
             if (noteWrapper) noteWrapper.classList.remove('hidden');
-            if (textToggleNote) textToggleNote.textContent = '- Thu gọn ghi chú';
+            if (textToggleNote) textToggleNote.textContent = 'Thu gọn ghi chú';
           }
         }
       }
@@ -625,11 +625,11 @@ function initBookingPage() {
         const isHidden = noteWrapper.classList.contains('hidden');
         if (isHidden) {
           noteWrapper.classList.remove('hidden');
-          if (textToggleNote) textToggleNote.textContent = '- Thu gọn ghi chú';
+          if (textToggleNote) textToggleNote.textContent = 'Thu gọn ghi chú';
           noteInput?.focus();
         } else {
           noteWrapper.classList.add('hidden');
-          if (textToggleNote) textToggleNote.textContent = '+ Thêm ghi chú cho ban quản lý sân';
+          if (textToggleNote) textToggleNote.textContent = 'Thêm ghi chú cho ban quản lý sân';
         }
       }
     });

@@ -77,6 +77,7 @@ if ($method === 'GET') {
             $canSeePhone = $isMine || in_array($currentUser['role'] ?? '', ['admin', 'manager', 'staff'], true);
             if (!$canSeePhone) {
                 unset($p['phone']);
+                unset($p['author_username']);
             }
             unset($p['opponent_phone']);
         }

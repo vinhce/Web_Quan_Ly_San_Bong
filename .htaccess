@@ -56,6 +56,10 @@ ErrorDocument 500 /html/500.html
     # 3.2b. Đăng ký tài khoản: Chuyển hướng /register sang /login?tab=register
     RewriteRule ^register/?$ /login?tab=register [R=301,L,QSA]
 
+    # 3.2c. Chuẩn hóa alias /pitches -> /fields và /profile -> /history
+    RewriteRule ^pitches/?$ /fields [R=301,L,QSA]
+    RewriteRule ^profile/?$ /history [R=301,L,QSA]
+
     # 3.3. Loại bỏ đuôi .html và thư mục html/ trên URL -> Chuyển hướng 301 sang Clean URLs
     RewriteCond %{THE_REQUEST} ^[A-Z]{3,9}\ /(?:html/)?(fields|booking|checkout|success|history|login|field-detail|matchmaking|forgot-password)\.html(\?[^\ ]*)?\ HTTP/ [NC]
     RewriteRule ^(html/)?(fields|booking|checkout|success|history|login|field-detail|matchmaking|forgot-password)\.html$ /$2 [R=301,L]

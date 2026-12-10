@@ -1,5 +1,6 @@
 <?php
 // Dịch vụ xử lý thao tác ca đá: check-in, hủy sớm, hủy do quá giờ, khôi phục ca, đăng ký hàng chờ
+require_once __DIR__ . '/pitch_links.php';
 function handle_booking_operation(string $action, ?PDO $pdo, array $data): bool {
     if ($action === 'checkin') {
         $actor = require_staff_or_admin($pdo);
@@ -139,9 +140,11 @@ function handle_booking_operation(string $action, ?PDO $pdo, array $data): bool 
         }
 
         // Chặn đăng ký chờ khi khung giờ đã có người cọc thành công (đơn 'Giữ chỗ' chưa cọc vẫn cho phép đăng ký chờ)
+        $conflictIds = get_conflicting_pitch_ids($pitchId);
+        $ph = sql_in_placeholders($conflictIds);
         $depStmt = $pdo->prepare("
             SELECT id FROM bookings 
-            WHERE pitch_id = ? AND booking_date = ? AND slot_id = ? 
+            WHERE pitch_id IN ({$ph}) AND booking_date = ? AND slot_id = ? 
               AND status NOT IN ('Đã hủy', 'Khách chưa đến', 'cancelled', 'noshow')
               AND (
                   paid_amount > 0
@@ -151,7 +154,7 @@ function handle_booking_operation(string $action, ?PDO $pdo, array $data): bool 
               )
             LIMIT 1
         ");
-        $depStmt->execute([$pitchId, $date, $slotId]);
+        $depStmt->execute(array_merge($conflictIds, [$date, $slotId]));
         if ($depStmt->fetch()) {
             json_error('Khung giờ này đã có người đặt cọc thành công, không nhận thêm danh sách chờ.', 409, 'ERR_ALREADY_DEPOSITED');
         }
@@ -424,14 +427,16 @@ function handle_booking_operation(string $action, ?PDO $pdo, array $data): bool 
                 json_error('Đơn này hiện đang ở trạng thái hoạt động, không cần khôi phục.', 400, 'ERR_INVALID_BOOKING_STATE');
             }
 
+            $restoreConflictIds = get_conflicting_pitch_ids((string)$oldRow['pitch_id']);
+            $restorePh = sql_in_placeholders($restoreConflictIds);
             $dupStmt = $pdo->prepare("
                 SELECT code FROM bookings
-                WHERE pitch_id = ? AND booking_date = ? AND slot_id = ? AND code <> ?
+                WHERE pitch_id IN ({$restorePh}) AND booking_date = ? AND slot_id = ? AND code <> ?
                   AND status NOT IN ('Đã hủy', 'Khách chưa đến')
                   AND payment_status NOT IN ('Đã hủy', 'Tịch thu cọc 30%', 'Đã hoàn cọc 100%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc')
                 LIMIT 1 FOR UPDATE
             ");
-            $dupStmt->execute([$oldRow['pitch_id'], $oldRow['booking_date'], $oldRow['slot_id'], $code]);
+            $dupStmt->execute(array_merge($restoreConflictIds, [$oldRow['booking_date'], $oldRow['slot_id'], $code]));
             $conflictCode = $dupStmt->fetchColumn();
             if ($conflictCode) {
                 $pdo->rollBack();

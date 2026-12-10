@@ -193,6 +193,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     backBtn._boundRelease = true;
     backBtn.addEventListener('click', async (e) => {
       e.preventDefault();
+      if (!isPaymentAlreadyConfirmed && !window.confirm('Quay lại chỉnh sửa sẽ hủy giữ chỗ đơn hiện tại. Bạn có muốn tiếp tục?')) {
+        return;
+      }
       if (sepayPollTimer) clearInterval(sepayPollTimer);
       if (countdownTimer) clearInterval(countdownTimer);
       const restoreObj = buildRestoreDraftFromCurrent(currentDraft);
@@ -680,6 +683,13 @@ function renderCheckoutDetails(shouldLoadQR = true) {
 
   const chkDepPct = document.getElementById('checkout-deposit-pct');
   if (chkDepPct) chkDepPct.textContent = String(depPct);
+
+  const rewardPtsEl = document.getElementById('checkout-reward-points-text');
+  if (rewardPtsEl) {
+    const ptsPer10k = Math.max(1, Number(sysCfg2?.loyaltyPointsPer10k || 1));
+    const expectedRewardPts = Math.max(1, Math.floor(Math.max(0, Number(displayDeposit) || 0) / 10000) * ptsPer10k);
+    rewardPtsEl.textContent = `+${expectedRewardPts} điểm thưởng`;
+  }
 
   const chkRemNote = document.getElementById('checkout-remaining-note');
   if (chkRemNote) {

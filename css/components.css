@@ -451,6 +451,23 @@ select.input-field.text-xs {
   pointer-events: none !important;
 }
 
+@media (max-width: 640px) {
+  body {
+    padding-bottom: 56px;
+  }
+  #sb-floating-contact {
+    right: 0.5rem !important;
+    bottom: 0.75rem !important;
+    gap: 0.375rem !important;
+  }
+  #sb-floating-contact .zalo-floating-btn,
+  #sb-floating-contact .hotline-floating-btn {
+    width: 2.25rem !important;
+    height: 2.25rem !important;
+    opacity: 0.9;
+  }
+}
+
 /* ==========================================================================
    Vietnamese Datepicker (.vn-dp-*) - static CSS (avoids runtime <style> inject)
    ========================================================================== */

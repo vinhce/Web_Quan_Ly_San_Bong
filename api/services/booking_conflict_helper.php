@@ -1,6 +1,8 @@
 <?php
 // Trợ thủ kiểm tra trùng lịch đặt sân & lịch bảo trì
 
+require_once __DIR__ . '/pitch_links.php';
+
 function parse_time_to_minutes(string $hhmm): ?int {
     if (!preg_match('/^(\d{1,2}):(\d{2})$/', trim($hhmm), $m)) {
         return null;
@@ -50,13 +52,14 @@ function booking_date_condition_sql(string $alias = 'b'): string {
         . " AND MOD(DATEDIFF(?, {$alias}.booking_date), 7) = 0)";
 }
 
-function booking_conflict_query_sql(): string {
+function booking_conflict_query_sql(int $pitchCount = 1): string {
     $dateCondition = booking_date_condition_sql('b');
+    $pitchPlaceholders = implode(', ', array_fill(0, max(1, $pitchCount), '?'));
     return "SELECT b.code
             FROM bookings b
             JOIN time_slots occupied_slot ON occupied_slot.id = b.slot_id
             JOIN time_slots requested_slot ON requested_slot.id = ?
-            WHERE b.pitch_id = ?
+            WHERE b.pitch_id IN ({$pitchPlaceholders})
               AND {$dateCondition}
               AND TIME(occupied_slot.start_time) < TIME(requested_slot.end_time)
               AND TIME(requested_slot.start_time) < TIME(occupied_slot.end_time)
@@ -70,8 +73,9 @@ function find_booking_conflict(PDO $pdo, string $pitchId, string $date, string $
     if (!$pdo->inTransaction()) {
         throw new LogicException('Kiểm tra trùng lịch phải nằm trong giao dịch đã khóa sân.');
     }
-    $stmt = $pdo->prepare(booking_conflict_query_sql() . ' FOR UPDATE');
-    $stmt->execute([$slotId, $pitchId, $date, $date, $excludeCode]);
+    $conflictIds = get_conflicting_pitch_ids($pitchId);
+    $stmt = $pdo->prepare(booking_conflict_query_sql(count($conflictIds)) . ' FOR UPDATE');
+    $stmt->execute(array_merge([$slotId], $conflictIds, [$date, $date, $excludeCode]));
     return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
 }
 
@@ -80,15 +84,17 @@ function find_active_maintenance_for_slot(?PDO $pdo, string $pitchId, string $da
         return null;
     }
     try {
+        $conflictIds = get_conflicting_pitch_ids($pitchId);
+        $ph = sql_in_placeholders($conflictIds);
         $stmt = $pdo->prepare("
             SELECT id, pitch_id, start_date, end_date, start_time, end_time, reason, status
             FROM pitch_maintenance
-            WHERE pitch_id = ?
+            WHERE pitch_id IN ({$ph})
               AND status IN ('scheduled', 'in_progress')
               AND ? BETWEEN start_date AND end_date
             ORDER BY id DESC
         ");
-        $stmt->execute([$pitchId, $date]);
+        $stmt->execute(array_merge($conflictIds, [$date]));
         $rows = $stmt->fetchAll();
         if (empty($rows)) {
             return null;
@@ -118,16 +124,18 @@ function find_maintenance_affected_bookings(PDO $pdo, string $pitchId, string $s
     try {
         $mStart = parse_time_to_minutes($startTime) ?? (5 * 60 + 30);
         $mEnd   = parse_time_to_minutes($endTime) ?? (23 * 60);
+        $conflictIds = get_conflicting_pitch_ids($pitchId);
+        $ph = sql_in_placeholders($conflictIds);
         $stmt = $pdo->prepare("
             SELECT id, code, customer_name, phone, pitch_id, booking_date, slot_id, slot_time, status, payment_status, deposit_amount, paid_amount
             FROM bookings
-            WHERE pitch_id = ?
+            WHERE pitch_id IN ({$ph})
               AND booking_date BETWEEN ? AND ?
               AND status NOT IN ('Đã hủy', 'Khách chưa đến', 'Hoàn thành')
               AND payment_status NOT IN ('Đã hủy', 'Tịch thu cọc 30%', 'Đã hoàn cọc 100%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc')
             ORDER BY booking_date ASC, slot_time ASC
         ");
-        $stmt->execute([$pitchId, $startDate, $endDate]);
+        $stmt->execute(array_merge($conflictIds, [$startDate, $endDate]));
         $candidates = $stmt->fetchAll();
         $affected = [];
         foreach ($candidates as $row) {

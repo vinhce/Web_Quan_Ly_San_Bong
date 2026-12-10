@@ -85,6 +85,8 @@ async function updateHistoryUserInfo() {
     if (pPerkGuest) pPerkGuest.textContent = 'Tích điểm đổi nước · Nâng hạng để hưởng ưu đãi đến -15%';
     if (btnLogout) btnLogout.classList.add('hidden');
     if (btnLogin) btnLogin.classList.remove('hidden');
+    const searchInp = document.getElementById('history-search-input');
+    if (searchInp && searchInp.parentElement) searchInp.parentElement.classList.add('hidden');
     const btnEditProfile = document.getElementById('btn-edit-profile');
     if (btnEditProfile) btnEditProfile.classList.add('hidden');
     const btnChangePwd = document.getElementById('btn-change-password');
@@ -93,6 +95,8 @@ async function updateHistoryUserInfo() {
     return;
   }
 
+  const searchInpLogged = document.getElementById('history-search-input');
+  if (searchInpLogged && searchInpLogged.parentElement) searchInpLogged.parentElement.classList.remove('hidden');
   const btnEditProfile = document.getElementById('btn-edit-profile');
   if (btnEditProfile) btnEditProfile.classList.remove('hidden');
   const btnChangePwd = document.getElementById('btn-change-password');
@@ -547,7 +551,9 @@ function renderHistory() {
     );
     const isUnpaidHold = isUnpaidDeposit;
     const isWarnPayBadge = isUnpaidDeposit || payStr.includes('Chờ') || payStr.includes('Phạt') || payStr.includes('Tịch thu') || payStr.includes('thiếu');
-    const paySummaryHtml = `(Đã thu: <span class="${paidDisplayAmt > 0 ? 'text-[#16A34A]' : 'text-[#D97706]'} font-bold">${window.SanBongApp.formatVND(paidDisplayAmt)}</span> · Còn lại: <b class="${remainingDisplayAmt > 0 ? 'text-[#DC2626]' : 'text-[#16A34A]'}">${window.SanBongApp.formatVND(remainingDisplayAmt)}</b>)`;
+    const paySummaryHtml = isTerminal
+      ? `(Đã thu: <span class="${paidDisplayAmt > 0 ? 'text-[#16A34A]' : 'text-[#64748B]'} font-bold">${window.SanBongApp.formatVND(paidDisplayAmt)}</span>)`
+      : `(Đã thu: <span class="${paidDisplayAmt > 0 ? 'text-[#16A34A]' : 'text-[#D97706]'} font-bold">${window.SanBongApp.formatVND(paidDisplayAmt)}</span> · Còn lại: <b class="${remainingDisplayAmt > 0 ? 'text-[#DC2626]' : 'text-[#16A34A]'}">${window.SanBongApp.formatVND(remainingDisplayAmt)}</b>)`;
     const checkoutHref = getRel(`checkout?code=${encodeURIComponent(b.code || '')}`);
 
     const dateRangeDisplay = (meta.weeks > 1 && meta.packageDates.length > 0)

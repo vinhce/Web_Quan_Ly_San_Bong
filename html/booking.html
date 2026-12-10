@@ -28,7 +28,7 @@
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
   <link rel="alternate icon" type="image/x-icon" href="../favicon.ico">
   <link rel="apple-touch-icon" href="../favicon.svg">
-  <link rel="stylesheet" href="../css/site.min.css?v=20261130_v149">
+  <link rel="stylesheet" href="../css/site.min.css?v=20261210_v151">
 </head>
 <body class="min-h-screen flex flex-col antialiased">
 
@@ -161,11 +161,12 @@
             </span>
           </div>
 
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] text-[#475569] p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[11px] text-[#475569] p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
             <div class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded border border-[#16A34A] bg-white"></span>Còn trống</div>
             <div class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-[#16A34A]"></span>Đang chọn</div>
             <div class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-[#DCFCE7] border border-[#16A34A]"></span>Đã cọc (của bạn)</div>
             <div class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-slate-100 border border-slate-300"></span>Đã có người cọc</div>
+            <div class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-slate-200 border border-slate-300 opacity-60"></span>Đã qua</div>
           </div>
 
           <div id="slots-container" class="grid grid-cols-2 sm:grid-cols-3 gap-3">
@@ -317,7 +318,7 @@
               <svg id="icon-toggle-note" class="w-4 h-4 text-emerald-600 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
               </svg>
-              <span id="text-toggle-note">+ Thêm ghi chú cho ban quản lý sân</span>
+              <span id="text-toggle-note">Thêm ghi chú cho ban quản lý sân</span>
             </button>
             <div id="cust-note-wrapper" class="hidden mt-2">
               <input type="text" id="cust-note" aria-label="Ghi chú thêm khi đặt sân" maxlength="300" placeholder="Ví dụ: Cần trọng tài bắt kỹ, khởi động trước 15 phút..." class="input-field text-sm">
@@ -445,7 +446,7 @@
   <div id="app-footer" class="mt-auto w-full bg-[#0F172A]"></div>
 
   <script defer src="../js/core.bundle.js?v=20261130_v148"></script>
-  <script defer src="../js/booking_ui.js?v=20261210_v150"></script>
-  <script defer src="../js/booking.js?v=20261210_v150"></script>
+  <script defer src="../js/booking_ui.js?v=20261210_v151"></script>
+  <script defer src="../js/booking.js?v=20261210_v151"></script>
 </body>
 </html>

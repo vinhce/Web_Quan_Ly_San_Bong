@@ -324,20 +324,37 @@ document.addEventListener('DOMContentLoaded', () => {
         const apiBase = rootBase ? (String(rootBase).replace(/\/+$/, '') + '/') : '/';
         await window.SanBongApp.ensureCsrfToken(apiBase);
       }
-      const headers = window.SanBongApp?.getAuthFetchHeaders
-        ? window.SanBongApp.getAuthFetchHeaders()
-        : { 'Content-Type': 'application/json' };
+      const sendLoginRequest = () => {
+        const reqHeaders = window.SanBongApp?.getAuthFetchHeaders
+          ? window.SanBongApp.getAuthFetchHeaders()
+          : { 'Content-Type': 'application/json' };
+        return fetch(getAuthApiUrl('login'), {
+          method: 'POST',
+          headers: reqHeaders,
+          credentials: 'same-origin',
+          body: JSON.stringify({
+            username,
+            password,
+            turnstile_token: loginTurnstileToken || ''
+          })
+        });
+      };
 
-      const response = await fetch(getAuthApiUrl('login'), {
-        method: 'POST',
-        headers,
-        credentials: 'same-origin',
-        body: JSON.stringify({
-          username,
-          password,
-          turnstile_token: loginTurnstileToken || ''
-        })
-      });
+      let response = await sendLoginRequest();
+      if (response.status === 403) {
+        const peekText = await response.clone().text().catch(() => '');
+        if (peekText.includes('ERR_CSRF_INVALID') && window.SanBongApp?.ensureCsrfToken) {
+          if (window.SanBongApp?.clearCsrfToken) window.SanBongApp.clearCsrfToken();
+          const rootBase = (typeof window.SanBongApp?.getAppBase === 'function')
+            ? window.SanBongApp.getAppBase()
+            : ((typeof window.SanBongHelpers?.getAppBase === 'function')
+                ? window.SanBongHelpers.getAppBase()
+                : (window.location.pathname.includes('/Quan_Ly_San_Bong') ? '/Quan_Ly_San_Bong' : ''));
+          const apiBase = rootBase ? (String(rootBase).replace(/\/+$/, '') + '/') : '/';
+          await window.SanBongApp.ensureCsrfToken(apiBase, true);
+          response = await sendLoginRequest();
+        }
+      }
 
       const tokenHeader = response.headers ? response.headers.get('X-CSRF-Token') : null;
       if (tokenHeader && window.SanBongApp?.setCsrfToken) {
@@ -363,6 +380,14 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       if (response.ok && res.success) {
+        try {
+          const prevUser = JSON.parse(sessionStorage.getItem('sb_current_user') || 'null');
+          if (!prevUser || String(prevUser.id || '') !== String(res.user?.id || '')) {
+            sessionStorage.removeItem('sb_active_hold_code');
+          }
+        } catch (e) {
+          sessionStorage.removeItem('sb_active_hold_code');
+        }
         setAuthMessage('Đăng nhập thành công! Đang chuyển hướng...', 'success');
         syncStoredUser(res.user);
 
@@ -521,7 +546,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const peekText = await response.clone().text().catch(() => '');
         if (peekText.includes('ERR_CSRF_INVALID') && window.SanBongApp?.ensureCsrfToken) {
           if (window.SanBongApp?.clearCsrfToken) window.SanBongApp.clearCsrfToken();
-          await window.SanBongApp.ensureCsrfToken(window._lastAuthApiBase || '/');
+          await window.SanBongApp.ensureCsrfToken(window._lastAuthApiBase || '/', true);
           response = await sendRegisterRequest();
         }
       }
@@ -552,7 +577,12 @@ document.addEventListener('DOMContentLoaded', () => {
       if (response.ok && res.success) {
         try {
           sessionStorage.removeItem('sb_current_user');
+          sessionStorage.removeItem('sb_active_hold_code');
           localStorage.removeItem('sb_current_user');
+          if (window.SanBongApp?.ensureCsrfToken) {
+            if (window.SanBongApp?.clearCsrfToken) window.SanBongApp.clearCsrfToken();
+            await window.SanBongApp.ensureCsrfToken(true);
+          }
         } catch (e) {}
         e.target.reset();
         switchAuthTab('login');

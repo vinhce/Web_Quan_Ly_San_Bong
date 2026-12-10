@@ -1,5 +1,6 @@
 <?php
 // Dịch vụ tra cứu đơn đặt sân, kiểm tra slot trống và No-Show
+require_once __DIR__ . '/pitch_links.php';
 function handle_booking_query(string $action, ?PDO $pdo): bool {
     if ($action === 'check_phone_noshow') {
         if ($pdo && !check_rate_limit($pdo, 'check_noshow', 30, 300)) {
@@ -129,15 +130,17 @@ function handle_booking_query(string $action, ?PDO $pdo): bool {
                     AND MOD(DATEDIFF(?, b.booking_date), 7) = 0
                 )
             )";
-            if (!empty($pitchId)) {
+            $conflictIds = !empty($pitchId) ? get_conflicting_pitch_ids($pitchId) : [];
+            if (!empty($conflictIds)) {
+                $ph = sql_in_placeholders($conflictIds);
                 $stmt = $pdo->prepare("SELECT b.code, b.pitch_id, b.slot_id, b.slot_time, ts.start_time, ts.end_time, b.status, b.payment_status, b.paid_amount, b.customer_name, b.phone, b.user_id
                                        FROM bookings b
                                        LEFT JOIN time_slots ts ON ts.id = b.slot_id
-                                       WHERE b.pitch_id = ? AND {$recurCond}
+                                       WHERE b.pitch_id IN ({$ph}) AND {$recurCond}
                                          AND b.status NOT IN ('Đã hủy', 'Khách chưa đến')
                                          AND b.payment_status NOT IN ('Đã hủy', 'Tịch thu cọc 30%', 'Đã hoàn cọc 100%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc')
                                        ORDER BY ts.start_time ASC, b.slot_id ASC");
-                $stmt->execute([$pitchId, $date, $date, $date]);
+                $stmt->execute(array_merge($conflictIds, [$date, $date, $date]));
             } else {
                 $stmt = $pdo->prepare("SELECT b.code, b.pitch_id, b.slot_id, b.slot_time, ts.start_time, ts.end_time, b.status, b.payment_status, b.paid_amount, b.customer_name, b.phone, b.user_id
                                        FROM bookings b
@@ -196,9 +199,10 @@ function handle_booking_query(string $action, ?PDO $pdo): bool {
 
             $maintWindows = [];
             try {
-                if (!empty($pitchId)) {
-                    $mStmt = $pdo->prepare("SELECT id, pitch_id, start_date, end_date, start_time, end_time, reason, status FROM pitch_maintenance WHERE pitch_id = ? AND status IN ('scheduled', 'in_progress') AND ? BETWEEN start_date AND end_date ORDER BY start_time ASC");
-                    $mStmt->execute([$pitchId, $date]);
+                if (!empty($conflictIds)) {
+                    $mPh = sql_in_placeholders($conflictIds);
+                    $mStmt = $pdo->prepare("SELECT id, pitch_id, start_date, end_date, start_time, end_time, reason, status FROM pitch_maintenance WHERE pitch_id IN ({$mPh}) AND status IN ('scheduled', 'in_progress') AND ? BETWEEN start_date AND end_date ORDER BY start_time ASC");
+                    $mStmt->execute(array_merge($conflictIds, [$date]));
                 } else {
                     $mStmt = $pdo->prepare("SELECT id, pitch_id, start_date, end_date, start_time, end_time, reason, status FROM pitch_maintenance WHERE status IN ('scheduled', 'in_progress') AND ? BETWEEN start_date AND end_date ORDER BY pitch_id ASC, start_time ASC");
                     $mStmt->execute([$date]);

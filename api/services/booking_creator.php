@@ -1,6 +1,7 @@
 <?php
 // Dịch vụ khởi tạo đơn đặt sân trực tuyến & tại quầy
 require_once __DIR__ . '/booking_quote_service.php';
+require_once __DIR__ . '/pitch_links.php';
 
 function try_reuse_idempotent_booking(?PDO $pdo, string $idempotencyKey, ?int $actorUserId, bool $isWalkin): void {
     if ($pdo === null || $idempotencyKey === '' || !db_table_has_column($pdo, 'bookings', 'idempotency_key')) {
@@ -351,9 +352,20 @@ function handle_create_booking(?PDO $pdo, array $data): void {
 
     try {
         $pdo->beginTransaction();
-        $pitchStmt = $pdo->prepare("SELECT id, name, type, base_price, peak_price, weekend_price, status FROM pitches WHERE id = ? FOR UPDATE");
-        $pitchStmt->execute([$pitchId]);
-        $pitch = $pitchStmt->fetch();
+        $conflictPitchIds = get_conflicting_pitch_ids($pitchId);
+        $sortedConflictIds = $conflictPitchIds;
+        sort($sortedConflictIds, SORT_STRING);
+        $pitchPlaceholders = sql_in_placeholders($sortedConflictIds);
+        $pitchStmt = $pdo->prepare("SELECT id, name, type, base_price, peak_price, weekend_price, status FROM pitches WHERE id IN ({$pitchPlaceholders}) ORDER BY id ASC FOR UPDATE");
+        $pitchStmt->execute($sortedConflictIds);
+        $lockedPitches = $pitchStmt->fetchAll(PDO::FETCH_ASSOC);
+        $pitch = null;
+        foreach ($lockedPitches as $lp) {
+            if (strcasecmp((string)$lp['id'], $pitchId) === 0) {
+                $pitch = $lp;
+                break;
+            }
+        }
 
         if (!$pitch || $pitch['status'] === 'Bảo trì' || $pitch['status'] === 'Ẩn') {
             $pdo->rollBack();
@@ -393,10 +405,10 @@ function handle_create_booking(?PDO $pdo, array $data): void {
         for ($k = 0; $k < $weeksCount; $k++) {
             $checkDate = date('Y-m-d', strtotime("+{$k} week", $bookingDateTime));
             $checkDuplicateStmt = $pdo->prepare("
-                SELECT b.code, b.slot_id, b.slot_time
+                SELECT b.code, b.pitch_id, b.slot_id, b.slot_time
                 FROM bookings b
                 LEFT JOIN time_slots ts ON ts.id = b.slot_id
-                WHERE b.pitch_id = ?
+                WHERE b.pitch_id IN ({$pitchPlaceholders})
                   AND (
                     b.booking_date = ?
                     OR (
@@ -410,14 +422,17 @@ function handle_create_booking(?PDO $pdo, array $data): void {
                   AND b.payment_status NOT IN ('Đã hủy', 'Tịch thu cọc 30%', 'Đã hoàn cọc 100%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc')
                 LIMIT 1 FOR UPDATE
             ");
-            $checkDuplicateStmt->execute([$pitchId, $checkDate, $checkDate, $checkDate, $sEnd, $sStart]);
+            $checkDuplicateStmt->execute(array_merge($sortedConflictIds, [$checkDate, $checkDate, $checkDate, $sEnd, $sStart]));
             $existingBusy = $checkDuplicateStmt->fetch(PDO::FETCH_ASSOC);
             if ($existingBusy) {
                 $pdo->rollBack();
                 $weekNote = ($weeksCount > 1) ? (" (buổi tuần thứ " . ($k + 1) . ")") : "";
+                $conflictPitchNote = (!empty($existingBusy['pitch_id']) && strcasecmp((string)$existingBusy['pitch_id'], $pitchId) !== 0)
+                    ? " (trùng lịch sân liên kết {$existingBusy['pitch_id']})"
+                    : "";
                 json_response([
                     'success'  => false,
-                    'message'  => "Khung giờ {$slot['slot_time']} ngày {$checkDate}{$weekNote} tại {$pitch['name']} bị trùng thời gian với đơn đặt trước (#{$existingBusy['code']} - {$existingBusy['slot_time']}). Vui lòng chọn khung giờ khác!",
+                    'message'  => "Khung giờ {$slot['slot_time']} ngày {$checkDate}{$weekNote} tại {$pitch['name']} bị trùng thời gian với đơn đặt trước (#{$existingBusy['code']} - {$existingBusy['slot_time']}){$conflictPitchNote}. Vui lòng chọn khung giờ khác!",
                     'ref_code' => 'ERR_DOUBLE_BOOKING'
                 ], 409);
             }

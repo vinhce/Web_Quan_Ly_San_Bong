@@ -1189,6 +1189,13 @@ async function proceedToCheckout() {
   }
 
   const prevHoldCode = sessionStorage.getItem('sb_active_hold_code');
+  if (prevHoldCode) {
+    const okReplace = window.confirm(`Bạn đang có đơn giữ chỗ #${prevHoldCode} chưa thanh toán. Đặt đơn mới sẽ hủy giữ chỗ đơn cũ. Bạn có muốn tiếp tục?`);
+    if (!okReplace) {
+      resetProceedState();
+      return;
+    }
+  }
   if (prevHoldCode && window.SanBongApp?.SanBongAPI?.requestJSON) {
     sessionStorage.removeItem('sb_active_hold_code');
     try {
@@ -1321,7 +1328,10 @@ async function proceedToCheckout() {
   if (checkoutBtn) {
     checkoutBtn.textContent = 'Đang chuyển sang thanh toán...';
   }
-  window.location.href = window.SanBongApp?.getRelativePath ? window.SanBongApp.getRelativePath('checkout') : '/checkout';
+  const targetCheckoutPath = bookingDraft.serverCreatedCode
+    ? `checkout?code=${encodeURIComponent(bookingDraft.serverCreatedCode)}`
+    : 'checkout';
+  window.location.href = window.SanBongApp?.getRelativePath ? window.SanBongApp.getRelativePath(targetCheckoutPath) : ('/' + targetCheckoutPath);
 }
 
 window.openWaitlistPrompt = function(slotId, slotTime) {
