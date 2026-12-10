@@ -57,25 +57,35 @@ function syncStoredUser(user) {
   }
 }
 
-function handleLoginRedirect(user) {
+function handleLoginRedirect(user, serverRedirect = '') {
   syncStoredUser(user);
   const isPortalRole = Boolean(user && ['admin', 'manager', 'staff'].includes(user.role));
   const urlParams = new URLSearchParams(window.location.search);
   const redirectParam = urlParams.get('redirect');
+  const ALLOWED = new Set(['fields', 'booking', 'checkout', 'success', 'history', 'field-detail', 'matchmaking', 'portal-admin']);
+  const CUSTOMER_ONLY_ROUTES = new Set(['booking', 'checkout', 'success', 'history']);
 
-  if (redirectParam) {
-    const cleanParam = String(redirectParam).trim().replace(/^\/+/, '').replace(/^html\//, '');
-    const baseRoute = cleanParam.split(/[?#]/)[0].replace(/\.html$/, '').replace(/\/+$/, '');
-    const CUSTOMER_ONLY_ROUTES = new Set(['booking', 'checkout', 'success', 'history']);
+  const resolveAllowedTarget = (rawTarget) => {
+    if (!rawTarget) return null;
+    const cleanTarget = String(rawTarget).trim().replace(/^\/+/, '').replace(/^html\//, '');
+    const baseRoute = cleanTarget.split(/[?#]/)[0].replace(/\.html$/, '').replace(/\/+$/, '');
+    if (!baseRoute || !ALLOWED.has(baseRoute)) return null;
     if (isPortalRole && CUSTOMER_ONLY_ROUTES.has(baseRoute)) {
-      window.location.href = resolveAppUrl('portal-admin/');
-      return;
+      return 'portal-admin/';
     }
-    const ALLOWED = new Set(['fields', 'booking', 'checkout', 'success', 'history', 'field-detail', 'matchmaking', 'portal-admin']);
-    if (ALLOWED.has(baseRoute)) {
-      window.location.href = resolveAppUrl(cleanParam);
-      return;
-    }
+    return cleanTarget;
+  };
+
+  const paramTarget = resolveAllowedTarget(redirectParam);
+  if (paramTarget) {
+    window.location.href = resolveAppUrl(paramTarget);
+    return;
+  }
+
+  const serverTarget = resolveAllowedTarget(serverRedirect);
+  if (serverTarget) {
+    window.location.href = resolveAppUrl(serverTarget);
+    return;
   }
 
   if (isPortalRole) {
@@ -83,8 +93,7 @@ function handleLoginRedirect(user) {
     return;
   }
 
-  // Mặc định khách hàng thường chuyển về trang chủ
-  window.location.href = resolveAppUrl('');
+  window.location.href = resolveAppUrl('history');
 }
 
 function initLoginTurnstile(siteKey) {
@@ -392,7 +401,7 @@ document.addEventListener('DOMContentLoaded', () => {
         syncStoredUser(res.user);
 
         setTimeout(() => {
-          handleLoginRedirect(res.user);
+          handleLoginRedirect(res.user, res.redirect);
         }, 350);
         return;
       } else {
