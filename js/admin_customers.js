@@ -121,15 +121,15 @@ const CUSTOMER_TABLE_COLUMNS = [
   {
     key: 'name',
     label: 'Tên hội viên',
-    thClass: 'py-3 px-4 text-left font-bold',
-    tdClass: 'py-3 px-4',
+    thClass: 'py-2.5 px-2.5 text-left font-bold',
+    tdClass: 'py-2.5 px-2.5',
     render: (c) => {
       const ns = Number(c.noShowCount || 0);
       const noShowBadge = ns > 0
         ? `<span class="ml-1.5 px-2 py-0.5 rounded text-[10px] font-bold bg-red-100 text-red-700 border border-red-200">${ns} lần bùng</span>`
         : '';
       const noteHtml = c.adminNote
-        ? `<div class="text-[10px] text-[#64748B] truncate max-w-[200px]" title="${escapeSearchHTML(c.adminNote)}">Ghi chú: ${escapeSearchHTML(c.adminNote)}</div>`
+        ? `<div class="text-[10px] text-[#64748B] truncate max-w-[180px]" title="${escapeSearchHTML(c.adminNote)}">Ghi chú: ${escapeSearchHTML(c.adminNote)}</div>`
         : '';
       return `
         <div class="font-bold text-[#0F172A] flex items-center flex-wrap">
@@ -142,50 +142,50 @@ const CUSTOMER_TABLE_COLUMNS = [
   {
     key: 'phone',
     label: 'Số điện thoại',
-    thClass: 'py-3 px-4 text-left font-bold',
-    tdClass: 'py-3 px-4 font-mono font-medium text-[#475569]',
+    thClass: 'py-2.5 px-2.5 text-left font-bold whitespace-nowrap',
+    tdClass: 'py-2.5 px-2.5 font-mono font-medium text-[#475569] whitespace-nowrap',
     render: (c) => escapeSearchHTML(c.phone)
   },
   {
     key: 'tier',
     label: 'Hạng',
-    thClass: 'py-3 px-4 text-left font-bold',
-    tdClass: 'py-3 px-4 whitespace-nowrap',
+    thClass: 'py-2.5 px-2.5 text-left font-bold whitespace-nowrap',
+    tdClass: 'py-2.5 px-2.5 whitespace-nowrap',
     render: (c) => crmBadgeMap[normalizeCustomerTier(c.customerTier)] || crmBadgeMap.standard
   },
   {
     key: 'completedCount',
-    label: 'Trận hoàn thành',
-    thClass: 'py-3 px-4 text-right font-bold',
-    tdClass: 'py-3 px-4 text-right font-medium text-[#334155]',
+    label: 'Hoàn thành',
+    thClass: 'py-2.5 px-2.5 text-right font-bold whitespace-nowrap',
+    tdClass: 'py-2.5 px-2.5 text-right font-medium text-[#334155] whitespace-nowrap',
     render: (c) => String(Number(c.completedCount ?? c.matches ?? 0))
   },
   {
     key: 'points',
-    label: 'Điểm tích lũy',
-    thClass: 'py-3 px-4 text-right font-bold',
-    tdClass: 'py-3 px-4 text-right font-bold text-[#16A34A]',
+    label: 'Điểm',
+    thClass: 'py-2.5 px-2.5 text-right font-bold whitespace-nowrap',
+    tdClass: 'py-2.5 px-2.5 text-right font-bold text-[#16A34A] whitespace-nowrap',
     render: (c) => `${Number(c.points || 0).toLocaleString('vi-VN')} điểm`
   },
   {
     key: 'lastBooking',
-    label: 'Đặt gần nhất',
-    thClass: 'py-3 px-4 text-left font-bold',
-    tdClass: 'py-3 px-4 whitespace-nowrap text-[#475569] font-medium',
+    label: 'Gần nhất',
+    thClass: 'py-2.5 px-2.5 text-left font-bold whitespace-nowrap',
+    tdClass: 'py-2.5 px-2.5 whitespace-nowrap text-[#475569] font-medium',
     render: (c) => escapeSearchHTML(c.lastBookingRelative || formatCustomerLastBookingRelative(c.lastBookingDate))
   },
   {
     key: 'spend',
     label: 'Tổng chi tiêu',
-    thClass: 'py-3 px-4 text-right font-bold',
-    tdClass: 'py-3 px-4 text-right font-extrabold text-[#0F172A]',
+    thClass: 'py-2.5 px-2.5 text-right font-bold whitespace-nowrap',
+    tdClass: 'py-2.5 px-2.5 text-right font-extrabold text-[#0F172A] whitespace-nowrap',
     render: (c) => `${Number(c.spend || 0).toLocaleString('vi-VN')}đ`
   },
   {
     key: 'actions',
     label: 'Thao tác',
-    thClass: 'py-3 px-4 text-right font-bold',
-    tdClass: 'py-3 px-4 text-right whitespace-nowrap',
+    thClass: 'py-2.5 px-2.5 text-right font-bold whitespace-nowrap',
+    tdClass: 'py-2.5 px-2.5 text-right whitespace-nowrap',
     render: (c) => {
       const safePhoneAttr = escapeJsAttr(c.phone);
       return `

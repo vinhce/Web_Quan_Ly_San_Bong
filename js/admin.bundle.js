@@ -4208,15 +4208,15 @@ const CUSTOMER_TABLE_COLUMNS = [
   {
     key: 'name',
     label: 'Tên hội viên',
-    thClass: 'py-3 px-4 text-left font-bold',
-    tdClass: 'py-3 px-4',
+    thClass: 'py-2.5 px-2.5 text-left font-bold',
+    tdClass: 'py-2.5 px-2.5',
     render: (c) => {
       const ns = Number(c.noShowCount || 0);
       const noShowBadge = ns > 0
         ? `<span class="ml-1.5 px-2 py-0.5 rounded text-[10px] font-bold bg-red-100 text-red-700 border border-red-200">${ns} lần bùng</span>`
         : '';
       const noteHtml = c.adminNote
-        ? `<div class="text-[10px] text-[#64748B] truncate max-w-[200px]" title="${escapeSearchHTML(c.adminNote)}">Ghi chú: ${escapeSearchHTML(c.adminNote)}</div>`
+        ? `<div class="text-[10px] text-[#64748B] truncate max-w-[180px]" title="${escapeSearchHTML(c.adminNote)}">Ghi chú: ${escapeSearchHTML(c.adminNote)}</div>`
         : '';
       return `
         <div class="font-bold text-[#0F172A] flex items-center flex-wrap">
@@ -4229,50 +4229,50 @@ const CUSTOMER_TABLE_COLUMNS = [
   {
     key: 'phone',
     label: 'Số điện thoại',
-    thClass: 'py-3 px-4 text-left font-bold',
-    tdClass: 'py-3 px-4 font-mono font-medium text-[#475569]',
+    thClass: 'py-2.5 px-2.5 text-left font-bold whitespace-nowrap',
+    tdClass: 'py-2.5 px-2.5 font-mono font-medium text-[#475569] whitespace-nowrap',
     render: (c) => escapeSearchHTML(c.phone)
   },
   {
     key: 'tier',
     label: 'Hạng',
-    thClass: 'py-3 px-4 text-left font-bold',
-    tdClass: 'py-3 px-4 whitespace-nowrap',
+    thClass: 'py-2.5 px-2.5 text-left font-bold whitespace-nowrap',
+    tdClass: 'py-2.5 px-2.5 whitespace-nowrap',
     render: (c) => crmBadgeMap[normalizeCustomerTier(c.customerTier)] || crmBadgeMap.standard
   },
   {
     key: 'completedCount',
-    label: 'Trận hoàn thành',
-    thClass: 'py-3 px-4 text-right font-bold',
-    tdClass: 'py-3 px-4 text-right font-medium text-[#334155]',
+    label: 'Hoàn thành',
+    thClass: 'py-2.5 px-2.5 text-right font-bold whitespace-nowrap',
+    tdClass: 'py-2.5 px-2.5 text-right font-medium text-[#334155] whitespace-nowrap',
     render: (c) => String(Number(c.completedCount ?? c.matches ?? 0))
   },
   {
     key: 'points',
-    label: 'Điểm tích lũy',
-    thClass: 'py-3 px-4 text-right font-bold',
-    tdClass: 'py-3 px-4 text-right font-bold text-[#16A34A]',
+    label: 'Điểm',
+    thClass: 'py-2.5 px-2.5 text-right font-bold whitespace-nowrap',
+    tdClass: 'py-2.5 px-2.5 text-right font-bold text-[#16A34A] whitespace-nowrap',
     render: (c) => `${Number(c.points || 0).toLocaleString('vi-VN')} điểm`
   },
   {
     key: 'lastBooking',
-    label: 'Đặt gần nhất',
-    thClass: 'py-3 px-4 text-left font-bold',
-    tdClass: 'py-3 px-4 whitespace-nowrap text-[#475569] font-medium',
+    label: 'Gần nhất',
+    thClass: 'py-2.5 px-2.5 text-left font-bold whitespace-nowrap',
+    tdClass: 'py-2.5 px-2.5 whitespace-nowrap text-[#475569] font-medium',
     render: (c) => escapeSearchHTML(c.lastBookingRelative || formatCustomerLastBookingRelative(c.lastBookingDate))
   },
   {
     key: 'spend',
     label: 'Tổng chi tiêu',
-    thClass: 'py-3 px-4 text-right font-bold',
-    tdClass: 'py-3 px-4 text-right font-extrabold text-[#0F172A]',
+    thClass: 'py-2.5 px-2.5 text-right font-bold whitespace-nowrap',
+    tdClass: 'py-2.5 px-2.5 text-right font-extrabold text-[#0F172A] whitespace-nowrap',
     render: (c) => `${Number(c.spend || 0).toLocaleString('vi-VN')}đ`
   },
   {
     key: 'actions',
     label: 'Thao tác',
-    thClass: 'py-3 px-4 text-right font-bold',
-    tdClass: 'py-3 px-4 text-right whitespace-nowrap',
+    thClass: 'py-2.5 px-2.5 text-right font-bold whitespace-nowrap',
+    tdClass: 'py-2.5 px-2.5 text-right whitespace-nowrap',
     render: (c) => {
       const safePhoneAttr = escapeJsAttr(c.phone);
       return `
@@ -9719,7 +9719,7 @@ function renderStaffUsers(list) {
     const roleCellHtml = `
       <div class="space-y-1">
         <div>${roleBadge}</div>
-        <select onchange="handleChangeStaffRole(${staffId}, this.value)" aria-label="Đổi vai trò nhân sự" class="h-7 px-2 rounded-md border border-slate-200 bg-white text-[11px] font-semibold text-[#0F172A] cursor-pointer">
+        <select onchange="handleChangeStaffRole(${staffId}, this.value)" aria-label="Đổi vai trò nhân sự" class="h-7 w-full max-w-[136px] px-2 rounded-md border border-slate-200 bg-white text-[11px] font-semibold text-[#0F172A] cursor-pointer">
           <option value="staff" ${uRole === 'staff' ? 'selected' : ''}>Staff (Trực ca)</option>
           <option value="manager" ${uRole === 'manager' ? 'selected' : ''}>Manager (Quản lý)</option>
         </select>
@@ -9736,7 +9736,7 @@ function renderStaffUsers(list) {
       : 'px-2.5 py-1 rounded bg-red-50 hover:bg-red-100 text-red-600 font-bold text-[11px] border border-red-200 cursor-pointer whitespace-nowrap';
 
     const actionHtml = `
-      <div class="inline-flex items-center justify-end gap-1.5 flex-wrap">
+      <div class="inline-flex items-center justify-end gap-1 flex-wrap">
         <button type="button" onclick="openResetStaffPwModal(${staffId}, '${safeJsUsername}')" class="px-2.5 py-1 rounded bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-[11px] border border-blue-200 cursor-pointer whitespace-nowrap">🔑 Đổi MK</button>
         <button type="button" onclick="handleToggleStaffStatus(${staffId})" class="${toggleBtnClass}">${toggleBtnLabel}</button>
       </div>
@@ -9745,34 +9745,34 @@ function renderStaffUsers(list) {
     if (colCount === 5 && hasRoleCol) {
       return `
         <tr class="hover:bg-slate-50 transition-colors ${isLocked ? 'opacity-70 bg-rose-50/30' : ''}">
-          <td class="py-3 px-4">
+          <td class="py-2.5 px-2.5">
             <div class="font-mono font-bold text-[#0F172A]">@${safeUsername}</div>
-            <div class="text-[11px] text-[#64748B]">${safeEmail}</div>
+            <div class="text-[11px] text-[#64748B] truncate max-w-[165px]" title="${safeEmail}">${safeEmail}</div>
           </td>
-          <td class="py-3 px-4">
+          <td class="py-2.5 px-2.5">
             <div class="font-bold text-[#0F172A]">${safeFullName}</div>
             <div class="font-mono text-[11px] text-[#475569]">${safePhone}</div>
           </td>
-          <td class="py-3 px-4">${roleCellHtml}</td>
-          <td class="py-3 px-4">${statusBadge}</td>
-          <td class="py-3 px-4 text-right">${actionHtml}</td>
+          <td class="py-2.5 px-2.5">${roleCellHtml}</td>
+          <td class="py-2.5 px-2.5 whitespace-nowrap">${statusBadge}</td>
+          <td class="py-2.5 px-2.5 text-right">${actionHtml}</td>
         </tr>
       `;
     }
 
     return `
       <tr class="hover:bg-slate-50 transition-colors ${isLocked ? 'opacity-70 bg-rose-50/30' : ''}">
-        <td class="py-3 px-4">
+        <td class="py-2.5 px-2.5">
           <div class="font-mono font-bold text-[#0F172A]">@${safeUsername}</div>
-          <div class="text-[11px] text-[#64748B]">${safeEmail}</div>
+          <div class="text-[11px] text-[#64748B] truncate max-w-[165px]" title="${safeEmail}">${safeEmail}</div>
         </td>
-        <td class="py-3 px-4">
+        <td class="py-2.5 px-2.5">
           <div class="font-bold text-[#0F172A]">${safeFullName}</div>
           <div class="font-mono text-[11px] text-[#475569]">${safePhone}</div>
           <div class="mt-1">${roleBadge}</div>
         </td>
-        <td class="py-3 px-4">${statusBadge}</td>
-        <td class="py-3 px-4 text-right">${actionHtml}</td>
+        <td class="py-2.5 px-2.5 whitespace-nowrap">${statusBadge}</td>
+        <td class="py-2.5 px-2.5 text-right">${actionHtml}</td>
       </tr>
     `;
   }).join('');

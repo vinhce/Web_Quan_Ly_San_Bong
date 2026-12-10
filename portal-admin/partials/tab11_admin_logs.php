@@ -79,8 +79,8 @@
   #tab-content-logs .audit-new-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 12px; border-radius: 8px; background: var(--bs); border: 1px solid var(--bb); color: #1e40af; font-size: 12.5px; font-weight: 600; }
   #tab-content-logs .hidden { display: none !important; }
 
-  #tab-content-logs .audit-list { background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: clip; }
-  #tab-content-logs .audit-th, #tab-content-logs .audit-row { display: grid; grid-template-columns: 165px 195px 145px minmax(0, 1fr) 115px; gap: 16px; padding: 10px 16px; align-items: start; }
+  #tab-content-logs .audit-list { background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow-x: auto; }
+  #tab-content-logs .audit-th, #tab-content-logs .audit-row { display: grid; grid-template-columns: minmax(128px, 148px) minmax(140px, 168px) minmax(108px, 126px) minmax(200px, 1fr) 102px; gap: 12px; padding: 10px 12px; align-items: start; }
   #tab-content-logs .audit-th { position: sticky; top: 0; z-index: 15; background: var(--card); color: var(--mut); font-size: 12.5px; font-weight: 600; border-bottom: 1px solid var(--line); }
   #tab-content-logs .audit-th > div:last-child, #tab-content-logs .audit-tm { text-align: right; }
   #tab-content-logs .audit-day { background: var(--bg); color: var(--mut); font-size: 12px; font-weight: 600; padding: 4px 16px; border-bottom: 1px solid var(--line); }
@@ -129,7 +129,7 @@
   #tab-content-logs .audit-page-num.is-active { background: var(--g); border-color: var(--g); color: #fff; }
 
   @media (max-width: 1024px) { #tab-content-logs .audit-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  @media (max-width: 900px) {
+  @media (max-width: 1120px) {
     #tab-content-logs .audit-th { display: none; }
     #tab-content-logs .audit-row { grid-template-columns: 1fr; gap: 6px; padding: 12px; }
     #tab-content-logs .audit-tm { text-align: left; }

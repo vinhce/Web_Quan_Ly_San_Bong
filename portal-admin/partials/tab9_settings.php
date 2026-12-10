@@ -47,15 +47,15 @@
             </div>
           </form>
 
-          <div class="overflow-x-auto border border-[#E2E8F0] rounded-xl">
+          <div class="overflow-x-auto max-w-full border border-[#E2E8F0] rounded-xl">
             <table class="w-full text-left text-xs min-w-[640px]">
               <thead class="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#475569] font-bold">
                 <tr>
-                  <th class="py-3 px-4">Tài khoản</th>
-                  <th class="py-3 px-4">Họ tên &amp; SĐT</th>
-                  <th class="py-3 px-4">Vai trò</th>
-                  <th class="py-3 px-4">Trạng thái</th>
-                  <th class="py-3 px-4 text-right">Thao tác</th>
+                  <th class="py-2.5 px-2.5">Tài khoản</th>
+                  <th class="py-2.5 px-2.5">Họ tên &amp; SĐT</th>
+                  <th class="py-2.5 px-2.5">Vai trò</th>
+                  <th class="py-2.5 px-2.5">Trạng thái</th>
+                  <th class="py-2.5 px-2.5 text-right">Thao tác</th>
                 </tr>
               </thead>
               <tbody id="admin-staff-tbody" class="divide-y divide-[#E2E8F0]"></tbody>

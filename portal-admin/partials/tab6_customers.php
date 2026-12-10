@@ -28,18 +28,18 @@
           </div>
         </div>
 
-        <div class="ui-card overflow-x-auto">
-          <table class="w-full text-left text-xs min-w-[1040px]">
+        <div class="ui-card overflow-x-auto max-w-full">
+          <table class="w-full text-left text-xs min-w-[760px]">
             <thead id="admin-customers-thead" class="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#475569] font-bold">
               <tr>
-                <th class="py-3 px-4 text-left">Tên hội viên</th>
-                <th class="py-3 px-4 text-left">Số điện thoại</th>
-                <th class="py-3 px-4 text-left">Hạng</th>
-                <th class="py-3 px-4 text-right">Trận hoàn thành</th>
-                <th class="py-3 px-4 text-right">Điểm tích lũy</th>
-                <th class="py-3 px-4 text-left">Đặt gần nhất</th>
-                <th class="py-3 px-4 text-right">Tổng chi tiêu</th>
-                <th class="py-3 px-4 text-right">Thao tác</th>
+                <th class="py-2.5 px-2.5 text-left">Tên hội viên</th>
+                <th class="py-2.5 px-2.5 text-left">Số điện thoại</th>
+                <th class="py-2.5 px-2.5 text-left">Hạng</th>
+                <th class="py-2.5 px-2.5 text-right">Hoàn thành</th>
+                <th class="py-2.5 px-2.5 text-right">Điểm</th>
+                <th class="py-2.5 px-2.5 text-left">Gần nhất</th>
+                <th class="py-2.5 px-2.5 text-right">Tổng chi tiêu</th>
+                <th class="py-2.5 px-2.5 text-right">Thao tác</th>
               </tr>
             </thead>
             <tbody id="admin-customers-tbody" class="divide-y divide-[#E2E8F0]">
