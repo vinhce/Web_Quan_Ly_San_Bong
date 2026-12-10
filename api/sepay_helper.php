@@ -3,20 +3,79 @@
 require_once __DIR__ . '/security_helper.php';
 require_once __DIR__ . '/notification_helper.php';
 
+function _sepay_env(string $key, string $default = ''): string {
+    $val = getenv($key);
+    if ($val === false && isset($_ENV[$key])) {
+        $val = $_ENV[$key];
+    }
+    $trimmed = trim((string)($val === false ? '' : $val));
+    return $trimmed !== '' ? $trimmed : $default;
+}
+
 function get_sepay_config() {
     loadEnv();
-    $env = strtolower(trim((string)(getenv('SEPAY_ENV') ?: 'sandbox')));
-    $defaultBaseUrl = in_array($env, ['production', 'prod', 'live'], true)
-        ? 'https://userapi.sepay.vn'
+    $env = strtolower(_sepay_env('SEPAY_ENV', 'sandbox'));
+    $legacyToken = _sepay_env('SEPAY_API_TOKEN');
+    $liveToken = _sepay_env('SEPAY_LIVE_API_TOKEN');
+    $sandboxToken = _sepay_env('SEPAY_SANDBOX_API_TOKEN');
+    $configuredBaseUrl = _sepay_env('SEPAY_BASE_URL');
+
+    $defaultLiveBase = ($configuredBaseUrl !== '' && stripos($configuredBaseUrl, 'sandbox') === false)
+        ? $configuredBaseUrl
+        : 'https://userapi.sepay.vn';
+    $defaultSandboxBase = ($configuredBaseUrl !== '' && stripos($configuredBaseUrl, 'sandbox') !== false)
+        ? $configuredBaseUrl
         : 'https://userapi-sandbox.sepay.vn';
-    $baseUrl = trim((string)(getenv('SEPAY_BASE_URL') ?: ''));
+
+    $liveBaseUrl = _sepay_env('SEPAY_LIVE_BASE_URL', $defaultLiveBase);
+    $sandboxBaseUrl = _sepay_env('SEPAY_SANDBOX_BASE_URL', $defaultSandboxBase);
+
+    $targets = [];
+    if (in_array($env, ['dual', 'both'], true)) {
+        if ($liveToken !== '') {
+            $targets[] = ['mode' => 'live', 'base_url' => $liveBaseUrl, 'api_token' => $liveToken];
+        }
+        if ($sandboxToken !== '') {
+            $targets[] = ['mode' => 'sandbox', 'base_url' => $sandboxBaseUrl, 'api_token' => $sandboxToken];
+        }
+        if (empty($targets) && $legacyToken !== '') {
+            $fallbackMode = ($configuredBaseUrl !== '' && stripos($configuredBaseUrl, 'sandbox') === false) ? 'live' : 'sandbox';
+            $targets[] = [
+                'mode'      => $fallbackMode,
+                'base_url'  => $configuredBaseUrl !== '' ? $configuredBaseUrl : 'https://userapi-sandbox.sepay.vn',
+                'api_token' => $legacyToken
+            ];
+        }
+    } elseif (in_array($env, ['production', 'prod', 'live'], true)) {
+        $tok = $liveToken !== '' ? $liveToken : $legacyToken;
+        if ($tok !== '') {
+            $targets[] = ['mode' => 'live', 'base_url' => $liveBaseUrl, 'api_token' => $tok];
+        }
+    } else {
+        $tok = $sandboxToken !== '' ? $sandboxToken : $legacyToken;
+        if ($tok !== '') {
+            $targets[] = ['mode' => 'sandbox', 'base_url' => $sandboxBaseUrl, 'api_token' => $tok];
+        }
+    }
+
+    $primary = $targets[0] ?? [
+        'mode'      => in_array($env, ['production', 'prod', 'live'], true) ? 'live' : 'sandbox',
+        'base_url'  => in_array($env, ['production', 'prod', 'live'], true) ? $liveBaseUrl : $sandboxBaseUrl,
+        'api_token' => ''
+    ];
+
     return [
-        'env'           => $env,
-        'api_token'     => getenv('SEPAY_API_TOKEN') ?: '',
-        'base_url'      => $baseUrl !== '' ? $baseUrl : $defaultBaseUrl,
-        'bank_code'     => getenv('SEPAY_BANK_CODE') ?: 'MB',
-        'account_number'=> getenv('SEPAY_ACCOUNT_NUMBER') ?: '0352313548',
-        'account_name'  => getenv('SEPAY_ACCOUNT_NAME') ?: 'NGUYEN QUANG VINH'
+        'env'               => $env,
+        'api_token'         => $primary['api_token'],
+        'base_url'          => $primary['base_url'],
+        'live_api_token'    => $liveToken,
+        'sandbox_api_token' => $sandboxToken,
+        'live_base_url'     => $liveBaseUrl,
+        'sandbox_base_url'  => $sandboxBaseUrl,
+        'targets'           => $targets,
+        'bank_code'         => _sepay_env('SEPAY_BANK_CODE', 'MB'),
+        'account_number'    => _sepay_env('SEPAY_ACCOUNT_NUMBER', '0352313548'),
+        'account_name'      => _sepay_env('SEPAY_ACCOUNT_NAME', 'NGUYEN QUANG VINH')
     ];
 }
 
@@ -30,21 +89,18 @@ function generate_sepay_qr_url($amount, $orderCode) {
     return "https://qr.sepay.vn/img?bank={$bank}&acc={$acc}&template=compact&amount={$amt}&des={$des}";
 }
 
-function fetch_sepay_transactions($limit = 20) {
-    $cfg = get_sepay_config();
-    $token = $cfg['api_token'];
-    if (empty($token)) {
-        return ['success' => false, 'message' => 'Chưa cấu hình SePay API Token'];
-    }
-
-    $url = rtrim($cfg['base_url'], '/') . "/v2/transactions?limit=" . (int)$limit;
+function _sepay_fetch_target(string $baseUrl, string $token, int $limit, string $mode): array {
+    $safeLimit = max(1, $limit);
+    $url = rtrim($baseUrl, '/') . '/v2/transactions?per_page=' . $safeLimit . '&limit=' . $safeLimit;
 
     $ch = curl_init($url);
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
     curl_setopt($ch, CURLOPT_HTTPHEADER, [
         'Authorization: Bearer ' . $token,
+        'Accept: application/json',
         'Content-Type: application/json'
     ]);
+    curl_setopt($ch, CURLOPT_USERAGENT, 'SanBongPro-SePay/1.0');
     if (defined('CURL_IPRESOLVE_V4')) {
         curl_setopt($ch, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4);
     }
@@ -58,20 +114,91 @@ function fetch_sepay_transactions($limit = 20) {
     curl_close($ch);
 
     if ($err) {
-        error_log("[SEPAY API CURL ERROR] " . $err);
-        return ['success' => false, 'message' => 'Lỗi kết nối tới SePay: ' . $err];
+        error_log("[SEPAY API CURL ERROR] mode={$mode} " . $err);
+        return ['success' => false, 'mode' => $mode, 'message' => 'Lỗi kết nối tới SePay: ' . $err];
     }
 
-    $data = json_decode($response, true);
-    if ($httpCode === 200 && isset($data['data'])) {
-        return ['success' => true, 'transactions' => $data['data']];
+    $data = json_decode((string)$response, true);
+    $rows = null;
+    if ($httpCode === 200 && is_array($data)) {
+        if (isset($data['data']) && is_array($data['data'])) {
+            $rows = $data['data'];
+        } elseif (isset($data['transactions']) && is_array($data['transactions'])) {
+            $rows = $data['transactions'];
+        }
+    }
+    if ($rows !== null) {
+        $tagged = [];
+        foreach ($rows as $row) {
+            if (is_array($row)) {
+                $row['_sepay_env'] = $mode;
+                $tagged[] = $row;
+            }
+        }
+        return ['success' => true, 'mode' => $mode, 'transactions' => $tagged];
     }
 
+    $isHtmlBlock = !is_array($data) && ($httpCode === 403) && stripos((string)$response, '<html') !== false;
+    $errMsg = is_array($data)
+        ? ($data['message'] ?? 'Lỗi không xác định từ SePay')
+        : ($isHtmlBlock ? 'SePay API bị chặn bởi Cloudflare/WAF (HTTP 403)' : 'Phản hồi không hợp lệ từ SePay');
+    error_log("[SEPAY API HTTP ERROR] mode={$mode} http={$httpCode} msg=" . $errMsg);
     return [
         'success'   => false,
+        'mode'      => $mode,
         'http_code' => $httpCode,
-        'message'   => $data['message'] ?? 'Lỗi không xác định từ SePay'
+        'message'   => $errMsg
     ];
+}
+
+function fetch_sepay_transactions($limit = 20) {
+    $cfg = get_sepay_config();
+    $targets = $cfg['targets'] ?? [];
+    if (empty($targets)) {
+        return ['success' => false, 'message' => 'Chưa cấu hình SePay API Token'];
+    }
+
+    $merged = [];
+    $seenIds = [];
+    $okModes = [];
+    $errors = [];
+    $lastFailure = null;
+
+    foreach ($targets as $target) {
+        $mode = (string)($target['mode'] ?? 'sandbox');
+        $res = _sepay_fetch_target((string)$target['base_url'], (string)$target['api_token'], (int)$limit, $mode);
+        if (!empty($res['success'])) {
+            $okModes[] = $mode;
+            foreach ($res['transactions'] as $tx) {
+                $txId = trim((string)($tx['id'] ?? $tx['transaction_id'] ?? ''));
+                if ($txId !== '') {
+                    $dedupKey = $mode . ':' . $txId;
+                    if (isset($seenIds[$dedupKey])) {
+                        continue;
+                    }
+                    $seenIds[$dedupKey] = true;
+                }
+                $merged[] = $tx;
+            }
+        } else {
+            $lastFailure = $res;
+            $errors[$mode] = $res['message'] ?? 'Lỗi không xác định';
+        }
+    }
+
+    if (!empty($okModes)) {
+        $out = [
+            'success'      => true,
+            'transactions' => $merged,
+            'sources'      => $okModes
+        ];
+        if (!empty($errors)) {
+            $out['errors'] = $errors;
+        }
+        return $out;
+    }
+
+    return $lastFailure ?: ['success' => false, 'message' => 'Lỗi không xác định từ SePay'];
 }
 
 function get_expected_deposit_amount($pdo, $bookingCode) {

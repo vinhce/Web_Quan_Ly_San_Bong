@@ -42,9 +42,19 @@ $authHeader = $_SERVER['HTTP_AUTHORIZATION']
 $maskedAuthHeader = !empty($authHeader) ? '[MASKED_AUTH_HEADER]' : '';
 
 loadEnv();
-$expectedKey   = trim($_ENV['SEPAY_WEBHOOK_KEY'] ?? getenv('SEPAY_WEBHOOK_KEY') ?: '');
-$apiToken      = trim($_ENV['SEPAY_API_TOKEN'] ?? getenv('SEPAY_API_TOKEN') ?: '');
-$webhookSecret = trim($_ENV['SEPAY_WEBHOOK_SECRET'] ?? getenv('SEPAY_WEBHOOK_SECRET') ?: '');
+$validSecrets = array_values(array_unique(array_filter([
+    _sepay_env('SEPAY_WEBHOOK_SECRET'),
+    _sepay_env('SEPAY_LIVE_WEBHOOK_SECRET'),
+], static function (string $v): bool { return $v !== ''; })));
+
+$validAuthKeys = array_values(array_unique(array_filter([
+    _sepay_env('SEPAY_WEBHOOK_KEY'),
+    _sepay_env('SEPAY_LIVE_WEBHOOK_KEY'),
+    _sepay_env('SEPAY_SANDBOX_WEBHOOK_KEY'),
+    _sepay_env('SEPAY_API_TOKEN'),
+    _sepay_env('SEPAY_LIVE_API_TOKEN'),
+    _sepay_env('SEPAY_SANDBOX_API_TOKEN'),
+], static function (string $v): bool { return $v !== ''; })));
 
 $sigHeader = $_SERVER['HTTP_X_SEPAY_SIGNATURE']
     ?? $_SERVER['HTTP_X_SIGNATURE']
@@ -64,21 +74,29 @@ if (preg_match('/^(?:Apikey|Bearer)\s+(.+)$/i', trim($authHeader), $authMatches)
 $isAuthorizedWebhook = false;
 $hmacFailed = false;
 
-if ($webhookSecret !== '' && $sigHeader !== '') {
-    $expectedSig = hash_hmac('sha256', (string)$rawPayload, $webhookSecret);
+if (!empty($validSecrets) && $sigHeader !== '') {
     $cleanSig = strtolower(preg_replace('/^sha256=/i', '', trim((string)$sigHeader)));
-    if (hash_equals($expectedSig, $cleanSig)) {
+    $matchedHmac = false;
+    foreach ($validSecrets as $secretItem) {
+        $expectedSig = hash_hmac('sha256', (string)$rawPayload, $secretItem);
+        if (hash_equals($expectedSig, $cleanSig)) {
+            $matchedHmac = true;
+            break;
+        }
+    }
+    if ($matchedHmac) {
         $isAuthorizedWebhook = true;
     } else {
         $hmacFailed = true;
     }
 }
 
-if (!$hmacFailed && !$isAuthorizedWebhook && !empty($providedKey)) {
-    if (!empty($expectedKey) && hash_equals($expectedKey, $providedKey)) {
-        $isAuthorizedWebhook = true;
-    } elseif (!empty($apiToken) && hash_equals($apiToken, $providedKey)) {
-        $isAuthorizedWebhook = true;
+if (!$hmacFailed && !$isAuthorizedWebhook && $providedKey !== '') {
+    foreach ($validAuthKeys as $authKeyItem) {
+        if (hash_equals($authKeyItem, $providedKey)) {
+            $isAuthorizedWebhook = true;
+            break;
+        }
     }
 }
 
