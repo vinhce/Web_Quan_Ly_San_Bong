@@ -26,6 +26,10 @@ function curl_configure_ssl_tls($ch): void {
     }
     curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
     curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
+    if (defined('CURL_IPRESOLVE_V4')) {
+        curl_setopt($ch, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4);
+    }
+    curl_setopt($ch, CURLOPT_DNS_CACHE_TIMEOUT, 120);
     if ($caFile !== '') {
         curl_setopt($ch, CURLOPT_CAINFO, $caFile);
     }
