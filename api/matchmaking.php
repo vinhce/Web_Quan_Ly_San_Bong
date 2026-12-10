@@ -58,7 +58,7 @@ if ($method === 'GET') {
             $where[] = "m.match_date >= CURDATE()";
         }
 
-        $sql = "SELECT m.*, u.username AS author_username, u.full_name AS author_fullname, u.customer_tier AS author_tier
+        $sql = "SELECT m.*, u.full_name AS author_fullname, u.customer_tier AS author_tier
                 FROM matchmaking_posts m
                 LEFT JOIN users u ON m.user_id = u.id
                 WHERE " . implode(' AND ', $where) . "
@@ -71,15 +71,14 @@ if ($method === 'GET') {
 
         foreach ($posts as &$p) {
             $p['pitch_type'] = (int)$p['pitch_type'];
-            $isMine = ($currentUser && (int)($p['user_id'] ?? 0) === (int)$currentUser['id']);
+            $isMine = ($currentUser && !empty($p['user_id']) && !empty($currentUser['id']) && (int)$p['user_id'] === (int)$currentUser['id']);
             $p['is_mine'] = $isMine;
             $p['phone_masked'] = mask_phone_number($p['phone'] ?? '');
             $canSeePhone = $isMine || in_array($currentUser['role'] ?? '', ['admin', 'manager', 'staff'], true);
+            unset($p['author_username'], $p['opponent_phone']);
             if (!$canSeePhone) {
-                unset($p['phone']);
-                unset($p['author_username']);
+                unset($p['phone'], $p['booking_code']);
             }
-            unset($p['opponent_phone']);
         }
         unset($p);
 

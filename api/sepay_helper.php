@@ -211,16 +211,20 @@ function _sepay_fetch_target(string $baseUrl, string $token, int $limit, string 
         return ['success' => true, 'mode' => $mode, 'transactions' => $tagged];
     }
 
-    $isHtmlBlock = !is_array($data) && ($httpCode === 403) && stripos((string)$response, '<html') !== false;
+    $isHtmlBlock = !is_array($data) && (
+        stripos((string)$response, '<html') !== false
+        || stripos((string)$response, '<!doctype html') !== false
+        || stripos((string)$response, 'cloudflare') !== false
+    );
     $errMsg = is_array($data)
         ? ($data['message'] ?? 'Lỗi không xác định từ SePay')
         : ($isHtmlBlock ? 'SePay API bị chặn bởi Cloudflare/WAF (HTTP 403)' : 'Phản hồi không hợp lệ từ SePay');
     error_log("[SEPAY API HTTP ERROR] mode={$mode} http={$httpCode} msg=" . $errMsg);
-    if ($httpCode === 403) {
+    if (in_array($httpCode, [401, 403, 429], true)) {
         _sepay_write_api_state($mode, [
             'base_url'       => $baseUrl,
             'cooldown_until' => time() + 60,
-            'http_code'      => 403,
+            'http_code'      => $httpCode,
             'message'        => $errMsg
         ]);
     }
@@ -421,4 +425,90 @@ function verify_sepay_payment_for_booking($pdo, $bookingCode, $expectedAmount = 
         }
     }
     return $result;
+}
+
+function _sepay_env_list(array $keys): array {
+    $vals = [];
+    foreach ($keys as $k) {
+        $v = _sepay_env($k);
+        if ($v !== '') {
+            $vals[] = $v;
+        }
+    }
+    return array_values(array_unique($vals));
+}
+
+function _sepay_match_any(array $candidates, string $target): bool {
+    foreach ($candidates as $item) {
+        if (hash_equals($item, $target)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function resolve_sepay_webhook_auth(string $rawPayload, string $authHeader, string $sigHeader, array $payload = [], string $referenceCode = ''): array {
+    loadEnv();
+    $liveSecrets    = _sepay_env_list(['SEPAY_LIVE_WEBHOOK_SECRET']);
+    $sandboxSecrets = _sepay_env_list(['SEPAY_SANDBOX_WEBHOOK_SECRET']);
+    $sharedSecrets  = _sepay_env_list(['SEPAY_WEBHOOK_SECRET']);
+
+    $liveAuthKeys    = _sepay_env_list(['SEPAY_LIVE_WEBHOOK_KEY', 'SEPAY_LIVE_API_TOKEN']);
+    $sandboxAuthKeys = _sepay_env_list(['SEPAY_SANDBOX_WEBHOOK_KEY', 'SEPAY_SANDBOX_API_TOKEN']);
+    $sharedAuthKeys  = _sepay_env_list(['SEPAY_WEBHOOK_KEY', 'SEPAY_API_TOKEN']);
+
+    $providedKey = preg_match('/^(?:Apikey|Bearer)\s+(.+)$/i', trim($authHeader), $m)
+        ? trim($m[1])
+        : trim($authHeader);
+
+    if ((!empty($liveSecrets) || !empty($sandboxSecrets) || !empty($sharedSecrets)) && $sigHeader !== '') {
+        $cleanSig = strtolower(preg_replace('/^sha256=/i', '', trim($sigHeader)));
+        $matchHmac = static function (array $secrets) use ($rawPayload, $cleanSig): bool {
+            foreach ($secrets as $s) {
+                if (hash_equals(hash_hmac('sha256', $rawPayload, $s), $cleanSig)) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        if ($matchHmac($liveSecrets)) {
+            return ['authorized' => true, 'hmac_failed' => false, 'invalid_key' => false, 'source' => 'live', 'provided_key' => $providedKey];
+        }
+        if ($matchHmac($sandboxSecrets)) {
+            return ['authorized' => true, 'hmac_failed' => false, 'invalid_key' => false, 'source' => 'sandbox', 'provided_key' => $providedKey];
+        }
+        if ($matchHmac($sharedSecrets)) {
+            $src = !empty($liveSecrets) ? 'sandbox' : 'shared';
+            return ['authorized' => true, 'hmac_failed' => false, 'invalid_key' => false, 'source' => $src, 'provided_key' => $providedKey];
+        }
+        return ['authorized' => false, 'hmac_failed' => true, 'invalid_key' => ($providedKey !== ''), 'source' => 'unknown', 'provided_key' => $providedKey];
+    }
+
+    if ($providedKey === '') {
+        return ['authorized' => false, 'hmac_failed' => false, 'invalid_key' => false, 'source' => 'unknown', 'provided_key' => ''];
+    }
+
+    $matchedLive    = _sepay_match_any($liveAuthKeys, $providedKey);
+    $matchedSandbox = _sepay_match_any($sandboxAuthKeys, $providedKey);
+    $matchedShared  = _sepay_match_any($sharedAuthKeys, $providedKey);
+
+    if (!$matchedLive && !$matchedSandbox && !$matchedShared) {
+        return ['authorized' => false, 'hmac_failed' => false, 'invalid_key' => true, 'source' => 'unknown', 'provided_key' => $providedKey];
+    }
+
+    $payloadLooksSandbox = !empty($payload['is_sandbox'])
+        || !empty($payload['sandbox'])
+        || strtolower(trim((string)($payload['environment'] ?? $payload['env'] ?? ''))) === 'sandbox';
+    $refLooksSandbox = ($referenceCode !== '' && preg_match('/^SB[0-9A-F]{10,16}$/i', $referenceCode) === 1);
+
+    $source = 'shared';
+    if ($matchedSandbox && !$matchedLive) {
+        $source = 'sandbox';
+    } elseif ($matchedLive) {
+        $source = ($payloadLooksSandbox || ($matchedShared && $refLooksSandbox)) ? 'sandbox' : 'live';
+    } elseif ($matchedShared) {
+        $source = ($payloadLooksSandbox || $refLooksSandbox || !empty($liveAuthKeys)) ? 'sandbox' : 'shared';
+    }
+
+    return ['authorized' => true, 'hmac_failed' => false, 'invalid_key' => false, 'source' => $source, 'provided_key' => $providedKey];
 }

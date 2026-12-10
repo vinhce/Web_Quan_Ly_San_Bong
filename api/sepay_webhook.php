@@ -41,27 +41,6 @@ $authHeader = $_SERVER['HTTP_AUTHORIZATION']
 
 $maskedAuthHeader = !empty($authHeader) ? '[MASKED_AUTH_HEADER]' : '';
 
-loadEnv();
-$liveSecrets = array_values(array_unique(array_filter([
-    _sepay_env('SEPAY_LIVE_WEBHOOK_SECRET'),
-], static function (string $v): bool { return $v !== ''; })));
-$sharedSecrets = array_values(array_unique(array_filter([
-    _sepay_env('SEPAY_WEBHOOK_SECRET'),
-], static function (string $v): bool { return $v !== ''; })));
-
-$liveAuthKeys = array_values(array_unique(array_filter([
-    _sepay_env('SEPAY_LIVE_WEBHOOK_KEY'),
-    _sepay_env('SEPAY_LIVE_API_TOKEN'),
-], static function (string $v): bool { return $v !== ''; })));
-$sandboxAuthKeys = array_values(array_unique(array_filter([
-    _sepay_env('SEPAY_SANDBOX_WEBHOOK_KEY'),
-    _sepay_env('SEPAY_SANDBOX_API_TOKEN'),
-], static function (string $v): bool { return $v !== ''; })));
-$sharedAuthKeys = array_values(array_unique(array_filter([
-    _sepay_env('SEPAY_WEBHOOK_KEY'),
-    _sepay_env('SEPAY_API_TOKEN'),
-], static function (string $v): bool { return $v !== ''; })));
-
 $sigHeader = $_SERVER['HTTP_X_SEPAY_SIGNATURE']
     ?? $_SERVER['HTTP_X_SIGNATURE']
     ?? $headers['X-Sepay-Signature']
@@ -70,72 +49,12 @@ $sigHeader = $_SERVER['HTTP_X_SEPAY_SIGNATURE']
     ?? $headers['x-signature']
     ?? '';
 
-$providedKey = '';
-if (preg_match('/^(?:Apikey|Bearer)\s+(.+)$/i', trim($authHeader), $authMatches)) {
-    $providedKey = trim($authMatches[1]);
-} else {
-    $providedKey = trim($authHeader);
-}
-
-$isAuthorizedWebhook = false;
-$hmacFailed = false;
-$webhookSource = 'unknown';
-
-if ((!empty($liveSecrets) || !empty($sharedSecrets)) && $sigHeader !== '') {
-    $cleanSig = strtolower(preg_replace('/^sha256=/i', '', trim((string)$sigHeader)));
-    $matchedHmac = false;
-    foreach ($liveSecrets as $secretItem) {
-        if (hash_equals(hash_hmac('sha256', (string)$rawPayload, $secretItem), $cleanSig)) {
-            $matchedHmac = true;
-            $webhookSource = 'live';
-            break;
-        }
-    }
-    if (!$matchedHmac) {
-        foreach ($sharedSecrets as $secretItem) {
-            if (hash_equals(hash_hmac('sha256', (string)$rawPayload, $secretItem), $cleanSig)) {
-                $matchedHmac = true;
-                $webhookSource = !empty($liveSecrets) ? 'sandbox' : 'shared';
-                break;
-            }
-        }
-    }
-    if ($matchedHmac) {
-        $isAuthorizedWebhook = true;
-    } else {
-        $hmacFailed = true;
-    }
-}
-
-if (!$hmacFailed && !$isAuthorizedWebhook && $providedKey !== '') {
-    foreach ($liveAuthKeys as $authKeyItem) {
-        if (hash_equals($authKeyItem, $providedKey)) {
-            $isAuthorizedWebhook = true;
-            $webhookSource = 'live';
-            break;
-        }
-    }
-    if (!$isAuthorizedWebhook) {
-        foreach ($sandboxAuthKeys as $authKeyItem) {
-            if (hash_equals($authKeyItem, $providedKey)) {
-                $isAuthorizedWebhook = true;
-                $webhookSource = 'sandbox';
-                break;
-            }
-        }
-    }
-    if (!$isAuthorizedWebhook) {
-        foreach ($sharedAuthKeys as $authKeyItem) {
-            if (hash_equals($authKeyItem, $providedKey)) {
-                $isAuthorizedWebhook = true;
-                $webhookSource = !empty($liveAuthKeys) ? 'sandbox' : 'shared';
-                break;
-            }
-        }
-    }
-}
-
-$authKeyProvidedInvalid = (!empty($providedKey) && !$isAuthorizedWebhook);
+$authResult             = resolve_sepay_webhook_auth((string)$rawPayload, (string)$authHeader, (string)$sigHeader, $payload, $referenceCode);
+$isAuthorizedWebhook    = (bool)$authResult['authorized'];
+$hmacFailed             = (bool)$authResult['hmac_failed'];
+$authKeyProvidedInvalid = (bool)$authResult['invalid_key'];
+$webhookSource          = (string)$authResult['source'];
+$providedKey            = (string)$authResult['provided_key'];
 $allowCrosscheck = (getenv('SEPAY_ALLOW_API_CROSSCHECK') === 'true' || ($_ENV['SEPAY_ALLOW_API_CROSSCHECK'] ?? '') === 'true');
 $matchedRealTx = null;
 
@@ -217,6 +136,7 @@ if ($transferAmount <= 0) {
     echo json_encode([
         'success' => true,
         'ignored' => true,
+        'env'     => $webhookSource,
         'message' => 'Số tiền giao dịch không hợp lệ (<= 0)'
     ], JSON_UNESCAPED_UNICODE);
     exit;

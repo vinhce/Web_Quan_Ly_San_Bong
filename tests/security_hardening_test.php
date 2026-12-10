@@ -282,6 +282,13 @@ $noIdentityRoleGrant = strpos($securityHelperContent, "\$_SESSION['user']['role'
                        strpos($bookingsSource, "username'] ?? '') === 'vxyen0801'") === false;
 report_test("3.10 Không còn mật khẩu dự phòng hoặc cấp quyền admin theo định danh", ($noPasswordFallback && $noIdentityRoleGrant));
 
+// 3.11 Matchmaking public API must not select author_username or leak raw phones
+$matchmakingSource = file_get_contents($projectRoot . '/api/matchmaking.php');
+$noAuthorUsernameSql = strpos($matchmakingSource, 'AS author_username') === false;
+$stripsSensitiveFields = strpos($matchmakingSource, "unset(\$p['author_username'], \$p['opponent_phone'])") !== false
+    && strpos($matchmakingSource, "unset(\$p['phone'], \$p['booking_code'])") !== false;
+report_test("3.11 api/matchmaking.php không truy vấn author_username và ẩn SĐT/booking_code với người ngoài", ($noAuthorUsernameSql && $stripsSensitiveFields));
+
 echo PHP_EOL;
 
 // ----------------------------------------------------------------------

@@ -37,7 +37,9 @@ function set_sepay_env_map(array $vars): void {
 
 $envKeys = [
     'SEPAY_ENV', 'SEPAY_API_TOKEN', 'SEPAY_LIVE_API_TOKEN', 'SEPAY_SANDBOX_API_TOKEN',
-    'SEPAY_BASE_URL', 'SEPAY_LIVE_BASE_URL', 'SEPAY_SANDBOX_BASE_URL'
+    'SEPAY_BASE_URL', 'SEPAY_LIVE_BASE_URL', 'SEPAY_SANDBOX_BASE_URL',
+    'SEPAY_WEBHOOK_KEY', 'SEPAY_LIVE_WEBHOOK_KEY', 'SEPAY_SANDBOX_WEBHOOK_KEY',
+    'SEPAY_WEBHOOK_SECRET', 'SEPAY_LIVE_WEBHOOK_SECRET', 'SEPAY_SANDBOX_WEBHOOK_SECRET'
 ];
 $backupEnv = [];
 foreach ($envKeys as $k) {
@@ -164,6 +166,63 @@ try {
     } else {
         echo "[SKIP] 5. Live smoke skipped (no real SEPAY_API_TOKEN in local .env)\n";
     }
+    // 6. Webhook dual-mode auth & source classification (live vs sandbox)
+    $clearWhEnv = [
+        'SEPAY_WEBHOOK_KEY'            => '',
+        'SEPAY_LIVE_WEBHOOK_KEY'       => '',
+        'SEPAY_SANDBOX_WEBHOOK_KEY'    => '',
+        'SEPAY_API_TOKEN'              => '',
+        'SEPAY_LIVE_API_TOKEN'         => '',
+        'SEPAY_SANDBOX_API_TOKEN'      => '',
+        'SEPAY_WEBHOOK_SECRET'         => '',
+        'SEPAY_LIVE_WEBHOOK_SECRET'    => '',
+        'SEPAY_SANDBOX_WEBHOOK_SECRET' => '',
+    ];
+
+    set_sepay_env_map(array_merge($clearWhEnv, [
+        'SEPAY_LIVE_WEBHOOK_KEY'    => 'live_key_1',
+        'SEPAY_SANDBOX_WEBHOOK_KEY' => 'sb_key_1',
+    ]));
+    $wh6a = resolve_sepay_webhook_auth('{"transferAmount":15000}', 'Apikey live_key_1', '', [], 'FT263443115');
+    sepay_test_assert($wh6a['authorized'] && $wh6a['source'] === 'live', '6a. Live webhook key with bank ref resolves env=live', json_encode($wh6a));
+
+    $wh6b = resolve_sepay_webhook_auth('{"transferAmount":15000}', 'Apikey sb_key_1', '', [], 'SB2CEBBCB4B383');
+    sepay_test_assert($wh6b['authorized'] && $wh6b['source'] === 'sandbox', '6b. Sandbox webhook key resolves env=sandbox', json_encode($wh6b));
+
+    set_sepay_env_map(array_merge($clearWhEnv, [
+        'SEPAY_LIVE_WEBHOOK_KEY' => 'shared_key_1',
+        'SEPAY_WEBHOOK_KEY'      => 'shared_key_1',
+    ]));
+    $wh6cLive = resolve_sepay_webhook_auth('{"transferAmount":15000}', 'Apikey shared_key_1', '', [], 'FT263443115');
+    $wh6cSbRef = resolve_sepay_webhook_auth('{"transferAmount":15000}', 'Apikey shared_key_1', '', [], 'SB2CEBBCB4B383');
+    $wh6cSbFlag = resolve_sepay_webhook_auth('{"transferAmount":15000,"is_sandbox":true}', 'Apikey shared_key_1', '', ['is_sandbox' => true], 'FT999');
+    sepay_test_assert(
+        $wh6cLive['authorized'] && $wh6cLive['source'] === 'live'
+        && $wh6cSbRef['authorized'] && $wh6cSbRef['source'] === 'sandbox'
+        && $wh6cSbFlag['authorized'] && $wh6cSbFlag['source'] === 'sandbox',
+        '6c. Shared live/sandbox key separates FT bank ref (live) vs SB ref / is_sandbox (sandbox)'
+    );
+
+    $wh6d = resolve_sepay_webhook_auth('{"transferAmount":15000}', 'Apikey wrong_key', '', [], '');
+    sepay_test_assert(!$wh6d['authorized'] && $wh6d['invalid_key'] && $wh6d['source'] === 'unknown', '6d. Invalid webhook key rejected with invalid_key=true');
+
+    $wh6e = resolve_sepay_webhook_auth('{"transferAmount":15000}', '', '', [], '');
+    sepay_test_assert(!$wh6e['authorized'] && !$wh6e['invalid_key'] && !$wh6e['hmac_failed'], '6e. Missing auth header rejected cleanly');
+
+    set_sepay_env_map(array_merge($clearWhEnv, [
+        'SEPAY_LIVE_WEBHOOK_SECRET'    => 'sec_live',
+        'SEPAY_SANDBOX_WEBHOOK_SECRET' => 'sec_sb',
+    ]));
+    $rawBody = '{"transferAmount":15000}';
+    $wh6fLive = resolve_sepay_webhook_auth($rawBody, '', 'sha256=' . hash_hmac('sha256', $rawBody, 'sec_live'), [], '');
+    $wh6fSb   = resolve_sepay_webhook_auth($rawBody, '', hash_hmac('sha256', $rawBody, 'sec_sb'), [], '');
+    $wh6fBad  = resolve_sepay_webhook_auth($rawBody, '', 'deadbeef', [], '');
+    sepay_test_assert(
+        $wh6fLive['authorized'] && $wh6fLive['source'] === 'live'
+        && $wh6fSb['authorized'] && $wh6fSb['source'] === 'sandbox'
+        && !$wh6fBad['authorized'] && $wh6fBad['hmac_failed'],
+        '6f. HMAC signature separates live vs sandbox and flags invalid signature'
+    );
 } finally {
     set_sepay_env_map($backupEnv);
 }
