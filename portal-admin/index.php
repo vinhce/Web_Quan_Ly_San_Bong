@@ -557,7 +557,7 @@ $currentUserJson = json_encode($safeUserPayload, JSON_HEX_TAG | JSON_HEX_APOS | 
   <!-- SCRIPTS -->
   <script src="<?php echo $basePath; ?>/js/core.bundle.js?v=20261130_v148"></script>
   <script src="<?php echo $basePath; ?>/js/vendor/jsqr.min.js?v=20261127_v144"></script>
-  <script src="<?php echo $basePath; ?>/js/admin.bundle.js?v=20261127_v144"></script>
+  <script src="<?php echo $basePath; ?>/js/admin.bundle.js?v=20261211_v152"></script>
 </body>
 </html>
 

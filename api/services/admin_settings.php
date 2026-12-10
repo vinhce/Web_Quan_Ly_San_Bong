@@ -11,7 +11,7 @@ if (!defined('SANBONG_ADMIN_ROUTER')) {
 function handle_admin_settings_or_audit(PDO $pdo, string $action, string $method, array $data, array $actor): void {
     if ($action === 'settings') {
         if ($method === 'GET') {
-            require_staff_or_admin($pdo);
+            require_admin($pdo);
             json_response([
                 'success' => true,
                 'data'    => admin_build_settings_response($pdo)

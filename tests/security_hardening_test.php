@@ -399,6 +399,11 @@ if (!$pdo) {
     report_test("4.4 Giao dịch tăng điểm hội viên tuân thủ ACID và rollback sạch sẽ 100%", $rollbackClean);
 }
 
+$adminSettingsSrc = @file_get_contents($projectRoot . '/api/services/admin_settings.php') ?: '';
+$adminSettingsRbacOk = (bool)preg_match('/if\s*\(\s*\$action\s*===\s*\'settings\'\s*\)\s*\{\s*if\s*\(\s*\$method\s*===\s*\'GET\'\s*\)\s*\{\s*require_admin\(\s*\$pdo\s*\)\s*;/s', $adminSettingsSrc)
+    && strpos($adminSettingsSrc, 'require_staff_or_admin') === false;
+report_test("4.5 GET /api/admin.php?action=settings chỉ cho phép role admin (chặn staff/manager 403)", $adminSettingsRbacOk);
+
 echo PHP_EOL;
 
 // ----------------------------------------------------------------------

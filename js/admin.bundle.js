@@ -7514,7 +7514,7 @@ window.runMatchRemindersNow = runMatchRemindersNow;
 ;
 /* === admin_settings.js === */
 ﻿async function loadAdminSettings() {
-  if (!isManagerOrAdmin()) return;
+  if (!isOwnerAdmin()) return;
   const db = window.SanBongApp?.SanBongDB;
   if (!db) return;
 

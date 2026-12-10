@@ -1,5 +1,5 @@
 ﻿async function loadAdminSettings() {
-  if (!isManagerOrAdmin()) return;
+  if (!isOwnerAdmin()) return;
   const db = window.SanBongApp?.SanBongDB;
   if (!db) return;
 
