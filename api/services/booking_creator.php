@@ -167,7 +167,7 @@ function handle_create_booking(?PDO $pdo, array $data): void {
     if (mb_strlen($userOnlyNote) > 300) {
         json_error('Ghi chú cho ban quản lý tối đa 300 ký tự.', 400, 'ERR_NOTE_TOO_LONG');
     }
-    $note = sanitize_string($rawNote, 1000);
+    $note = sanitize_plain_text($rawNote, 1000);
 
     $email = filter_var($data['email'] ?? 'khachhang@sanbongpro.vn', FILTER_VALIDATE_EMAIL) ?: 'khachhang@sanbongpro.vn';
     $pitchId = sanitize_string($data['pitchId'] ?? $data['pitch_id'] ?? '', 20);

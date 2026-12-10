@@ -330,88 +330,104 @@ function parseHistoryBookingMeta(b, db) {
   let overtimeMinutes = 0;
   let overtimeFee = 0;
   const extraServicesMap = new Map();
-  const tokenRegex = /\[[^\]]+\]|[^\[\]|]+/g;
-  let m;
-  while ((m = tokenRegex.exec(workingNote)) !== null) {
-    const tok = m[0].trim();
-    if (!tok) continue;
-    const inner = (tok.startsWith('[') && tok.endsWith(']') ? tok.slice(1, -1) : tok).trim();
-    if (!inner) continue;
-
-    if (/^Đặt trực tiếp tại quầy$/i.test(inner)) continue;
-    if (/^Khách quay lại đổi khung giờ/i.test(inner)) continue;
-    if (/^Duyệt\s+(?:thủ công|thiếu cọc|thừa cọc|slot quá khứ)/i.test(inner)) continue;
-    if (/^Đã tất toán\s+(?:100%|phần còn lại)/i.test(inner)) continue;
-    if (/^Đã khôi phục lại ca đá$/i.test(inner)) continue;
-
-    const otMatch = inner.match(/^Đá thêm\s+(\d+)\s*p(?:hút)?\s*:\s*\+?([\d.,]+)\s*đ?$/i);
-    if (otMatch) {
-      overtimeMinutes += parseInt(otMatch[1], 10) || 0;
-      overtimeFee += parseInt(otMatch[2].replace(/[.,]/g, ''), 10) || 0;
-      continue;
+  const systemTagRegex = /\[(Đặt trực tiếp tại quầy|Khách quay lại đổi khung giờ[^\]]*|Duyệt\s+(?:thủ công|thiếu cọc|thừa cọc|slot quá khứ)[^\]]*|Đã tất toán\s+(?:100%|phần còn lại)[^\]]*|Đã khôi phục lại ca đá|Đá thêm\s+\d+\s*p(?:hút)?\s*:\s*[^\]]*|Gọi thêm:\s*[^\]]*|Đổi sân:\s*[^\]]*|Tự động hủy[^\]]*|Tự động nhả[^\]]*|Hủy trước hạn[^\]]*|Hủy lúc:[^\]]*|Quá 15p khách chưa đến[^\]]*|Admin từ chối[^\]]*|Đối soát GD[^\]]*)\]/gi;
+  const segments = workingNote.split('|');
+  for (const rawSeg of segments) {
+    let seg = rawSeg;
+    let sysMatch;
+    systemTagRegex.lastIndex = 0;
+    const extractedSys = [];
+    while ((sysMatch = systemTagRegex.exec(rawSeg)) !== null) {
+      extractedSys.push(sysMatch[1].trim());
     }
+    seg = seg.replace(systemTagRegex, '').trim();
 
-    const srvMatch = inner.match(/^Gọi thêm:\s*(.+?)\s+[x×]\s*(\d+)\s*\(\+?([\d.,]+)\s*đ?\)$/i);
-    if (srvMatch) {
-      const srvName = srvMatch[1].trim();
-      const srvQty = parseInt(srvMatch[2], 10) || 1;
-      const srvCost = parseInt(srvMatch[3].replace(/[.,]/g, ''), 10) || 0;
-      const srvKey = srvName.toLowerCase();
-      if (extraServicesMap.has(srvKey)) {
-        const cur = extraServicesMap.get(srvKey);
-        cur.qty += srvQty;
-        cur.cost += srvCost;
-      } else {
-        extraServicesMap.set(srvKey, { name: srvName, qty: srvQty, cost: srvCost });
+    for (const inner of extractedSys) {
+      if (!inner) continue;
+      if (/^Đặt trực tiếp tại quầy$/i.test(inner)) continue;
+      if (/^Khách quay lại đổi khung giờ/i.test(inner)) continue;
+      if (/^Duyệt\s+(?:thủ công|thiếu cọc|thừa cọc|slot quá khứ)/i.test(inner)) continue;
+      if (/^Đã tất toán\s+(?:100%|phần còn lại)/i.test(inner)) continue;
+      if (/^Đã khôi phục lại ca đá$/i.test(inner)) continue;
+
+      const otMatch = inner.match(/^Đá thêm\s+(\d+)\s*p(?:hút)?\s*:\s*\+?([\d.,]+)\s*đ?$/i);
+      if (otMatch) {
+        overtimeMinutes += parseInt(otMatch[1], 10) || 0;
+        overtimeFee += parseInt(otMatch[2].replace(/[.,]/g, ''), 10) || 0;
+        continue;
       }
-      continue;
-    }
 
-    const isCancelOrExpireTag = /^(?:Tự động hủy|Hủy trước hạn|Hủy lúc:|Quá 15p khách chưa đến)/i.test(inner);
-    if (!isTerminal && isCancelOrExpireTag) continue;
-
-    let formatted = inner;
-    if (isCancelOrExpireTag) {
-      if (/^Tự động hủy/i.test(inner)) {
-        formatted = inner.replace(/\b15p\b/gi, '15 phút');
-      } else if (/^Hủy lúc:/i.test(inner)) {
-        const reasonMatch = inner.match(/^Hủy lúc:\s*(?:\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?|[^-]+)\s*-\s*(.+)$/i);
-        const rText = reasonMatch ? reasonMatch[1].trim() : '';
-        if (!rText || /^(?:\[TEST\]|TEST_|Khách hàng chủ động hủy lịch trước thời hạn$)/i.test(rText)) {
-          formatted = 'Đã hủy trước hạn theo yêu cầu';
+      const srvMatch = inner.match(/^Gọi thêm:\s*(.+?)\s+[x×]\s*(\d+)\s*\(\+?([\d.,]+)\s*đ?\)$/i);
+      if (srvMatch) {
+        const srvName = srvMatch[1].trim();
+        const srvQty = parseInt(srvMatch[2], 10) || 1;
+        const srvCost = parseInt(srvMatch[3].replace(/[.,]/g, ''), 10) || 0;
+        const srvKey = srvName.toLowerCase();
+        if (extraServicesMap.has(srvKey)) {
+          const cur = extraServicesMap.get(srvKey);
+          cur.qty += srvQty;
+          cur.cost += srvCost;
         } else {
-          formatted = `Đã hủy trước hạn: ${rText}`;
+          extraServicesMap.set(srvKey, { name: srvName, qty: srvQty, cost: srvCost });
         }
-      } else if (/^Quá 15p khách chưa đến/i.test(inner)) {
-        const nsMatch = inner.match(/^Quá 15p khách chưa đến[^:]*:\s*(.+)$/i);
-        const rText = nsMatch ? nsMatch[1].trim() : '';
-        formatted = (!rText || /^(?:\[TEST\]|TEST_)/i.test(rText))
-          ? 'Quá 15 phút chưa đến nhận sân'
-          : `Quá 15 phút chưa đến: ${rText}`;
-      } else {
-        formatted = inner
-          .replace(/\bunpaid_free_cancel\b/gi, 'chưa thanh toán cọc')
-          .replace(/\bunpaid_noshow_cancel\b/gi, 'quá giờ chưa cọc')
-          .replace(/\brefund_100\b/gi, 'hoàn 100% cọc')
-          .replace(/\bforfeit_50\b/gi, 'phạt 50% cọc')
-          .replace(/\bforfeit_100\b/gi, 'không hoàn cọc')
-          .replace(/\breserve\b/gi, 'bảo lưu cọc')
-          .replace(/\bauto_expired\b/gi, 'quá hạn giữ chỗ')
-          .replace(/\bdraft_released\b/gi, 'nhả giữ chỗ')
-          .replace(/,\s*hoàn\s+0đ(?=\))/gi, '')
-          .replace(/\s*-\s*Đã hủy\s*:\s*/gi, ': ')
-          .replace(/\s*-\s*Đã hủy\s*$/i, '')
-          .replace(/:\s*(?:\[TEST\][^\n]*|TEST_[A-Z0-9_]+|Khách hàng chủ động hủy lịch trước thời hạn|Hủy lịch trước thời hạn)\s*$/i, '')
-          .replace(/^Hủy trước hạn\b/i, 'Đã hủy trước hạn')
-          .trim();
+        continue;
+      }
+
+      const isCancelOrExpireTag = /^(?:Tự động hủy|Hủy trước hạn|Hủy lúc:|Quá 15p khách chưa đến)/i.test(inner);
+      if (!isTerminal && isCancelOrExpireTag) continue;
+
+      let formatted = inner;
+      if (isCancelOrExpireTag) {
+        if (/^Tự động hủy/i.test(inner)) {
+          formatted = inner.replace(/\b15p\b/gi, '15 phút');
+        } else if (/^Hủy lúc:/i.test(inner)) {
+          const reasonMatch = inner.match(/^Hủy lúc:\s*(?:\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?|[^-]+)\s*-\s*(.+)$/i);
+          const rText = reasonMatch ? reasonMatch[1].trim() : '';
+          if (!rText || /^(?:\[TEST\]|TEST_|Khách hàng chủ động hủy lịch trước thời hạn$)/i.test(rText)) {
+            formatted = 'Đã hủy trước hạn theo yêu cầu';
+          } else {
+            formatted = `Đã hủy trước hạn: ${rText}`;
+          }
+        } else if (/^Quá 15p khách chưa đến/i.test(inner)) {
+          const nsMatch = inner.match(/^Quá 15p khách chưa đến[^:]*:\s*(.+)$/i);
+          const rText = nsMatch ? nsMatch[1].trim() : '';
+          formatted = (!rText || /^(?:\[TEST\]|TEST_)/i.test(rText))
+            ? 'Quá 15 phút chưa đến nhận sân'
+            : `Quá 15 phút chưa đến: ${rText}`;
+        } else {
+          formatted = inner
+            .replace(/\bunpaid_free_cancel\b/gi, 'chưa thanh toán cọc')
+            .replace(/\bunpaid_noshow_cancel\b/gi, 'quá giờ chưa cọc')
+            .replace(/\brefund_100\b/gi, 'hoàn 100% cọc')
+            .replace(/\bforfeit_50\b/gi, 'phạt 50% cọc')
+            .replace(/\bforfeit_100\b/gi, 'không hoàn cọc')
+            .replace(/\breserve\b/gi, 'bảo lưu cọc')
+            .replace(/\bauto_expired\b/gi, 'quá hạn giữ chỗ')
+            .replace(/\bdraft_released\b/gi, 'nhả giữ chỗ')
+            .replace(/,\s*hoàn\s+0đ(?=\))/gi, '')
+            .replace(/\s*-\s*Đã hủy\s*:\s*/gi, ': ')
+            .replace(/\s*-\s*Đã hủy\s*$/i, '')
+            .replace(/:\s*(?:\[TEST\][^\n]*|TEST_[A-Z0-9_]+|Khách hàng chủ động hủy lịch trước thời hạn|Hủy lịch trước thời hạn)\s*$/i, '')
+            .replace(/^Hủy trước hạn\b/i, 'Đã hủy trước hạn')
+            .trim();
+        }
+      }
+
+      if (formatted) {
+        const dedupKey = formatted.toLowerCase().replace(/\s+/g, ' ');
+        if (!seen.has(dedupKey)) {
+          seen.add(dedupKey);
+          cleanNotes.push(formatted);
+        }
       }
     }
 
-    if (!formatted) continue;
-    const dedupKey = formatted.toLowerCase().replace(/\s+/g, ' ');
-    if (!seen.has(dedupKey)) {
-      seen.add(dedupKey);
-      cleanNotes.push(formatted);
+    if (seg) {
+      const dedupKey = seg.toLowerCase().replace(/\s+/g, ' ');
+      if (!seen.has(dedupKey)) {
+        seen.add(dedupKey);
+        cleanNotes.push(seg);
+      }
     }
   }
 

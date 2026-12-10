@@ -213,6 +213,11 @@ $loginConsentUnchecked = preg_match('/<input[^>]*id=["\']reg-privacy-consent["\'
 $isLoginPreticked = $loginConsentUnchecked ? (bool)preg_match('/\bchecked\b/i', $lMatches[0]) : true;
 report_test("2.6 html/login.html checkbox đồng ý điều khoản & bảo mật không bị checked sẵn (NĐ 13/2023)", !$isLoginPreticked);
 
+$plainSample = "  [TEST] <script>alert(1)</script> <24h & ' \"\0  ";
+$plainCleaned = sanitize_plain_text($plainSample, 100);
+$plainExpected = "[TEST] <script>alert(1)</script> <24h & ' \"";
+report_test("2.7 sanitize_plain_text() giữ nguyên ký tự đặc biệt <24h, [TEST], <script> và cắt control bytes", $plainCleaned === $plainExpected && mb_strlen(sanitize_plain_text(str_repeat('a', 50), 10), 'UTF-8') === 10);
+
 echo PHP_EOL;
 
 // ----------------------------------------------------------------------
