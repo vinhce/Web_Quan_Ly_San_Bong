@@ -2,6 +2,8 @@
 let currentDraft = null;
 let generatedBookingCode = '';
 let sepayPollTimer = null;
+let sepayInitTimer = null;
+let isSepayPollInFlight = false;
 let isPaymentAlreadyConfirmed = false;
 let redeemedBottles = 0;
 let activeHoldMinutes = 15;
@@ -752,33 +754,67 @@ function renderCheckoutDetails(shouldLoadQR = true) {
   }
 }
 
-function startSePayAutoListener(bookingCode) {
-  if (sepayPollTimer) clearInterval(sepayPollTimer);
+function stopSePayAutoListener() {
+  if (sepayInitTimer) {
+    clearTimeout(sepayInitTimer);
+    sepayInitTimer = null;
+  }
+  if (sepayPollTimer) {
+    clearInterval(sepayPollTimer);
+    sepayPollTimer = null;
+  }
+  isSepayPollInFlight = false;
+}
 
-  sepayPollTimer = setInterval(async () => {
+function startSePayAutoListener(bookingCode) {
+  stopSePayAutoListener();
+
+  const runPoll = async () => {
     if (isPaymentAlreadyConfirmed) {
-      clearInterval(sepayPollTimer);
+      stopSePayAutoListener();
       return;
     }
+    if (isSepayPollInFlight) return;
+    isSepayPollInFlight = true;
 
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const abortTimer = controller ? setTimeout(() => controller.abort(), 8000) : null;
     try {
       const response = await fetch(getCheckPaymentUrl(bookingCode), {
         cache: 'no-store',
-        credentials: 'same-origin'
+        credentials: 'same-origin',
+        signal: controller ? controller.signal : undefined
       });
+      if (response.status === 401 || response.status === 403) {
+        const textEl = document.getElementById('payment-status-text');
+        if (textEl) {
+          textEl.textContent = 'Phiên đăng nhập đã hết hạn hoặc thay đổi — nếu bạn đã chuyển khoản, hãy đăng nhập lại và kiểm tra mục Lịch sử đặt sân.';
+        }
+        return;
+      }
       if (response.ok) {
         const result = await response.json();
         if (result && result.paid === true) {
           isPaymentAlreadyConfirmed = true;
-          clearInterval(sepayPollTimer);
+          stopSePayAutoListener();
           handleSePayPaymentSuccess(result);
         } else if (result && result.expired === true) {
+          stopSePayAutoListener();
           handleExpiredCheckout(bookingCode, result.message);
         }
       }
     } catch (e) {
+    } finally {
+      if (abortTimer) clearTimeout(abortTimer);
+      isSepayPollInFlight = false;
     }
-  }, 2500);
+  };
+
+  sepayInitTimer = setTimeout(() => {
+    sepayInitTimer = null;
+    runPoll();
+  }, 600);
+  sepayPollTimer = setInterval(runPoll, 2500);
 }
 
 function handleSePayPaymentSuccess(result) {
@@ -924,7 +960,7 @@ async function confirmPayment(isAuto = false) {
     }
   }
 
-  if (sepayPollTimer) clearInterval(sepayPollTimer);
+  stopSePayAutoListener();
 
   const btn = document.getElementById('confirm-payment-btn');
 
@@ -1045,10 +1081,7 @@ function getCheckPaymentUrl(bookingCode) {
 }
 
 function handleExpiredCheckout(bookingCode, message) {
-  if (sepayPollTimer) {
-    clearInterval(sepayPollTimer);
-    sepayPollTimer = null;
-  }
+  stopSePayAutoListener();
   if (countdownTimer) {
     clearInterval(countdownTimer);
     countdownTimer = null;

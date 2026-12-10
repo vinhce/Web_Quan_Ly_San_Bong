@@ -7,6 +7,9 @@ $pdo = getDBConnection();
 
 $type = isset($_GET['type']) ? (int)$_GET['type'] : null;
 $includeHidden = !empty($_GET['include_hidden']) && is_portal_operator(get_authenticated_user($pdo));
+if (session_status() === PHP_SESSION_ACTIVE) {
+    session_write_close();
+}
 
 try {
     if ($type && in_array($type, [5, 7, 11])) {

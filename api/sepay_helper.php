@@ -103,8 +103,54 @@ function _sepay_build_transactions_url(string $baseUrl, int $limit): string {
     return $trimmed . '/v2/transactions?per_page=' . $safeLimit . '&limit=' . $safeLimit;
 }
 
+function _sepay_api_state_path(string $mode): string {
+    $safeMode = preg_replace('/[^a-z0-9_-]/i', '', $mode) ?: 'default';
+    return dirname(__DIR__) . '/logs/.sepay_api_state_' . $safeMode . '.json';
+}
+
+function _sepay_read_api_state(string $mode): array {
+    $path = _sepay_api_state_path($mode);
+    if (!is_file($path)) {
+        return [];
+    }
+    $raw = @file_get_contents($path);
+    $decoded = is_string($raw) ? json_decode($raw, true) : null;
+    return is_array($decoded) ? $decoded : [];
+}
+
+function _sepay_write_api_state(string $mode, array $state): void {
+    $logDir = dirname(__DIR__) . '/logs';
+    if (!is_dir($logDir) && !@mkdir($logDir, 0750, true)) {
+        return;
+    }
+    @file_put_contents(_sepay_api_state_path($mode), json_encode($state, JSON_UNESCAPED_UNICODE), LOCK_EX);
+}
+
 function _sepay_fetch_target(string $baseUrl, string $token, int $limit, string $mode): array {
-    $url = _sepay_build_transactions_url($baseUrl, $limit);
+    $safeLimit = max(1, $limit);
+    $now = time();
+    $state = _sepay_read_api_state($mode);
+    if (($state['base_url'] ?? '') === $baseUrl) {
+        if ((int)($state['cooldown_until'] ?? 0) > $now) {
+            return [
+                'success'   => false,
+                'mode'      => $mode,
+                'http_code' => (int)($state['http_code'] ?? 0),
+                'cooldown'  => true,
+                'message'   => (string)($state['message'] ?? 'SePay API tạm giãn cách')
+            ];
+        }
+        if (((int)($state['cached_at'] ?? 0) + 5) > $now && (int)($state['cached_limit'] ?? 0) >= $safeLimit && is_array($state['transactions'] ?? null)) {
+            return [
+                'success'      => true,
+                'mode'         => $mode,
+                'transactions' => $state['transactions'],
+                'cached'       => true
+            ];
+        }
+    }
+
+    $url = _sepay_build_transactions_url($baseUrl, $safeLimit);
 
     $ch = curl_init($url);
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
@@ -127,8 +173,15 @@ function _sepay_fetch_target(string $baseUrl, string $token, int $limit, string 
     curl_close($ch);
 
     if ($err) {
+        $errMsg = 'Lỗi kết nối tới SePay: ' . $err;
         error_log("[SEPAY API CURL ERROR] mode={$mode} " . $err);
-        return ['success' => false, 'mode' => $mode, 'message' => 'Lỗi kết nối tới SePay: ' . $err];
+        _sepay_write_api_state($mode, [
+            'base_url'       => $baseUrl,
+            'cooldown_until' => time() + 30,
+            'http_code'      => 0,
+            'message'        => $errMsg
+        ]);
+        return ['success' => false, 'mode' => $mode, 'message' => $errMsg];
     }
 
     $data = json_decode((string)$response, true);
@@ -148,6 +201,13 @@ function _sepay_fetch_target(string $baseUrl, string $token, int $limit, string 
                 $tagged[] = $row;
             }
         }
+        _sepay_write_api_state($mode, [
+            'base_url'       => $baseUrl,
+            'cached_at'      => time(),
+            'cached_limit'   => $safeLimit,
+            'transactions'   => $tagged,
+            'cooldown_until' => 0
+        ]);
         return ['success' => true, 'mode' => $mode, 'transactions' => $tagged];
     }
 
@@ -156,6 +216,14 @@ function _sepay_fetch_target(string $baseUrl, string $token, int $limit, string 
         ? ($data['message'] ?? 'Lỗi không xác định từ SePay')
         : ($isHtmlBlock ? 'SePay API bị chặn bởi Cloudflare/WAF (HTTP 403)' : 'Phản hồi không hợp lệ từ SePay');
     error_log("[SEPAY API HTTP ERROR] mode={$mode} http={$httpCode} msg=" . $errMsg);
+    if ($httpCode === 403) {
+        _sepay_write_api_state($mode, [
+            'base_url'       => $baseUrl,
+            'cooldown_until' => time() + 60,
+            'http_code'      => 403,
+            'message'        => $errMsg
+        ]);
+    }
     return [
         'success'   => false,
         'mode'      => $mode,

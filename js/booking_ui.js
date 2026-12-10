@@ -796,15 +796,29 @@ function initBookingPage() {
       initPitchSelect();
       renderSlots();
       renderServices();
-      _cachedEligibleVouchers = null;
-      renderVoucherQuickList();
+      if (_cachedEligibleVouchers === null) {
+        renderVoucherQuickList();
+      }
       updateBillSummary();
     });
   }
 
-  if (window.TURNSTILE_SITE_KEY) {
-    initBookingTurnstile(window.TURNSTILE_SITE_KEY);
-  } else {
+  const ensureTurnstileLoaded = async () => {
+    if (typeof window.TURNSTILE_SITE_KEY !== 'undefined') {
+      if (window.TURNSTILE_SITE_KEY) {
+        initBookingTurnstile(window.TURNSTILE_SITE_KEY);
+      }
+      return;
+    }
+    if (window.SanBongApp?.authReady) {
+      try { await window.SanBongApp.authReady; } catch (e) {}
+      if (typeof window.TURNSTILE_SITE_KEY !== 'undefined') {
+        if (window.TURNSTILE_SITE_KEY) {
+          initBookingTurnstile(window.TURNSTILE_SITE_KEY);
+        }
+        return;
+      }
+    }
     const meUrl = window.SanBongApp?.getRelativePath ? window.SanBongApp.getRelativePath('api/auth.php?action=me') : '/api/auth.php?action=me';
     fetch(meUrl, { credentials: 'same-origin', cache: 'no-store' })
       .then(r => r.json())
@@ -812,10 +826,13 @@ function initBookingPage() {
         if (d && d.turnstile_site_key) {
           window.TURNSTILE_SITE_KEY = d.turnstile_site_key;
           initBookingTurnstile(d.turnstile_site_key);
+        } else if (typeof window.TURNSTILE_SITE_KEY === 'undefined') {
+          window.TURNSTILE_SITE_KEY = '';
         }
       })
       .catch(() => {});
-  }
+  };
+  ensureTurnstileLoaded();
 }
 
 if (document.readyState === 'complete') {

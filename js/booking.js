@@ -119,34 +119,55 @@ function selectQuickDate(iso) {
   updateBillSummary();
 }
 let serverBookedSlotsCache = {};
+const _bookedSlotsInFlight = {};
+const _bookedSlotsFetchedAt = {};
 async function fetchServerBookedSlots(pitchId, dateStr, force = false) {
   if (!pitchId || !dateStr) return { bookedList: [], maintenanceWindows: [] };
   const key = `${pitchId}__${dateStr}`;
-  try {
-    if (window.SanBongApp?.SanBongAPI?.fetchBookedSlots) {
-      const entry = await window.SanBongApp.SanBongAPI.fetchBookedSlots(pitchId, dateStr, force);
-      if (entry) {
-        serverBookedSlotsCache[key] = entry;
-        return entry;
-      }
-    } else {
-      const getRel = window.SanBongApp?.getRelativePath || (p => '/' + p.replace(/^\//, ''));
-      const url = getRel(`api/bookings.php?action=booked_slots&pitch_id=${encodeURIComponent(pitchId)}&date=${encodeURIComponent(dateStr)}`);
-      const res = await fetch(url, { cache: 'no-store', credentials: 'same-origin' });
-      if (res.ok) {
-        const json = await res.json();
-        if (json && json.success) {
-          const entry = {
-            bookedList: Array.isArray(json.data) ? json.data : [],
-            maintenanceWindows: Array.isArray(json.maintenanceWindows) ? json.maintenanceWindows : []
-          };
+  const now = Date.now();
+  if (!force && serverBookedSlotsCache[key] && (now - (_bookedSlotsFetchedAt[key] || 0)) < 2500) {
+    return serverBookedSlotsCache[key];
+  }
+  if (!force && _bookedSlotsInFlight[key]) {
+    return _bookedSlotsInFlight[key];
+  }
+
+  const reqPromise = (async () => {
+    try {
+      if (window.SanBongApp?.SanBongAPI?.fetchBookedSlots) {
+        const entry = await window.SanBongApp.SanBongAPI.fetchBookedSlots(pitchId, dateStr, force);
+        if (entry) {
           serverBookedSlotsCache[key] = entry;
+          _bookedSlotsFetchedAt[key] = Date.now();
           return entry;
         }
+      } else {
+        const getRel = window.SanBongApp?.getRelativePath || (p => '/' + p.replace(/^\//, ''));
+        const url = getRel(`api/bookings.php?action=booked_slots&pitch_id=${encodeURIComponent(pitchId)}&date=${encodeURIComponent(dateStr)}`);
+        const res = await fetch(url, { cache: 'no-store', credentials: 'same-origin' });
+        if (res.ok) {
+          const json = await res.json();
+          if (json && json.success) {
+            const entry = {
+              bookedList: Array.isArray(json.data) ? json.data : [],
+              maintenanceWindows: Array.isArray(json.maintenanceWindows) ? json.maintenanceWindows : []
+            };
+            serverBookedSlotsCache[key] = entry;
+            _bookedSlotsFetchedAt[key] = Date.now();
+            return entry;
+          }
+        }
       }
-    }
-  } catch (e) {}
-  return serverBookedSlotsCache[key] || { bookedList: [], maintenanceWindows: [] };
+    } catch (e) {}
+    return serverBookedSlotsCache[key] || { bookedList: [], maintenanceWindows: [] };
+  })();
+
+  _bookedSlotsInFlight[key] = reqPromise;
+  try {
+    return await reqPromise;
+  } finally {
+    delete _bookedSlotsInFlight[key];
+  }
 }
 
 function renderSlots(skipServerFetch = false) {

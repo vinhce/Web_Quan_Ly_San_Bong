@@ -42,6 +42,9 @@ try {
                     'ref_code' => 'ERR_FORBIDDEN'
                 ], 403);
             }
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                session_write_close();
+            }
 
             $depositAmt = max(0, (int)($booking['deposit_amount'] ?? 0));
             $paidAmt    = max(0, (int)($booking['paid_amount'] ?? 0));
@@ -130,6 +133,9 @@ try {
         }
     }
 
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_write_close();
+    }
     $expectedAmount = $booking ? (int)$booking['deposit_amount'] : get_expected_deposit_amount($pdo, $code);
 
     $result = ['paid' => false, 'message' => 'Chưa nhận được giao dịch chuyển khoản'];

@@ -82,6 +82,9 @@ if ($action === 'quote') {
     }
     $quoteInput = ($method === 'POST') ? $data : $_GET;
     $qUser = get_authenticated_user($pdo);
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_write_close();
+    }
     if ($qUser && empty($quoteInput['userId']) && empty($quoteInput['user_id'])) {
         $quoteInput['userId'] = (int)$qUser['id'];
     }
@@ -409,6 +412,9 @@ if ($method === 'GET') {
             exit;
         }
         $currentCustomer = currentCustomer($pdo);
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
         $userId = $currentCustomer ? (int)$currentCustomer['id'] : null;
         $userTier = $currentCustomer ? get_authenticated_user_tier($pdo, $userId) : null;
         $userPhone = $currentCustomer ? normalize_phone($currentCustomer['phone'] ?? '') : '';
