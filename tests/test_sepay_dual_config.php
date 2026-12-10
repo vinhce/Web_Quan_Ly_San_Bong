@@ -123,6 +123,15 @@ try {
         json_encode(array_map(static fn($t) => ['mode' => $t['mode'], 'base_url' => $t['base_url']], $cfg4['targets']))
     );
 
+    // 4b. URL builder for v2 and legacy v1 userapi endpoints
+    sepay_test_assert(
+        _sepay_build_transactions_url('https://userapi.sepay.vn', 20) === 'https://userapi.sepay.vn/v2/transactions?per_page=20&limit=20'
+        && _sepay_build_transactions_url('https://userapi-sandbox.sepay.vn/', 20) === 'https://userapi-sandbox.sepay.vn/v2/transactions?per_page=20&limit=20'
+        && _sepay_build_transactions_url('https://my.sepay.vn/userapi', 20) === 'https://my.sepay.vn/userapi/transactions/list?limit=20'
+        && _sepay_build_transactions_url('https://my.sepay.vn/userapi/transactions/list', 20) === 'https://my.sepay.vn/userapi/transactions/list?per_page=20&limit=20',
+        '4b. URL builder handles v2, sandbox, and legacy v1 userapi URLs'
+    );
+
     // 5. Live read-only smoke test against SePay Sandbox when local .env has a real token
     set_sepay_env_map($backupEnv);
     loadEnv();

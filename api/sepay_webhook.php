@@ -14,7 +14,7 @@ if (!is_array($payload) || empty($payload)) {
 
 $content        = trim((string)($payload['content'] ?? $payload['transaction_content'] ?? $payload['description'] ?? ''));
 $explicitCode   = trim((string)($payload['code'] ?? ''));
-$transferAmount = (int)($payload['transferAmount'] ?? $payload['amount_in'] ?? 0);
+$transferAmount = (int)round((float)($payload['transferAmount'] ?? $payload['amount_in'] ?? 0));
 $referenceCode  = trim((string)($payload['referenceCode'] ?? $payload['reference_number'] ?? ''));
 $gateway        = sanitize_string((string)($payload['gateway'] ?? $payload['bank_brand_name'] ?? 'SePay'), 50) ?: 'SePay';
 $transferType   = strtolower(trim((string)($payload['transferType'] ?? $payload['transfer_type'] ?? 'in')));
@@ -42,18 +42,24 @@ $authHeader = $_SERVER['HTTP_AUTHORIZATION']
 $maskedAuthHeader = !empty($authHeader) ? '[MASKED_AUTH_HEADER]' : '';
 
 loadEnv();
-$validSecrets = array_values(array_unique(array_filter([
-    _sepay_env('SEPAY_WEBHOOK_SECRET'),
+$liveSecrets = array_values(array_unique(array_filter([
     _sepay_env('SEPAY_LIVE_WEBHOOK_SECRET'),
 ], static function (string $v): bool { return $v !== ''; })));
+$sharedSecrets = array_values(array_unique(array_filter([
+    _sepay_env('SEPAY_WEBHOOK_SECRET'),
+], static function (string $v): bool { return $v !== ''; })));
 
-$validAuthKeys = array_values(array_unique(array_filter([
-    _sepay_env('SEPAY_WEBHOOK_KEY'),
+$liveAuthKeys = array_values(array_unique(array_filter([
     _sepay_env('SEPAY_LIVE_WEBHOOK_KEY'),
-    _sepay_env('SEPAY_SANDBOX_WEBHOOK_KEY'),
-    _sepay_env('SEPAY_API_TOKEN'),
     _sepay_env('SEPAY_LIVE_API_TOKEN'),
+], static function (string $v): bool { return $v !== ''; })));
+$sandboxAuthKeys = array_values(array_unique(array_filter([
+    _sepay_env('SEPAY_SANDBOX_WEBHOOK_KEY'),
     _sepay_env('SEPAY_SANDBOX_API_TOKEN'),
+], static function (string $v): bool { return $v !== ''; })));
+$sharedAuthKeys = array_values(array_unique(array_filter([
+    _sepay_env('SEPAY_WEBHOOK_KEY'),
+    _sepay_env('SEPAY_API_TOKEN'),
 ], static function (string $v): bool { return $v !== ''; })));
 
 $sigHeader = $_SERVER['HTTP_X_SEPAY_SIGNATURE']
@@ -73,15 +79,25 @@ if (preg_match('/^(?:Apikey|Bearer)\s+(.+)$/i', trim($authHeader), $authMatches)
 
 $isAuthorizedWebhook = false;
 $hmacFailed = false;
+$webhookSource = 'unknown';
 
-if (!empty($validSecrets) && $sigHeader !== '') {
+if ((!empty($liveSecrets) || !empty($sharedSecrets)) && $sigHeader !== '') {
     $cleanSig = strtolower(preg_replace('/^sha256=/i', '', trim((string)$sigHeader)));
     $matchedHmac = false;
-    foreach ($validSecrets as $secretItem) {
-        $expectedSig = hash_hmac('sha256', (string)$rawPayload, $secretItem);
-        if (hash_equals($expectedSig, $cleanSig)) {
+    foreach ($liveSecrets as $secretItem) {
+        if (hash_equals(hash_hmac('sha256', (string)$rawPayload, $secretItem), $cleanSig)) {
             $matchedHmac = true;
+            $webhookSource = 'live';
             break;
+        }
+    }
+    if (!$matchedHmac) {
+        foreach ($sharedSecrets as $secretItem) {
+            if (hash_equals(hash_hmac('sha256', (string)$rawPayload, $secretItem), $cleanSig)) {
+                $matchedHmac = true;
+                $webhookSource = !empty($liveSecrets) ? 'sandbox' : 'shared';
+                break;
+            }
         }
     }
     if ($matchedHmac) {
@@ -92,10 +108,29 @@ if (!empty($validSecrets) && $sigHeader !== '') {
 }
 
 if (!$hmacFailed && !$isAuthorizedWebhook && $providedKey !== '') {
-    foreach ($validAuthKeys as $authKeyItem) {
+    foreach ($liveAuthKeys as $authKeyItem) {
         if (hash_equals($authKeyItem, $providedKey)) {
             $isAuthorizedWebhook = true;
+            $webhookSource = 'live';
             break;
+        }
+    }
+    if (!$isAuthorizedWebhook) {
+        foreach ($sandboxAuthKeys as $authKeyItem) {
+            if (hash_equals($authKeyItem, $providedKey)) {
+                $isAuthorizedWebhook = true;
+                $webhookSource = 'sandbox';
+                break;
+            }
+        }
+    }
+    if (!$isAuthorizedWebhook) {
+        foreach ($sharedAuthKeys as $authKeyItem) {
+            if (hash_equals($authKeyItem, $providedKey)) {
+                $isAuthorizedWebhook = true;
+                $webhookSource = !empty($liveAuthKeys) ? 'sandbox' : 'shared';
+                break;
+            }
         }
     }
 }
@@ -111,8 +146,8 @@ if (!$hmacFailed && !$authKeyProvidedInvalid && !$isAuthorizedWebhook && !empty(
             $cleanFound = str_replace(['-', ' '], '', $foundCode);
             foreach ($sepayCheck['transactions'] as $tx) {
                 $txType = strtolower((string)($tx['transfer_type'] ?? $tx['transferType'] ?? 'in'));
-                $txOut = (int)($tx['amount_out'] ?? 0);
-                $txAmount = (int)($tx['amount_in'] ?? $tx['transferAmount'] ?? 0);
+                $txOut = (int)round((float)($tx['amount_out'] ?? 0));
+                $txAmount = (int)round((float)($tx['amount_in'] ?? $tx['transferAmount'] ?? 0));
                 if ($txType === 'out' || ($txOut > 0 && $txAmount <= 0) || $txAmount <= 0) {
                     continue;
                 }
@@ -121,6 +156,7 @@ if (!$hmacFailed && !$authKeyProvidedInvalid && !$isAuthorizedWebhook && !empty(
                 if ((strpos($txContent, $foundCode) !== false || strpos($txClean, $cleanFound) !== false) && $txAmount === $transferAmount) {
                     $isAuthorizedWebhook = true;
                     $matchedRealTx = $tx;
+                    $webhookSource = (string)($tx['_sepay_env'] ?? 'shared');
                     break;
                 }
             }
@@ -169,6 +205,7 @@ if ($transferType === 'out') {
     echo json_encode([
         'success' => true,
         'ignored' => true,
+        'env'     => $webhookSource,
         'message' => 'Bỏ qua giao dịch tiền ra'
     ], JSON_UNESCAPED_UNICODE);
     exit;
@@ -208,7 +245,7 @@ $txFingerprint = hash(
             : "AMT:{$transferAmount}|CNT:{$content}|DT:{$txDateDb}")
 );
 
-$recordPaidLedger = function (string $code, int $amount, int $expected, string $ref, string $cnt): void {
+$recordPaidLedger = function (string $code, int $amount, int $expected, string $ref, string $cnt) use ($webhookSource): void {
     $logDir = dirname(__DIR__) . '/logs';
     if (!is_dir($logDir)) {
         @mkdir($logDir, 0750, true);
@@ -230,6 +267,7 @@ $recordPaidLedger = function (string $code, int $amount, int $expected, string $
         'expected'       => $expected,
         'reference_code' => $ref,
         'content'        => $cnt,
+        'env'            => $webhookSource,
         'paid_at'        => date('Y-m-d H:i:s')
     ];
     @file_put_contents($ledgerFile, json_encode($paidOrders, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE), LOCK_EX);
@@ -487,13 +525,17 @@ try {
 
     $pdo->commit();
 
+    $isSandboxSource = ($webhookSource === 'sandbox');
+    $auditActorName = $isSandboxSource ? 'SePay Webhook (Sandbox)' : 'SePay Webhook';
+    $auditValOut = ($isSandboxSource ? '[SANDBOX] ' : '') . $newAuditVal;
+
     write_audit_log(
         $pdo,
         $auditAction,
         $matchedCode ?? ($foundCode !== '' ? $foundCode : null),
         $oldAuditVal,
-        $newAuditVal,
-        ['id' => null, 'full_name' => 'SePay Webhook', 'role' => 'system']
+        $auditValOut,
+        ['id' => null, 'full_name' => $auditActorName, 'role' => 'system']
     );
 
     // Gửi Telegram & Thông báo khách khi biến động số dư VietQR
@@ -501,8 +543,9 @@ try {
     $escContent = tg_escape($content);
     $escReason = tg_escape($mismatchReason ?: $content);
     $escStatus = tg_escape($matchStatus);
+    $tgSandboxTag = $isSandboxSource ? ' 🧪 [SANDBOX]' : '';
     if ($matchStatus === 'matched') {
-        $tgMsg = "💰 <b>TIỀN VỀ TÀI KHOẢN (VIETQR KHỚP ĐƠN)</b>\n"
+        $tgMsg = "💰 <b>TIỀN VỀ TÀI KHOẢN (VIETQR KHỚP ĐƠN){$tgSandboxTag}</b>\n"
                . "• Đơn: <code>{$escCode}</code>\n"
                . "• Số tiền: <b>+" . number_format($transferAmount) . " đ</b>\n"
                . "• Nội dung: <i>{$escContent}</i>\n"
@@ -525,31 +568,32 @@ try {
             ]);
         }
     } elseif ($matchStatus === 'overpaid') {
-        $tgMsg = "⚠️ <b>VIETQR CHUYỂN THỪA TIỀN</b>\n"
+        $tgMsg = "⚠️ <b>VIETQR CHUYỂN THỪA TIỀN{$tgSandboxTag}</b>\n"
                . "• Đơn: <code>{$escCode}</code>\n"
                . "• Số tiền: <b>+" . number_format($transferAmount) . " đ</b>\n"
                . "• Ghi chú: <i>" . $escReason . "</i>";
         send_telegram_notification($tgMsg, 'unmatched_tx', $pdo);
     } elseif ($matchStatus === 'underpaid') {
-        $tgMsg = "⚠️ <b>VIETQR CHUYỂN THIẾU TIỀN</b>\n"
+        $tgMsg = "⚠️ <b>VIETQR CHUYỂN THIẾU TIỀN{$tgSandboxTag}</b>\n"
                . "• Đơn: <code>{$escCode}</code>\n"
                . "• Đã nhận: <b>+" . number_format($transferAmount) . " đ</b> (Còn thiếu: " . number_format(abs($discrepancy)) . " đ)\n"
                . "• Nội dung: <i>{$escContent}</i>";
         send_telegram_notification($tgMsg, 'unmatched_tx', $pdo);
     } else {
-        $tgMsg = "🚨 <b>GIAO DỊCH VIETQR CHƯA KHỚP ĐƠN</b>\n"
+        $tgMsg = "🚨 <b>GIAO DỊCH VIETQR CHƯA KHỚP ĐƠN{$tgSandboxTag}</b>\n"
                . "• Số tiền: <b>+" . number_format($transferAmount) . " đ</b>\n"
                . "• Nội dung CK: <i>{$escContent}</i>\n"
                . "• Lý do: <i>" . tg_escape($mismatchReason ?: 'Không xác định') . "</i>";
         send_telegram_notification($tgMsg, 'unmatched_tx', $pdo);
     }
 
-    error_log("[SEPAY WEBHOOK] status={$matchStatus} | code={$foundCode} | amount={$transferAmount}");
+    error_log("[SEPAY WEBHOOK] env={$webhookSource} status={$matchStatus} | code={$foundCode} | amount={$transferAmount}");
 
     header('Content-Type: application/json; charset=utf-8');
     http_response_code(200);
     echo json_encode([
         'success'            => true,
+        'env'                => $webhookSource,
         'tx_id'              => $txRowId,
         'match_status'       => $matchStatus,
         'code'               => $foundCode,

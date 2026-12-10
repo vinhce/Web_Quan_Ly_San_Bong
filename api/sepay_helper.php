@@ -89,9 +89,22 @@ function generate_sepay_qr_url($amount, $orderCode) {
     return "https://qr.sepay.vn/img?bank={$bank}&acc={$acc}&template=compact&amount={$amt}&des={$des}";
 }
 
-function _sepay_fetch_target(string $baseUrl, string $token, int $limit, string $mode): array {
+function _sepay_build_transactions_url(string $baseUrl, int $limit): string {
     $safeLimit = max(1, $limit);
-    $url = rtrim($baseUrl, '/') . '/v2/transactions?per_page=' . $safeLimit . '&limit=' . $safeLimit;
+    $trimmed = rtrim(trim($baseUrl), '/');
+    $path = (string)(parse_url($trimmed, PHP_URL_PATH) ?? '');
+    if (stripos($path, '/transactions') !== false) {
+        $sep = strpos($trimmed, '?') === false ? '?' : '&';
+        return $trimmed . $sep . 'per_page=' . $safeLimit . '&limit=' . $safeLimit;
+    }
+    if (preg_match('#^/userapi(?:/|$)#i', $path)) {
+        return $trimmed . '/transactions/list?limit=' . $safeLimit;
+    }
+    return $trimmed . '/v2/transactions?per_page=' . $safeLimit . '&limit=' . $safeLimit;
+}
+
+function _sepay_fetch_target(string $baseUrl, string $token, int $limit, string $mode): array {
+    $url = _sepay_build_transactions_url($baseUrl, $limit);
 
     $ch = curl_init($url);
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
@@ -264,8 +277,8 @@ function verify_sepay_payment($bookingCode, $expectedAmount = 0) {
     if (!empty($result['success']) && !empty($result['transactions'])) {
         foreach ($result['transactions'] as $tx) {
             $txType = strtolower((string)($tx['transfer_type'] ?? $tx['transferType'] ?? 'in'));
-            $amountOut = (int)($tx['amount_out'] ?? 0);
-            $amountIn = (int)($tx['amount_in'] ?? $tx['transferAmount'] ?? 0);
+            $amountOut = (int)round((float)($tx['amount_out'] ?? 0));
+            $amountIn = (int)round((float)($tx['amount_in'] ?? $tx['transferAmount'] ?? 0));
             if ($txType === 'out' || ($amountOut > 0 && $amountIn <= 0) || $amountIn <= 0) {
                 continue;
             }
