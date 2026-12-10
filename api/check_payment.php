@@ -223,11 +223,11 @@ try {
                         $targetAmount = $receivedAmount > 0 ? $receivedAmount : $expectedAmount;
                         $newPaid = max($currentPaid, $targetAmount);
                         $remainingAmount = max(0, (int)($freshBooking['total_price'] ?? 0) - $newPaid);
-                        $isMonthlyBooking = (!empty($freshBooking['weeks_count']) && (int)$freshBooking['weeks_count'] > 1) || (!empty($freshBooking['booking_mode']) && $freshBooking['booking_mode'] === 'monthly');
+                        $isMonthlyBooking = (!empty($freshBooking['weeks_count']) && (int)$freshBooking['weeks_count'] > 1) || (!empty($freshBooking['booking_mode']) && in_array($freshBooking['booking_mode'], ['monthly', 'quarterly'], true));
                         $depLabel = $isMonthlyBooking ? 'Đã cọc 60%' : 'Đã cọc 30%';
                         $newPaymentStatus = ($remainingAmount <= 0) ? 'Đã thanh toán đủ' : $depLabel;
                         $newStatus = in_array($freshStatus, ['Chờ duyệt cọc', 'Giữ chỗ'], true) ? 'Đã xác nhận' : $freshStatus;
-                        $updateStmt = $pdo->prepare("UPDATE bookings SET status = ?, payment_status = ?, payment_method = 'VietQR SePay (Tự động)', paid_amount = ?, transfer_paid_amount = GREATEST(transfer_paid_amount, ?), remaining_amount = GREATEST(0, total_price - ?) WHERE id = ?");
+                        $updateStmt = $pdo->prepare("UPDATE bookings SET status = ?, payment_status = ?, payment_method = 'VietQR SePay (Tự động)', paid_amount = ?, transfer_paid_amount = GREATEST(COALESCE(transfer_paid_amount, 0), ?), remaining_amount = GREATEST(0, total_price - ?) WHERE id = ?");
                         $updateStmt->execute([$newStatus, $newPaymentStatus, $newPaid, $newPaid, $newPaid, (int)$freshBooking['id']]);
                         award_booking_loyalty_points($pdo, $freshBooking);
                         $justConfirmed = true;

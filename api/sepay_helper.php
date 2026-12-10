@@ -132,12 +132,18 @@ function verify_sepay_payment($bookingCode, $expectedAmount = 0) {
     $result = fetch_sepay_transactions(30);
     if (!empty($result['success']) && !empty($result['transactions'])) {
         foreach ($result['transactions'] as $tx) {
+            $txType = strtolower((string)($tx['transfer_type'] ?? $tx['transferType'] ?? 'in'));
+            $amountOut = (int)($tx['amount_out'] ?? 0);
+            $amountIn = (int)($tx['amount_in'] ?? $tx['transferAmount'] ?? 0);
+            if ($txType === 'out' || ($amountOut > 0 && $amountIn <= 0) || $amountIn <= 0) {
+                continue;
+            }
             $content = strtoupper($tx['transaction_content'] ?? $tx['content'] ?? '');
             $cleanContent = str_replace(['-', ' ', '.', ':'], '', $content);
-            $amountIn = (int)($tx['amount_in'] ?? $tx['transferAmount'] ?? 0);
 
             $isMatch = preg_match('/(?:^|[^A-Z0-9])' . preg_quote(strtoupper((string)$bookingCode), '/') . '(?:$|[^A-Z0-9])/i', $content)
-                || preg_match('/(?:^|[^A-Z0-9])' . preg_quote($cleanCode, '/') . '(?:$|[^A-Z0-9])/i', $cleanContent);
+                || preg_match('/(?:^|[^A-Z0-9])' . preg_quote($cleanCode, '/') . '(?:$|[^A-Z0-9])/i', $cleanContent)
+                || (strlen($cleanCode) >= 8 && strpos($cleanContent, $cleanCode) !== false);
             if ($isMatch && $amountIn >= $expectedAmount) {
                 return [
                     'success'        => true,
@@ -183,12 +189,15 @@ function verify_sepay_payment_for_booking($pdo, $bookingCode, $expectedAmount = 
             $bStmt = $pdo->prepare("SELECT * FROM bookings WHERE code = ? FOR UPDATE");
             $bStmt->execute([$bookingCode]);
             $bRow = $bStmt->fetch();
-            if ($bRow && $bRow['payment_status'] === 'Chờ duyệt cọc') {
-                $depAmt = max(0, (int)($bRow['deposit_amount'] ?? 0));
+            if ($bRow && in_array($bRow['payment_status'] ?? '', ['Chờ duyệt cọc', 'Chờ cọc 30%', 'Chờ cọc 60%'], true)) {
+                $depAmt = max(0, (int)($bRow['deposit_amount'] ?? 0), (int)($result['transaction']['amount'] ?? 0));
                 $paidAmt = max((int)($bRow['paid_amount'] ?? 0), $depAmt);
                 $remAmt = max(0, (int)($bRow['total_price'] ?? 0) - $paidAmt);
-                $updateStmt = $pdo->prepare("UPDATE bookings SET status = 'Đã xác nhận', payment_status = 'Đã cọc 30%', payment_method = 'VietQR SePay (Tự động)', paid_amount = ?, transfer_paid_amount = GREATEST(transfer_paid_amount, ?), remaining_amount = ? WHERE id = ?");
-                $updateStmt->execute([$paidAmt, $paidAmt, $remAmt, (int)$bRow['id']]);
+                $isMonthlyBooking = (!empty($bRow['weeks_count']) && (int)$bRow['weeks_count'] > 1) || (!empty($bRow['booking_mode']) && in_array($bRow['booking_mode'], ['monthly', 'quarterly'], true));
+                $depLabel = $isMonthlyBooking ? 'Đã cọc 60%' : 'Đã cọc 30%';
+                $newPayStatus = ($remAmt <= 0 && (int)($bRow['total_price'] ?? 0) > 0) ? 'Đã thanh toán đủ' : $depLabel;
+                $updateStmt = $pdo->prepare("UPDATE bookings SET status = 'Đã xác nhận', payment_status = ?, payment_method = 'VietQR SePay (Tự động)', paid_amount = ?, transfer_paid_amount = GREATEST(COALESCE(transfer_paid_amount, 0), ?), remaining_amount = ? WHERE id = ?");
+                $updateStmt->execute([$newPayStatus, $paidAmt, $paidAmt, $remAmt, (int)$bRow['id']]);
                 award_booking_loyalty_points($pdo, $bRow);
             }
             $pdo->commit();

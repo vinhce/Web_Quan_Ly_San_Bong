@@ -21,8 +21,13 @@ $transferType   = strtolower(trim((string)($payload['transferType'] ?? $payload[
 
 $foundCode = '';
 $searchTarget = trim($content . ' ' . $explicitCode);
-if ($searchTarget !== '' && preg_match('/(ASF[FSE][0-9]{4,10}|ASF[0-9]{4,10}|DH[0-9]{4,10}|SB-?[0-9]{8}-?[A-Z0-9]{4}|SB[0-9]{4,12})/i', $searchTarget, $matches)) {
-    $foundCode = strtoupper($matches[1]);
+if ($searchTarget !== '' && preg_match('/(ASF[FSE][\s\-]?[0-9]{4,10}|ASF[\s\-]?[0-9]{4,10}|DH[\s\-]?[0-9]{4,10}|SB-?[0-9]{8}-?[A-Z0-9]{4}|SB[\s\-]?[0-9]{4,12})/i', $searchTarget, $matches)) {
+    $rawCode = strtoupper(trim($matches[1]));
+    if (preg_match('/^SB-[0-9]{8}-[A-Z0-9]{4}$/', $rawCode)) {
+        $foundCode = $rawCode;
+    } else {
+        $foundCode = preg_replace('/[\s\-]+/', '', $rawCode);
+    }
 } elseif ($explicitCode !== '' && preg_match('/^[A-Z0-9\-]{4,20}$/i', $explicitCode)) {
     $foundCode = strtoupper($explicitCode);
 }
@@ -77,22 +82,33 @@ if (!$hmacFailed && !$isAuthorizedWebhook && !empty($providedKey)) {
     }
 }
 
+$authKeyProvidedInvalid = (!empty($providedKey) && !$isAuthorizedWebhook);
 $allowCrosscheck = (getenv('SEPAY_ALLOW_API_CROSSCHECK') === 'true' || ($_ENV['SEPAY_ALLOW_API_CROSSCHECK'] ?? '') === 'true');
 $matchedRealTx = null;
 
-if (!$hmacFailed && !$isAuthorizedWebhook && !empty($foundCode) && $transferAmount > 0 && $allowCrosscheck) {
-    $sepayCheck = fetch_sepay_transactions(20);
-    if (!empty($sepayCheck['success']) && !empty($sepayCheck['transactions'])) {
-        $cleanFound = str_replace(['-', ' '], '', $foundCode);
-        foreach ($sepayCheck['transactions'] as $tx) {
-            $txContent = strtoupper($tx['transaction_content'] ?? $tx['content'] ?? '');
-            $txClean = str_replace(['-', ' ', '.', ':'], '', $txContent);
-            $txAmount = (int)($tx['amount_in'] ?? $tx['transferAmount'] ?? 0);
-            if ((strpos($txContent, $foundCode) !== false || strpos($txClean, $cleanFound) !== false) && $txAmount === $transferAmount) {
-                $isAuthorizedWebhook = true;
-                $matchedRealTx = $tx;
-                break;
+if (!$hmacFailed && !$authKeyProvidedInvalid && !$isAuthorizedWebhook && !empty($foundCode) && $transferAmount > 0 && $allowCrosscheck) {
+    if (check_rate_limit($pdo, 'sepay_crosscheck', 20, 60)) {
+        $sepayCheck = fetch_sepay_transactions(20);
+        if (!empty($sepayCheck['success']) && !empty($sepayCheck['transactions'])) {
+            $cleanFound = str_replace(['-', ' '], '', $foundCode);
+            foreach ($sepayCheck['transactions'] as $tx) {
+                $txType = strtolower((string)($tx['transfer_type'] ?? $tx['transferType'] ?? 'in'));
+                $txOut = (int)($tx['amount_out'] ?? 0);
+                $txAmount = (int)($tx['amount_in'] ?? $tx['transferAmount'] ?? 0);
+                if ($txType === 'out' || ($txOut > 0 && $txAmount <= 0) || $txAmount <= 0) {
+                    continue;
+                }
+                $txContent = strtoupper($tx['transaction_content'] ?? $tx['content'] ?? '');
+                $txClean = str_replace(['-', ' ', '.', ':'], '', $txContent);
+                if ((strpos($txContent, $foundCode) !== false || strpos($txClean, $cleanFound) !== false) && $txAmount === $transferAmount) {
+                    $isAuthorizedWebhook = true;
+                    $matchedRealTx = $tx;
+                    break;
+                }
             }
+        }
+        if (!$isAuthorizedWebhook) {
+            increment_rate_limit($pdo, 'sepay_crosscheck', 60);
         }
     }
 }
@@ -202,6 +218,19 @@ $recordPaidLedger = function (string $code, int $amount, int $expected, string $
 };
 
 if (!$pdo) {
+    $appEnv = strtolower(trim((string)($_ENV['APP_ENV'] ?? getenv('APP_ENV') ?: 'production')));
+    if ($appEnv !== 'local') {
+        error_log('[SEPAY WEBHOOK ERROR] Database unavailable in ' . $appEnv . ' mode for code=' . $foundCode);
+        header('Content-Type: application/json; charset=utf-8');
+        header('Retry-After: 30');
+        http_response_code(503);
+        echo json_encode([
+            'success'    => false,
+            'error_code' => 'ERR_WEBHOOK_DB_UNAVAILABLE',
+            'message'    => 'Database unavailable, please retry'
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
     $expectedDeposit = !empty($foundCode) ? get_expected_deposit_amount(null, $foundCode) : 0;
     if ($expectedDeposit <= 0) {
         $expectedDeposit = $transferAmount;
@@ -309,7 +338,7 @@ try {
             $newTotalPaid    = $alreadyPaid + $transferAmount;
 
             if ($newTotalPaid < $targetDep) {
-                $updB = $pdo->prepare("UPDATE bookings SET paid_amount = ?, transfer_paid_amount = transfer_paid_amount + ?, remaining_amount = GREATEST(0, total_price - ?) WHERE id = ?");
+                $updB = $pdo->prepare("UPDATE bookings SET paid_amount = ?, transfer_paid_amount = COALESCE(transfer_paid_amount, 0) + ?, remaining_amount = GREATEST(0, total_price - ?) WHERE id = ?");
                 $updB->execute([$newTotalPaid, $transferAmount, $newTotalPaid, (int)$booking['id']]);
 
                 $matchStatus    = 'underpaid';
@@ -319,11 +348,11 @@ try {
                 $auditAction    = 'WEBHOOK_UNDERPAID';
                 $newAuditVal    = $mismatchReason;
             } elseif ($newTotalPaid === $targetDep) {
-                $isMonthlyBooking = (!empty($booking['weeks_count']) && (int)$booking['weeks_count'] > 1) || (!empty($booking['booking_mode']) && $booking['booking_mode'] === 'monthly');
+                $isMonthlyBooking = (!empty($booking['weeks_count']) && (int)$booking['weeks_count'] > 1) || (!empty($booking['booking_mode']) && in_array($booking['booking_mode'], ['monthly', 'quarterly'], true));
                 $depLabel     = $isMonthlyBooking ? 'Đã cọc 60%' : 'Đã cọc 30%';
                 $newPayStatus = ($totalPrice > 0 && $newTotalPaid >= $totalPrice) ? 'Đã thanh toán đủ' : $depLabel;
                 $newStatus    = in_array($bStatus, ['Chờ duyệt cọc', 'Giữ chỗ'], true) ? 'Đã xác nhận' : $bStatus;
-                $updB = $pdo->prepare("UPDATE bookings SET status = ?, payment_status = ?, payment_method = 'VietQR SePay (Webhook)', paid_amount = ?, transfer_paid_amount = transfer_paid_amount + ?, remaining_amount = GREATEST(0, total_price - ?) WHERE id = ?");
+                $updB = $pdo->prepare("UPDATE bookings SET status = ?, payment_status = ?, payment_method = 'VietQR SePay (Webhook)', paid_amount = ?, transfer_paid_amount = COALESCE(transfer_paid_amount, 0) + ?, remaining_amount = GREATEST(0, total_price - ?) WHERE id = ?");
                 $updB->execute([$newStatus, $newPayStatus, $newTotalPaid, $transferAmount, $newTotalPaid, (int)$booking['id']]);
 
                 $matchStatus    = 'matched';
@@ -336,11 +365,11 @@ try {
                 $recordPaidLedger($bCode, $newTotalPaid, $targetDep, $referenceCode, $content);
                 award_booking_loyalty_points($pdo, $booking);
             } else {
-                $isMonthlyBooking = (!empty($booking['weeks_count']) && (int)$booking['weeks_count'] > 1) || (!empty($booking['booking_mode']) && $booking['booking_mode'] === 'monthly');
+                $isMonthlyBooking = (!empty($booking['weeks_count']) && (int)$booking['weeks_count'] > 1) || (!empty($booking['booking_mode']) && in_array($booking['booking_mode'], ['monthly', 'quarterly'], true));
                 $depLabel     = $isMonthlyBooking ? 'Đã cọc 60%' : 'Đã cọc 30%';
                 $newPayStatus = ($totalPrice > 0 && $newTotalPaid >= $totalPrice) ? 'Đã thanh toán đủ' : $depLabel;
                 $newRem       = ($totalPrice > 0 && $newTotalPaid >= $totalPrice) ? 0 : max(0, $totalPrice - $newTotalPaid);
-                $updB = $pdo->prepare("UPDATE bookings SET status = IF(status IN ('Đang đá', 'completed', 'Hoàn thành'), status, 'Đã xác nhận'), payment_status = ?, payment_method = 'VietQR SePay (Webhook)', paid_amount = ?, transfer_paid_amount = transfer_paid_amount + ?, remaining_amount = ? WHERE id = ?");
+                $updB = $pdo->prepare("UPDATE bookings SET status = IF(status IN ('Đang đá', 'completed', 'Hoàn thành'), status, 'Đã xác nhận'), payment_status = ?, payment_method = 'VietQR SePay (Webhook)', paid_amount = ?, transfer_paid_amount = COALESCE(transfer_paid_amount, 0) + ?, remaining_amount = ? WHERE id = ?");
                 $updB->execute([$newPayStatus, $newTotalPaid, $transferAmount, $newRem, (int)$booking['id']]);
 
                 $matchStatus    = 'overpaid';
@@ -359,7 +388,7 @@ try {
             $expectedAmount = $expectedRem;
 
             if ($expectedRem > 0 && $transferAmount === $expectedRem) {
-                $updB = $pdo->prepare("UPDATE bookings SET status = IF(status IN ('Chờ duyệt cọc', 'Giữ chỗ'), 'Đã xác nhận', status), payment_status = 'Đã thanh toán 100%', payment_method = 'VietQR SePay (Webhook)', paid_amount = ?, transfer_paid_amount = transfer_paid_amount + ?, remaining_amount = 0 WHERE id = ?");
+                $updB = $pdo->prepare("UPDATE bookings SET status = IF(status IN ('Chờ duyệt cọc', 'Giữ chỗ'), 'Đã xác nhận', status), payment_status = 'Đã thanh toán 100%', payment_method = 'VietQR SePay (Webhook)', paid_amount = ?, transfer_paid_amount = COALESCE(transfer_paid_amount, 0) + ?, remaining_amount = 0 WHERE id = ?");
                 $updB->execute([$newTotalPaid, $transferAmount, (int)$booking['id']]);
 
                 $matchStatus    = 'matched';
@@ -371,7 +400,7 @@ try {
                 $newAuditVal    = "Khớp đủ phần còn lại " . number_format($transferAmount) . "đ (Đã thanh toán 100%)";
                 award_booking_loyalty_points($pdo, $booking);
             } elseif ($expectedRem > 0 && $transferAmount < $expectedRem) {
-                $updB = $pdo->prepare("UPDATE bookings SET paid_amount = ?, transfer_paid_amount = transfer_paid_amount + ?, remaining_amount = GREATEST(0, total_price - ?) WHERE id = ?");
+                $updB = $pdo->prepare("UPDATE bookings SET paid_amount = ?, transfer_paid_amount = COALESCE(transfer_paid_amount, 0) + ?, remaining_amount = GREATEST(0, total_price - ?) WHERE id = ?");
                 $updB->execute([$newTotalPaid, $transferAmount, $newTotalPaid, (int)$booking['id']]);
 
                 $matchStatus    = 'underpaid';
@@ -381,7 +410,7 @@ try {
                 $auditAction    = 'WEBHOOK_UNDERPAID';
                 $newAuditVal    = $mismatchReason;
             } elseif ($expectedRem === 0) {
-                $updB = $pdo->prepare("UPDATE bookings SET paid_amount = ?, transfer_paid_amount = transfer_paid_amount + ? WHERE id = ?");
+                $updB = $pdo->prepare("UPDATE bookings SET paid_amount = ?, transfer_paid_amount = COALESCE(transfer_paid_amount, 0) + ? WHERE id = ?");
                 $updB->execute([$newTotalPaid, $transferAmount, (int)$booking['id']]);
 
                 $matchStatus    = 'overpaid';
@@ -391,7 +420,7 @@ try {
                 $auditAction    = 'WEBHOOK_OVERPAID';
                 $newAuditVal    = $mismatchReason;
             } else {
-                $updB = $pdo->prepare("UPDATE bookings SET payment_status = 'Đã thanh toán 100%', payment_method = 'VietQR SePay (Webhook)', paid_amount = ?, transfer_paid_amount = transfer_paid_amount + ?, remaining_amount = 0 WHERE id = ?");
+                $updB = $pdo->prepare("UPDATE bookings SET payment_status = 'Đã thanh toán 100%', payment_method = 'VietQR SePay (Webhook)', paid_amount = ?, transfer_paid_amount = COALESCE(transfer_paid_amount, 0) + ?, remaining_amount = 0 WHERE id = ?");
                 $updB->execute([$newTotalPaid, $transferAmount, (int)$booking['id']]);
                 award_booking_loyalty_points($pdo, $booking);
 
@@ -405,7 +434,7 @@ try {
         } else {
             $paidBase = max($alreadyPaid, $totalPrice);
             $newTotalPaid = $paidBase + $transferAmount;
-            $updB = $pdo->prepare("UPDATE bookings SET paid_amount = ?, transfer_paid_amount = transfer_paid_amount + ? WHERE id = ?");
+            $updB = $pdo->prepare("UPDATE bookings SET paid_amount = ?, transfer_paid_amount = COALESCE(transfer_paid_amount, 0) + ? WHERE id = ?");
             $updB->execute([$newTotalPaid, $transferAmount, (int)$booking['id']]);
 
             $matchStatus    = 'overpaid';
@@ -514,9 +543,22 @@ try {
         'message'            => 'SePay Webhook processed successfully'
     ], JSON_UNESCAPED_UNICODE);
     exit;
-} catch (Exception $e) {
+} catch (Throwable $e) {
     if ($pdo->inTransaction()) {
         $pdo->rollBack();
+    }
+    $sqlState = $e instanceof PDOException ? (string)$e->getCode() : '';
+    $driverCode = ($e instanceof PDOException && isset($e->errorInfo[1])) ? (int)$e->errorInfo[1] : 0;
+    if ($sqlState === '23000' || $driverCode === 1062) {
+        header('Content-Type: application/json; charset=utf-8');
+        http_response_code(200);
+        echo json_encode([
+            'success'    => true,
+            'idempotent' => true,
+            'duplicate'  => true,
+            'message'    => 'Giao dịch đã được ghi nhận trước đó (idempotent)'
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
     }
     error_log("[SEPAY WEBHOOK DB ERROR] " . $e->getMessage());
     header('Content-Type: application/json; charset=utf-8');

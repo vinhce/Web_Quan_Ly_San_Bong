@@ -219,31 +219,38 @@ if ($action === 'pending_deposits') {
                     $prevMatched = (string)($tx['matched_booking_code'] ?? '');
                     if ($prevMatched !== '' && $prevMatched === $booking['code']) {
                         $newPaid = max((int)($booking['paid_amount'] ?? 0), $txAmt);
+                        $newTransferPaid = max((int)($booking['transfer_paid_amount'] ?? 0), $txAmt);
                     } else {
                         if ($prevMatched !== '' && $prevMatched !== $booking['code']) {
-                            $revStmt = $pdo->prepare("UPDATE bookings SET paid_amount = GREATEST(0, paid_amount - ?), remaining_amount = GREATEST(0, total_price - paid_amount) WHERE code = ?");
+                            $revStmt = $pdo->prepare("UPDATE bookings SET paid_amount = GREATEST(0, COALESCE(paid_amount, 0) - ?), transfer_paid_amount = GREATEST(0, COALESCE(transfer_paid_amount, 0) - ?), remaining_amount = GREATEST(0, total_price - paid_amount) WHERE code = ?");
                             // MySQL gán SET từ trái sang phải: paid_amount ở vế sau đã là giá trị mới => không trừ txAmt lần 2
-                            $revStmt->execute([$txAmt, $prevMatched]);
+                            $revStmt->execute([$txAmt, $txAmt, $prevMatched]);
                         }
                         $newPaid = max(0, (int)($booking['paid_amount'] ?? 0)) + $txAmt;
+                        $newTransferPaid = max(0, (int)($booking['transfer_paid_amount'] ?? 0)) + $txAmt;
                     }
 
+                    $isMonthlyBooking = (!empty($booking['weeks_count']) && (int)$booking['weeks_count'] > 1) || (!empty($booking['booking_mode']) && in_array($booking['booking_mode'], ['monthly', 'quarterly'], true));
+                    $depLabel = $isMonthlyBooking ? 'Đã cọc 60%' : 'Đã cọc 30%';
                     $totalPrice = max(0, (int)($booking['total_price'] ?? 0));
-                    if (in_array($targetPayStatus, ['Đã cọc 30%', 'Đã thanh toán 100%', 'Đã thanh toán đủ'], true)) {
+                    if (in_array($targetPayStatus, ['Đã cọc 30%', 'Đã cọc 60%', 'Đã thanh toán 100%', 'Đã thanh toán đủ'], true)) {
                         $finalPayStatus = $targetPayStatus;
                     } else {
-                        $finalPayStatus = ($totalPrice > 0 && $newPaid >= $totalPrice) ? 'Đã thanh toán đủ' : 'Đã cọc 30%';
+                        $finalPayStatus = ($totalPrice > 0 && $newPaid >= $totalPrice) ? 'Đã thanh toán đủ' : $depLabel;
                     }
 
                     $isFullPay = in_array($finalPayStatus, ['Đã thanh toán 100%', 'Đã thanh toán đủ'], true);
                     $finalStatus = $booking['status'] ?? 'Đã xác nhận';
-                    if ($finalStatus === 'Chờ duyệt cọc' || $finalStatus === 'Đã hủy') {
+                    if ($finalStatus === 'Chờ duyệt cọc' || $finalStatus === 'Giữ chỗ' || $finalStatus === 'Đã hủy') {
                         $finalStatus = 'Đã xác nhận';
                     }
                     $finalRemaining = $isFullPay ? 0 : max(0, $totalPrice - $newPaid);
 
-                    $updB = $pdo->prepare("UPDATE bookings SET status = ?, payment_status = ?, payment_method = 'VietQR SePay (Đối soát)', paid_amount = ?, remaining_amount = ? WHERE id = ?");
-                    $updB->execute([$finalStatus, $finalPayStatus, $newPaid, $finalRemaining, (int)$booking['id']]);
+                    $updB = $pdo->prepare("UPDATE bookings SET status = ?, payment_status = ?, payment_method = 'VietQR SePay (Đối soát)', paid_amount = ?, transfer_paid_amount = ?, remaining_amount = ? WHERE id = ?");
+                    $updB->execute([$finalStatus, $finalPayStatus, $newPaid, $newTransferPaid, $finalRemaining, (int)$booking['id']]);
+                    if (function_exists('award_booking_loyalty_points')) {
+                        award_booking_loyalty_points($pdo, $booking);
+                    }
 
                     $resolvedNote = $note !== '' ? $note : "Gán thủ công cho đơn {$booking['code']} ({$finalPayStatus})";
                     $updTx = $pdo->prepare("UPDATE bank_transactions SET match_status = 'resolved', matched_booking_code = ?, resolved_by = ?, resolved_note = ?, resolved_at = NOW() WHERE id = ?");
