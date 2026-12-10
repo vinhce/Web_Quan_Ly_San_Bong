@@ -409,6 +409,14 @@ $adminSettingsRbacOk = (bool)preg_match('/if\s*\(\s*\$action\s*===\s*\'settings\
     && strpos($adminSettingsSrc, 'require_staff_or_admin') === false;
 report_test("4.5 GET /api/admin.php?action=settings chỉ cho phép role admin (chặn staff/manager 403)", $adminSettingsRbacOk);
 
+require_once $projectRoot . '/api/services/AdminLogIndexer.php';
+$sampleWalkinLog = "Tạo đơn tại quầy: Sân 5 - Sân B (2026-12-29 05:30-07:30) - Khách: Test QA Log Phone (0911000277) - Tổng: 349000đ";
+$indexedTokens = array_map('strval', AdminLogIndexer::tokenizeText($sampleWalkinLog));
+$phoneIndexedOk = in_array('0911000277', $indexedTokens, true)
+    && in_array('0277', $indexedTokens, true)
+    && in_array('277', $indexedTokens, true);
+report_test("4.6 AdminLogIndexer::tokenizeText() lập chỉ mục SĐT đầy đủ và 3-4 số cuối từ log đặt tại quầy/webhook", $phoneIndexedOk);
+
 echo PHP_EOL;
 
 // ----------------------------------------------------------------------

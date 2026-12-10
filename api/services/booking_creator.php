@@ -663,9 +663,11 @@ function handle_create_booking(?PDO $pdo, array $data): void {
         }
 
         if ($isWalkin) {
-            write_audit_log($pdo, 'WALKIN_BOOKING', $code, null, "Tạo đơn tại quầy: {$pitch['name']} ({$date} {$slot['slot_time']}) - Gốc: {$originalPrice}đ - Giảm: {$discountAmount}đ - Tổng: {$totalPrice}đ - TT: {$paymentMethod}", $walkinActor ?? null);
+            $logPhone = normalize_phone($phone) ?: trim((string)$phone);
+            $logCustInfo = $logPhone !== '' ? " - Khách: {$customerName} ({$logPhone})" : " - Khách: {$customerName}";
+            write_audit_log($pdo, 'WALKIN_BOOKING', $code, null, "Tạo đơn tại quầy: {$pitch['name']} ({$date} {$slot['slot_time']}){$logCustInfo} - Gốc: {$originalPrice}đ - Giảm: {$discountAmount}đ - Tổng: {$totalPrice}đ - TT: {$paymentMethod}", $walkinActor ?? null);
             if ($isPastSlot) {
-                write_audit_log($pdo, 'WALKIN_PAST_SLOT', $code, null, "Duyệt đặt slot quá khứ: {$slot['slot_time']} ngày {$date}. Lý do: {$pastSlotReason}", $walkinActor ?? null);
+                write_audit_log($pdo, 'WALKIN_PAST_SLOT', $code, null, "Duyệt đặt slot quá khứ: {$slot['slot_time']} ngày {$date}{$logCustInfo}. Lý do: {$pastSlotReason}", $walkinActor ?? null);
             }
         }
 

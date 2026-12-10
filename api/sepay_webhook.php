@@ -447,7 +447,15 @@ try {
 
     $isSandboxSource = ($webhookSource === 'sandbox');
     $auditActorName = $isSandboxSource ? 'SePay Webhook (Sandbox)' : 'SePay Webhook';
-    $auditValOut = ($isSandboxSource ? '[SANDBOX] ' : '') . $newAuditVal;
+    $auditCustSuffix = '';
+    if ($booking) {
+        $bPhone = normalize_phone((string)($booking['phone'] ?? '')) ?: trim((string)($booking['phone'] ?? ''));
+        $bCust = trim((string)($booking['customer_name'] ?? ''));
+        if ($bPhone !== '') {
+            $auditCustSuffix = $bCust !== '' ? " - Khách: {$bCust} ({$bPhone})" : " - Khách: ({$bPhone})";
+        }
+    }
+    $auditValOut = ($isSandboxSource ? '[SANDBOX] ' : '') . $newAuditVal . $auditCustSuffix;
 
     write_audit_log(
         $pdo,
