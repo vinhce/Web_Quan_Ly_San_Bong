@@ -1296,6 +1296,9 @@ select.input-field.sm\:text-sm{font-size: 14px;}
 #home-reviews-grid{min-height: 128px;}
 #app-footer{min-height: 320px;}
 #booking-pitch-select{padding-left: 0.625rem;padding-right: 2rem;text-overflow: ellipsis;}
+.sb-detail-pitch-hero{aspect-ratio: 15 / 8;}
+@media (min-width: 1024px){.sb-detail-pitch-hero{aspect-ratio: auto;min-height: 380px;}
+}
 
 .slot-chip{transition: all 0.15s ease;cursor: pointer;user-select: none;}
 

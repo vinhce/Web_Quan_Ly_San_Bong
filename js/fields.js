@@ -199,11 +199,11 @@ function renderPitches() {
 
         <div class="p-5 flex-1 flex flex-col justify-between space-y-4">
           <div>
-            <div class="flex items-center justify-between mb-1.5">
-              <h3 class="font-heading font-bold text-lg text-[#0F172A]">
+            <div class="flex items-start justify-between gap-2.5 flex-wrap sm:flex-nowrap mb-1.5">
+              <h3 class="font-heading font-bold text-lg text-[#0F172A] min-w-0 leading-snug">
                 <button type="button" class="text-left bg-transparent border-0 p-0 font-bold text-inherit cursor-pointer hover:text-[#16A34A]" data-pitch-id="${safeId}" onclick="openPitchDetail(this.getAttribute('data-pitch-id'))">${esc(p.name)}</button>
               </h3>
-              <div class="flex items-center gap-1 text-xs font-bold ${Number(p.reviewCount || 0) > 0 ? 'text-[#0F172A]' : 'text-[#64748B] font-medium'}">
+              <div class="flex items-center gap-1 text-xs font-bold shrink-0 whitespace-nowrap mt-0.5 ${Number(p.reviewCount || 0) > 0 ? 'text-[#0F172A]' : 'text-[#64748B] font-medium'}">
                 ${ratingText}
               </div>
             </div>

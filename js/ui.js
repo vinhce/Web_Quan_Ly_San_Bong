@@ -219,20 +219,21 @@ function handleLogout() {
 
         <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
           ${authSectionHtml}
-          <button type="button" id="mobile-nav-toggle-btn" aria-label="Mở menu điều hướng" aria-expanded="false" onclick="(function(btn){var m=document.getElementById('mobile-nav-drawer');if(!m)return;var open=m.classList.toggle('hidden');btn.setAttribute('aria-expanded',String(!open));})(this)" class="lg:hidden w-11 h-11 rounded-lg border border-[#E2E8F0] flex items-center justify-center text-[#334155] hover:bg-[#ECFDF3] hover:text-[#15803D] transition-colors shrink-0">
+          <button type="button" id="mobile-nav-toggle-btn" aria-label="Mở menu điều hướng" aria-expanded="false" onclick="(function(btn){var m=document.getElementById('mobile-nav-drawer');var tpl=document.getElementById('mobile-nav-drawer-tpl');if(!m)return;var isHidden=m.classList.contains('hidden');if(isHidden){if(tpl&&!m.childElementCount)m.innerHTML=tpl.innerHTML;m.classList.remove('hidden');btn.setAttribute('aria-expanded','true');}else{m.classList.add('hidden');m.innerHTML='';btn.setAttribute('aria-expanded','false');}})(this)" class="lg:hidden w-11 h-11 rounded-lg border border-[#E2E8F0] flex items-center justify-center text-[#334155] hover:bg-[#ECFDF3] hover:text-[#15803D] transition-colors shrink-0">
             <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
           </button>
         </div>
       </div>
 
-      <nav id="mobile-nav-drawer" aria-label="Điều hướng di động" class="hidden lg:hidden border-t border-[#E2E8F0] bg-white px-3 py-2.5 space-y-1 shadow-md">
+      <nav id="mobile-nav-drawer" aria-label="Điều hướng di động" class="hidden lg:hidden border-t border-[#E2E8F0] bg-white px-3 py-2.5 space-y-1 shadow-md"></nav>
+      <template id="mobile-nav-drawer-tpl">
         ${mobileNavHtml}
         ${!currentUser ? `
         <div class="sm:hidden pt-2 mt-2 border-t border-[#E2E8F0] grid grid-cols-2 gap-2">
           <a href="${getRelativePath('login')}" class="min-h-[44px] rounded-lg flex items-center justify-center text-xs font-bold text-[#15803D] border border-[#15803D] hover:bg-[#ECFDF3] hover:text-[#166534] transition-all">Đăng nhập</a>
           <a href="${getRelativePath('login')}?tab=register" class="min-h-[44px] rounded-lg flex items-center justify-center text-xs font-bold bg-[#15803D] text-white hover:bg-[#166534] shadow-sm transition-all">Đăng ký</a>
         </div>` : ''}
-      </nav>
+      </template>
     </header>`;
   }
 
@@ -321,6 +322,7 @@ function handleLogout() {
           <span class="hotline-icon-inner relative z-10 flex items-center justify-center">
             <svg aria-hidden="true" class="w-5 h-5 text-white fill-current drop-shadow-sm" viewBox="0 0 24 24"><path d="M6.62 10.79a15.053 15.053 0 006.59 6.59l2.2-2.2a1 1 0 011.02-.24c1.12.37 2.33.57 3.57.57a1 1 0 011 1V20a1 1 0 01-1 1A17 17 0 013 4a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.45.57 3.57a1 1 0 01-.25 1.02l-2.2 2.2z"/></svg>
           </span>
+          <span class="sr-only">Gọi Hotline 0352 313 548</span>
         </a>
       </div>`;
       })()}

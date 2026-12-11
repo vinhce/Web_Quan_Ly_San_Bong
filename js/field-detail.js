@@ -40,7 +40,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   const svgContainer = document.getElementById('detail-pitch-svg');
   if (svgContainer && window.SanBongApp) {
-    svgContainer.innerHTML = window.SanBongApp.renderPitchSVG(pitch.variant || 'standard', 'h-80 sm:h-96 w-full');
+    svgContainer.innerHTML = window.SanBongApp.renderPitchSVG(pitch.variant || 'standard', 'w-full h-full');
   }
 
   const titleEl = document.getElementById('detail-pitch-title');

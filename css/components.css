@@ -561,3 +561,14 @@ select.input-field.text-xs {
   padding-right: 2rem;
   text-overflow: ellipsis;
 }
+
+.sb-detail-pitch-hero {
+  aspect-ratio: 15 / 8;
+}
+
+@media (min-width: 1024px) {
+  .sb-detail-pitch-hero {
+    aspect-ratio: auto;
+    min-height: 380px;
+  }
+}
