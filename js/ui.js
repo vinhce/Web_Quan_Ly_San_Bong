@@ -98,7 +98,7 @@ function handleLogout() {
         tier: isAdmin ? 'Quản trị viên' : (isManager ? 'Quản lý sân' : (isStaff ? 'Nhân viên trực sân' : (currentUser.tier || 'Hội viên'))),
         points: Number(currentUser.points) || 0
       };
-      const userSubline = (isStaff || isManager) ? escapeHTML(user.tier) : `${escapeHTML(user.tier)} • ${user.points}đ`;
+      const userSubline = (isStaff || isManager) ? escapeHTML(user.tier) : `${escapeHTML(user.tier)} • ${user.points} điểm`;
 
       authSectionHtml = `
       <div class="flex items-center gap-2 sm:gap-3 shrink-0">

@@ -907,7 +907,7 @@ function setupLoyaltyWaterRedemption() {
     return;
   }
 
-  const userPoints = typeof user.points === 'number' ? user.points : 0;
+  const userPoints = Math.max(0, Number(user.points) || 0);
   const bottleCost = Math.max(1, Number(window.SanBongApp?.SanBongDB?.getSystemConfig?.()?.loyaltyBottleCostPoints || db?.getSystemConfig?.()?.loyaltyBottleCostPoints) || 100);
   const maxBottles = Math.floor(userPoints / bottleCost);
   redeemedBottles = Math.max(0, Math.min(20, Number(currentDraft?.redeemedBottles ?? redeemedBottles ?? 0)));

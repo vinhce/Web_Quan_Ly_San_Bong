@@ -559,7 +559,7 @@ function renderHistory() {
     const paidDisplayAmt = Math.max(0, Number(b.paidAmount ?? b.paid_amount ?? 0));
     const remainingDisplayAmt = Math.max(0, totalAmt - paidDisplayAmt);
     const UNPAID_STATUSES = ['Chờ cọc', 'Chờ duyệt cọc', 'Đã giữ chỗ', 'Giữ chỗ', 'Chờ thanh toán'];
-    const isTerminal = (normStatus === 'Đã hủy' || normStatus === 'Khách chưa đến');
+    const isTerminal = (normStatus === 'Đã hủy' || normStatus === 'Khách chưa đến' || normPayStatus === 'Đã hủy');
     const isUnpaidDeposit = !isTerminal && (
       paidDisplayAmt <= 0 ||
       UNPAID_STATUSES.includes(normStatus) ||

@@ -21,7 +21,7 @@
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
   <link rel="alternate icon" type="image/x-icon" href="../favicon.ico">
   <link rel="apple-touch-icon" href="../favicon.svg">
-  <link rel="stylesheet" href="../css/site.min.css?v=20261211_v155">
+  <link rel="stylesheet" href="../css/site.min.css?v=20261211_v156">
 </head>
 <body class="min-h-screen flex flex-col antialiased">
 
@@ -44,10 +44,10 @@
               </svg>
             </div>
             <div>
-              <div id="member-name" class="font-heading font-extrabold text-lg text-[#0F172A]">Hội viên</div>
-              <div id="member-phone" class="text-xs text-[#64748B]">Đang tải thông tin...</div>
-              <span id="member-tier-badge" class="inline-block mt-1 px-2.5 py-0.5 rounded-full bg-[#DCFCE7] text-[#15803D] text-xs font-bold">
-                Hội viên
+              <div id="member-name" class="font-heading font-extrabold text-lg text-[#0F172A]"><span class="inline-block h-4 w-28 rounded bg-slate-200 animate-pulse" aria-hidden="true"></span></div>
+              <div id="member-phone" class="text-xs text-[#64748B] mt-1"><span class="inline-block h-3 w-24 rounded bg-slate-100 animate-pulse" aria-hidden="true"></span></div>
+              <span id="member-tier-badge" class="inline-block mt-1 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-500 text-xs font-bold">
+                <span class="inline-block h-2.5 w-16 rounded bg-slate-200 animate-pulse" aria-hidden="true"></span>
               </span>
             </div>
           </div>
@@ -74,13 +74,13 @@
             <a href="/fields" class="px-3.5 py-2.5 rounded-lg text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A] block">
               Đặt sân mới
             </a>
-            <button id="btn-edit-profile" type="button" onclick="openEditProfileModal()" class="w-full text-left px-3.5 py-2.5 rounded-lg text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A] flex items-center justify-between font-semibold">
+            <button id="btn-edit-profile" type="button" onclick="openEditProfileModal()" class="hidden w-full text-left px-3.5 py-2.5 rounded-lg text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A] flex items-center justify-between font-semibold">
               <span>Sửa thông tin tài khoản</span>
               <svg class="w-4 h-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
               </svg>
             </button>
-            <button id="btn-change-password" type="button" onclick="openChangePasswordModal()" class="w-full text-left px-3.5 py-2.5 rounded-lg text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A] flex items-center justify-between font-semibold">
+            <button id="btn-change-password" type="button" onclick="openChangePasswordModal()" class="hidden w-full text-left px-3.5 py-2.5 rounded-lg text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A] flex items-center justify-between font-semibold">
               <span>Đổi mật khẩu</span>
               <svg class="w-4 h-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
@@ -89,7 +89,7 @@
             <a id="btn-history-login" href="/login?redirect=history" class="hidden w-full text-center px-3.5 py-2.5 rounded-lg bg-[#16A34A] text-white hover:bg-[#15803D] block font-bold text-xs mt-2">
               Đăng nhập tài khoản
             </a>
-            <button id="btn-history-logout" type="button" onclick="window.SanBongApp && window.SanBongApp.handleLogout && window.SanBongApp.handleLogout()" class="w-full text-left px-3.5 py-2.5 rounded-lg text-[#DC2626] hover:bg-[#FEE2E2] block font-semibold">
+            <button id="btn-history-logout" type="button" onclick="window.SanBongApp && window.SanBongApp.handleLogout && window.SanBongApp.handleLogout()" class="hidden w-full text-left px-3.5 py-2.5 rounded-lg text-[#DC2626] hover:bg-[#FEE2E2] block font-semibold">
               Đăng xuất tài khoản
             </button>
           </div>
@@ -112,7 +112,7 @@
           </div>
 
           <div class="flex flex-wrap items-center gap-2">
-            <div class="relative w-full sm:w-56">
+            <div class="hidden relative w-full sm:w-56">
               <input type="text" id="history-search-input" aria-label="Tìm kiếm mã đơn hoặc tên sân" oninput="renderHistory()" placeholder="Tìm mã đơn, SĐT..." class="w-full h-9 px-3 pl-8 rounded-xl border border-[#E2E8F0] bg-white text-xs text-[#0F172A] placeholder-[#94A3B8] outline-none focus:border-[#16A34A] focus:ring-1 focus:ring-[#16A34A] transition-all">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="absolute left-2.5 top-2.5 text-slate-400"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
             </div>
@@ -125,7 +125,13 @@
         </div>
       </div>
 
-        <div id="history-container" class="space-y-4"></div>
+        <div id="history-container" class="space-y-4">
+          <div class="ui-card p-6 space-y-3 animate-pulse" aria-hidden="true">
+            <div class="h-4 w-40 rounded bg-slate-200"></div>
+            <div class="h-3 w-64 rounded bg-slate-100"></div>
+            <div class="h-16 w-full rounded-xl bg-slate-100"></div>
+          </div>
+        </div>
 
         <!-- Trạng thái Khách vãng lai (Chưa đăng nhập) -->
         <div id="guest-state" class="hidden ui-card p-8 sm:p-12 text-center space-y-4">
@@ -270,7 +276,7 @@
 
   <div id="app-footer" class="mt-auto w-full bg-[#0F172A]"></div>
 
-  <script defer src="../js/core.bundle.js?v=20261210_v151"></script>
-  <script defer src="../js/history.js?v=20261211_v152"></script>
+  <script defer src="../js/core.bundle.js?v=20261211_v156"></script>
+  <script defer src="../js/history.js?v=20261211_v156"></script>
 </body>
 </html>

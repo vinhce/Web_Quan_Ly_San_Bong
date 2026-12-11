@@ -240,10 +240,12 @@ if ($action === 'login') {
         if ($acctRateKey !== '') {
             increment_rate_limit($pdo, 'login_acct', $acctRateKey);
         }
+        $remainMins = max(1, (int)ceil((strtotime((string)$user['lock_until']) - $now) / 60));
         json_response([
-            'success'  => false,
-            'message'  => 'Thông tin đăng nhập không chính xác hoặc tài khoản đang được bảo vệ tạm thời. Vui lòng thử lại sau.',
-            'ref_code' => 'ERR_INVALID_CREDENTIALS'
+            'success'        => false,
+            'message'        => "Tài khoản đang tạm khóa do nhập sai mật khẩu quá nhiều lần. Vui lòng thử lại sau {$remainMins} phút.",
+            'locked_minutes' => $remainMins,
+            'ref_code'       => 'ERR_ACCOUNT_LOCKED'
         ], 401);
     }
 
@@ -319,13 +321,28 @@ if ($action === 'login') {
                 $lockTime = date('Y-m-d H:i:s', $now + $lockDuration);
                 $lockStmt = $pdo->prepare("UPDATE users SET failed_attempts = ?, lock_until = ? WHERE id = ?");
                 $lockStmt->execute([$newAttempts, $lockTime, $user['id']]);
+                $lockMins = (int)round($lockDuration / 60);
+                json_response([
+                    'success'            => false,
+                    'message'            => "Mật khẩu không chính xác. Tài khoản đã bị tạm khóa {$lockMins} phút do nhập sai quá 5 lần.",
+                    'remaining_attempts' => 0,
+                    'locked_minutes'     => $lockMins,
+                    'ref_code'           => 'ERR_ACCOUNT_LOCKED'
+                ], 401);
             } else {
                 $lockStmt = $pdo->prepare("UPDATE users SET failed_attempts = ? WHERE id = ?");
                 $lockStmt->execute([$newAttempts, $user['id']]);
+                $remainAttempts = max(1, 5 - $newAttempts);
+                json_response([
+                    'success'            => false,
+                    'message'            => "Mật khẩu không chính xác. Còn {$remainAttempts} lần thử trước khi tài khoản bị tạm khóa 15 phút.",
+                    'remaining_attempts' => $remainAttempts,
+                    'ref_code'           => 'ERR_INVALID_CREDENTIALS'
+                ], 401);
             }
         }
 
-        // Thông báo lỗi chung 401 đồng nhất (chống user enumeration)
+        // Thông báo lỗi chung 401 khi không khớp tài khoản
         json_response([
             'success'  => false,
             'message'  => 'Thông tin đăng nhập không chính xác.',

@@ -648,4 +648,11 @@ function switchAuthTab(tab) {
     if (regForm) regForm.classList.remove('hidden');
     if (loginForm) loginForm.classList.add('hidden');
   }
+  const renderBc = window.SanBongUI?.renderBreadcrumb || window.SanBongApp?.renderBreadcrumb;
+  if (typeof renderBc === 'function') {
+    renderBc([
+      { label: 'Trang chủ', url: '/' },
+      { label: tab === 'register' ? 'Đăng ký' : 'Đăng nhập', url: null }
+    ]);
+  }
 }

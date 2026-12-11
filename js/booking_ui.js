@@ -622,14 +622,17 @@ function initBookingPage() {
     btnToggleNote._bound = true;
     btnToggleNote.addEventListener('click', () => {
       if (noteWrapper) {
+        const iconSvg = document.getElementById('icon-toggle-note');
         const isHidden = noteWrapper.classList.contains('hidden');
         if (isHidden) {
           noteWrapper.classList.remove('hidden');
           if (textToggleNote) textToggleNote.textContent = 'Thu gọn ghi chú';
+          if (iconSvg) iconSvg.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 12H4" />';
           noteInput?.focus();
         } else {
           noteWrapper.classList.add('hidden');
           if (textToggleNote) textToggleNote.textContent = 'Thêm ghi chú cho ban quản lý sân';
+          if (iconSvg) iconSvg.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />';
         }
       }
     });
@@ -949,9 +952,10 @@ function initPitchSelect() {
   const esc = window.SanBongApp?.escapeHTML || (s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])));
   select.innerHTML = pitches.map(p => {
     const isMaint = p.status === 'Bảo trì' || Boolean(p.inMaintenance);
+    const priceText = window.SanBongApp ? window.SanBongApp.formatVND(p.basePrice) : (Number(p.basePrice) || 0) + 'đ';
     return `
     <option value="${esc(p.id)}" ${p.id === selectedPitchId ? 'selected' : ''} ${isMaint ? 'disabled' : ''}>
-      ${esc(p.name)} - ${window.SanBongApp ? window.SanBongApp.formatVND(p.basePrice) : (Number(p.basePrice) || 0) + 'đ'}/ca 2h ${isMaint ? ' [ĐANG BẢO TRÌ]' : ''}
+      ${esc(p.name)} · ${priceText}/2h${isMaint ? ' [BẢO TRÌ]' : ''}
     </option>
   `;
   }).join('');

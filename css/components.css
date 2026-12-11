@@ -420,13 +420,11 @@ select.input-field.text-xs {
     min-width: 0;
   }
 
-  .sb-breadcrumb[data-crumb-count="4"] .sb-breadcrumb-mid,
-  .sb-breadcrumb[data-crumb-count="5"] .sb-breadcrumb-mid {
+  .sb-breadcrumb[data-crumb-count="4"] .sb-breadcrumb-mid {
     flex-shrink: 0;
   }
 
-  .sb-breadcrumb[data-crumb-count="4"] .sb-breadcrumb-mid .sb-breadcrumb-text,
-  .sb-breadcrumb[data-crumb-count="5"] .sb-breadcrumb-mid .sb-breadcrumb-text {
+  .sb-breadcrumb[data-crumb-count="4"] .sb-breadcrumb-mid .sb-breadcrumb-text {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -435,13 +433,21 @@ select.input-field.text-xs {
     white-space: nowrap;
   }
 
-  .sb-breadcrumb[data-crumb-count="4"] .sb-breadcrumb-mid .sb-breadcrumb-link::after,
-  .sb-breadcrumb[data-crumb-count="5"] .sb-breadcrumb-mid .sb-breadcrumb-link::after {
+  .sb-breadcrumb[data-crumb-count="4"] .sb-breadcrumb-mid .sb-breadcrumb-link::after {
     content: "\2026";
     display: inline-block;
     padding: 0 0.125rem;
     font-weight: 700;
     color: #334155;
+  }
+
+  .sb-breadcrumb[data-crumb-count="5"] .sb-breadcrumb-mid:not(:nth-last-child(2)) {
+    display: none;
+  }
+
+  .sb-breadcrumb[data-crumb-count="5"] .sb-breadcrumb-mid:nth-last-child(2) {
+    flex-shrink: 1;
+    min-width: 0;
   }
 }
 
@@ -548,4 +554,10 @@ select.input-field.text-xs {
 
 #app-footer {
   min-height: 320px;
+}
+
+#booking-pitch-select {
+  padding-left: 0.625rem;
+  padding-right: 2rem;
+  text-overflow: ellipsis;
 }

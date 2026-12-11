@@ -103,12 +103,11 @@ select.input-field.sm\:text-sm{font-size: 14px;}
 .sb-breadcrumb-text{max-width: 8.5rem;}
 .sb-breadcrumb[data-crumb-count="3"] .sb-breadcrumb-mid{flex-shrink: 1;min-width: 0;}
 .sb-breadcrumb[data-crumb-count="3"] .sb-breadcrumb-item:last-child{flex: 1 1 auto;min-width: 0;}
-.sb-breadcrumb[data-crumb-count="4"] .sb-breadcrumb-mid,
-.sb-breadcrumb[data-crumb-count="5"] .sb-breadcrumb-mid{flex-shrink: 0;}
-.sb-breadcrumb[data-crumb-count="4"] .sb-breadcrumb-mid .sb-breadcrumb-text,
-.sb-breadcrumb[data-crumb-count="5"] .sb-breadcrumb-mid .sb-breadcrumb-text{position: absolute;width: 1px;height: 1px;overflow: hidden;clip: rect(0, 0, 0, 0);white-space: nowrap;}
-.sb-breadcrumb[data-crumb-count="4"] .sb-breadcrumb-mid .sb-breadcrumb-link::after,
-.sb-breadcrumb[data-crumb-count="5"] .sb-breadcrumb-mid .sb-breadcrumb-link::after{content: "\2026";display: inline-block;padding: 0 0.125rem;font-weight: 700;color: #334155;}
+.sb-breadcrumb[data-crumb-count="4"] .sb-breadcrumb-mid{flex-shrink: 0;}
+.sb-breadcrumb[data-crumb-count="4"] .sb-breadcrumb-mid .sb-breadcrumb-text{position: absolute;width: 1px;height: 1px;overflow: hidden;clip: rect(0, 0, 0, 0);white-space: nowrap;}
+.sb-breadcrumb[data-crumb-count="4"] .sb-breadcrumb-mid .sb-breadcrumb-link::after{content: "\2026";display: inline-block;padding: 0 0.125rem;font-weight: 700;color: #334155;}
+.sb-breadcrumb[data-crumb-count="5"] .sb-breadcrumb-mid:not(:nth-last-child(2)){display: none;}
+.sb-breadcrumb[data-crumb-count="5"] .sb-breadcrumb-mid:nth-last-child(2){flex-shrink: 1;min-width: 0;}
 }
 .sb-fab-hidden{opacity: 0 !important;visibility: hidden !important;pointer-events: none !important;}
 @media (max-width: 640px){body{padding-bottom: 92px;}
@@ -148,6 +147,7 @@ select.input-field.sm\:text-sm{font-size: 14px;}
 #vouchers-list{min-height: 176px;}
 #home-reviews-grid{min-height: 128px;}
 #app-footer{min-height: 320px;}
+#booking-pitch-select{padding-left: 0.625rem;padding-right: 2rem;text-overflow: ellipsis;}
 
 .slot-chip{transition: all 0.15s ease;cursor: pointer;user-select: none;}
 
