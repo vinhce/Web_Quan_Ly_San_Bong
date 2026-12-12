@@ -61,6 +61,11 @@ class FakePDOStatement extends PDOStatement {
     public function fetch(int $mode = PDO::FETCH_DEFAULT, int $cursorOrientation = PDO::FETCH_ORI_NEXT, int $cursorOffset = 0): mixed {
         $r = $this->row; $this->row = null; return $r ?? false;
     }
+    public function fetchAll(int $mode = PDO::FETCH_DEFAULT, mixed ...$args): array { return $this->row ? [$this->row] : []; }
+    public function fetchColumn(int $column = 0): mixed {
+        $r = $this->fetch(PDO::FETCH_NUM);
+        return is_array($r) ? ($r[$column] ?? false) : false;
+    }
 }
 class FakePDO extends PDO {
     public array $executed = [];
@@ -69,13 +74,18 @@ class FakePDO extends PDO {
     public array $rateLimits = [];
     public function __construct(?array $mockUser = null) { $this->mockUser = $mockUser; }
     public function prepare(string $query, array $options = []): PDOStatement|false { return new FakePDOStatement($this, $query); }
+    public function query(string $query, ?int $fetchMode = null, mixed ...$fetchModeArgs): PDOStatement|false {
+        $st = new FakePDOStatement($this, $query); $st->execute(); return $st;
+    }
+    public function exec(string $statement): int|false { $this->executed[] = ['sql' => $statement, 'params' => []]; return 1; }
+    public function lastInsertId(?string $name = null): string|false { return (string)(count($this->executed) + 1); }
     public function beginTransaction(): bool { $this->tx = true; return true; }
     public function commit(): bool { $this->tx = false; return true; }
     public function rollBack(): bool { $this->tx = false; return true; }
     public function inTransaction(): bool { return $this->tx; }
     public function resolveRow(string $sql, array $params): ?array {
         if (stripos($sql, 'FROM users') !== false) {
-            return ($this->mockUser && ($params[0] ?? '') === $this->mockUser['username'] && ($params[1] ?? '') === strtolower($this->mockUser['email'])) ? $this->mockUser : null;
+            return ($this->mockUser && (($params[0] ?? '') === ($this->mockUser['phone'] ?? '') || ($params[1] ?? '') === ($this->mockUser['username'] ?? ''))) ? $this->mockUser : null;
         }
         if (stripos($sql, 'FROM rate_limits') !== false) {
             return $this->rateLimits[($params[0] ?? '') . '|' . ($params[1] ?? '')] ?? null;
@@ -144,10 +154,11 @@ preg_match_all('/RewriteCond\s+%\{THE_REQUEST\}\s+([^\r\n]+?)\s+\[NC\]/i', $htac
 $forgotConds = array_values(array_filter($allConds[1] ?? [], static fn(string $c): bool => str_contains($c, 'forgot-password')));
 $condRe = $forgotConds[0] ?? '';
 $has301 = preg_match('/RewriteRule\s+(\S*forgot-password\S*)\s+\/\$2\s+\[R=301/i', $htaccess, $m301) === 1;
-$hasInt = preg_match('/RewriteRule\s+(\S*forgot-password\S*)\s+html\/\$1\.html/i', $htaccess, $mInt) === 1;
-$regexMatchOk = $condRe !== '' && $has301 && $hasInt
+$hasInt = preg_match('/RewriteRule\s+(\S*forgot-password\S*)\s+(?:api\/seo_helper\.php\?seo_page=\$1|html\/\$1\.html)/i', $htaccess, $mInt) === 1;
+$hasTrailing301 = preg_match('/RewriteRule\s+(\S*forgot-password\S*\/\$)\s+\/\$1\s+\[R=301/i', $htaccess, $mTrail) === 1;
+$regexMatchOk = $condRe !== '' && $has301 && $hasInt && $hasTrailing301
     && preg_match('~' . $mInt[1] . '~', ltrim('/forgot-password', '/')) === 1
-    && preg_match('~' . $mInt[1] . '~', ltrim('/forgot-password/', '/')) === 1
+    && preg_match('~' . $mTrail[1] . '~', ltrim('/forgot-password/', '/')) === 1
     && preg_match('~' . $condRe . '~i', 'GET /html/forgot-password.html HTTP/1.1') === 1
     && preg_match('~' . $m301[1] . '~', ltrim('/html/forgot-password.html', '/')) === 1;
 report_test('1.2 .htaccess định tuyến forgot-password khớp /forgot-password, /forgot-password/, /html/forgot-password.html', $regexMatchOk);
@@ -159,7 +170,7 @@ $forgotJs = (string)@file_get_contents($forgotJsPath);
 $htmlLines = is_file($forgotHtmlPath) ? count(file($forgotHtmlPath)) : 9999;
 $jsLines = is_file($forgotJsPath) ? count(file($forgotJsPath)) : 9999;
 $hasIds = true;
-foreach (['forgot-email', 'forgot-username', 'forgot-website', 'forgot-submit-btn', 'forgot-success-panel'] as $reqId) {
+foreach (['forgot-phone', 'forgot-website', 'forgot-submit-btn', 'forgot-success-panel'] as $reqId) {
     if (!str_contains($forgotHtml, 'id="' . $reqId . '"')) $hasIds = false;
 }
 preg_match_all('/\.innerHTML\s*[+]?=\s*([^\r\n;]+)/', $forgotJs, $ihMatches);
@@ -200,12 +211,12 @@ clearstatcache(true, $mailLogPath);
 $mailExisted = is_file($mailLogPath);
 $mailOrigSize = $mailExisted ? (int)filesize($mailLogPath) : 0;
 
-$testIps = ['198.51.100.71', '198.51.100.72', '198.51.100.73', '198.51.100.74', '198.51.100.77', '198.51.100.78'];
+$testIps = ['198.51.100.71', '198.51.100.72', '198.51.100.73', '198.51.100.74', '198.51.100.75', '198.51.100.76', '198.51.100.77', '198.51.100.78'];
 $rlFiles = array_map(static fn(string $ip): string => $projectRoot . '/logs/ratelimit/rl_' . hash('sha256', 'forgot_pw_ip|' . $ip) . '.json', $testIps);
-foreach (['nobody_user|nobody_test@gmail.com', 'active_user|active_test@gmail.com', 'ratelimit_user|ratelimit_test@gmail.com'] as $raw) {
-    $acctKey = hash('sha256', strtolower($raw));
+foreach (['phone|0999888777', 'phone|0987654321', 'phone|0911222333'] as $raw) {
+    $acctKey = hash('sha256', $raw);
     $rlFiles[] = $projectRoot . '/logs/ratelimit/rl_' . hash('sha256', 'forgot_pw_acct|' . $acctKey) . '.json';
-    foreach (['198.51.100.77', '198.51.100.78'] as $ip) {
+    foreach ($testIps as $ip) {
         $rlFiles[] = $projectRoot . '/logs/ratelimit/rl_' . hash('sha256', 'forgot_pw_acct|' . $ip . '|' . $acctKey) . '.json';
     }
 }
@@ -215,46 +226,50 @@ try {
     $rGet = run_forgot_subprocess($phpBinary, $projectRoot, ['method' => 'GET']);
     report_test('3.1 GET -> HTTP 405 (ERR_METHOD_NOT_ALLOWED)', $rGet['http'] === 405 && ($rGet['json']['ref_code'] ?? '') === 'ERR_METHOD_NOT_ALLOWED', "HTTP={$rGet['http']}");
 
-    $rCsrfMiss = run_forgot_subprocess($phpBinary, $projectRoot, ['method' => 'POST', 'initCsrf' => false, 'data' => ['email' => 'u@gmail.com', 'username' => 'user01']]);
-    $rCsrfBad = run_forgot_subprocess($phpBinary, $projectRoot, ['method' => 'POST', 'initCsrf' => true, 'data' => ['csrf_token' => 'bad_tok', 'email' => 'u@gmail.com', 'username' => 'user01']]);
+    $rCsrfMiss = run_forgot_subprocess($phpBinary, $projectRoot, ['method' => 'POST', 'initCsrf' => false, 'data' => ['phone' => '0987654321']]);
+    $rCsrfBad = run_forgot_subprocess($phpBinary, $projectRoot, ['method' => 'POST', 'initCsrf' => true, 'data' => ['csrf_token' => 'bad_tok', 'phone' => '0987654321']]);
     $csrfOk = $rCsrfMiss['http'] === 403 && ($rCsrfMiss['json']['ref_code'] ?? '') === 'ERR_CSRF_INVALID'
         && $rCsrfBad['http'] === 403 && ($rCsrfBad['json']['ref_code'] ?? '') === 'ERR_CSRF_INVALID';
     report_test('3.2 Thiếu/sai csrf_token -> HTTP 403 (ERR_CSRF_INVALID)', $csrfOk);
 
-    $rVal = run_forgot_subprocess($phpBinary, $projectRoot, ['method' => 'POST', 'initCsrf' => true, 'data' => ['email' => 'bad-email', 'username' => 'ab']]);
+    $rVal = run_forgot_subprocess($phpBinary, $projectRoot, ['method' => 'POST', 'initCsrf' => true, 'data' => ['phone' => 'bad-phone']]);
     $valOk = $rVal['http'] === 422 && ($rVal['json']['ref_code'] ?? '') === 'ERR_VALIDATION'
-        && !empty($rVal['json']['error']['fieldErrors']['email']) && !empty($rVal['json']['error']['fieldErrors']['username']);
-    report_test('3.3 Email sai định dạng & username < 3 ký tự -> HTTP 422 (ERR_VALIDATION + fieldErrors)', $valOk, "HTTP={$rVal['http']}");
+        && !empty($rVal['json']['error']['fieldErrors']['phone']);
+    report_test('3.3 SĐT sai định dạng -> HTTP 422 (ERR_VALIDATION + fieldErrors.phone)', $valOk, "HTTP={$rVal['http']}");
 
-    $rHp = run_forgot_subprocess($phpBinary, $projectRoot, ['method' => 'POST', 'initCsrf' => true, 'data' => ['email' => 'bot@gmail.com', 'username' => 'spambot', 'website' => 'spam']]);
-    $hpInserts = array_filter($rHp['pdo']['executed'], static fn($q) => stripos((string)$q['sql'], 'INSERT INTO password_resets') !== false);
-    report_test('3.4 Honeypot website="spam" -> HTTP 200, không INSERT password_resets', $rHp['http'] === 200 && empty($hpInserts));
+    $rHp = run_forgot_subprocess($phpBinary, $projectRoot, ['method' => 'POST', 'initCsrf' => true, 'data' => ['phone' => '0987654321', 'website' => 'spam']]);
+    $hpAudits = array_filter($rHp['pdo']['executed'], static fn($q) => stripos((string)$q['sql'], 'INSERT INTO audit_logs') !== false || stripos((string)$q['sql'], 'INSERT INTO password_resets') !== false);
+    report_test('3.4 Honeypot website="spam" -> HTTP 200 (OK_FORGOT_PASSWORD_SMS_SENT), không ghi audit_logs/password_resets', $rHp['http'] === 200 && ($rHp['json']['ref_code'] ?? '') === 'OK_FORGOT_PASSWORD_SMS_SENT' && empty($hpAudits));
 
-    $rNone = run_forgot_subprocess($phpBinary, $projectRoot, ['method' => 'POST', 'initCsrf' => true, 'ip' => '198.51.100.78', 'mockUser' => null, 'data' => ['email' => 'nobody_test@gmail.com', 'username' => 'nobody_user']]);
-    $noneOk = $rNone['http'] === 404
-        && ($rNone['json']['success'] ?? null) === false
-        && ($rNone['json']['error']['code'] ?? '') === 'ERR_USER_NOT_FOUND'
-        && str_contains((string)($rNone['json']['message'] ?? ''), 'Không có người dùng');
-    report_test('3.5a User không tồn tại -> HTTP 404, success=false, ERR_USER_NOT_FOUND', $noneOk, "HTTP={$rNone['http']}");
+    $rNone = run_forgot_subprocess($phpBinary, $projectRoot, ['method' => 'POST', 'initCsrf' => true, 'ip' => '198.51.100.78', 'mockUser' => null, 'data' => ['phone' => '0999888777']]);
+    $noneAudits = array_filter($rNone['pdo']['executed'], static fn($q) => str_contains((string)json_encode($q['params']), 'FORGOT_PASSWORD_REQUEST'));
+    $noneOk = $rNone['http'] === 200
+        && ($rNone['json']['success'] ?? null) === true
+        && ($rNone['json']['ref_code'] ?? '') === 'OK_FORGOT_PASSWORD_SMS_SENT'
+        && ($rNone['json']['data']['sms_sent'] ?? null) === true
+        && empty($noneAudits);
+    report_test('3.5a SĐT không tồn tại (chống dò tài khoản) -> HTTP 200 OK_FORGOT_PASSWORD_SMS_SENT, không ghi FORGOT_PASSWORD_REQUEST', $noneOk, "HTTP={$rNone['http']}");
 
-    $activeUser = ['id' => 42, 'username' => 'active_user', 'email' => 'active_test@gmail.com', 'full_name' => 'Test User', 'role' => 'user', 'status' => 'active'];
-    $rAct = run_forgot_subprocess($phpBinary, $projectRoot, ['method' => 'POST', 'initCsrf' => true, 'ip' => '198.51.100.78', 'mockUser' => $activeUser, 'data' => ['email' => 'active_test@gmail.com', 'username' => 'active_user']]);
+    $activeUser = ['id' => 42, 'username' => 'active_user', 'phone' => '0987654321', 'email' => 'active_test@gmail.com', 'full_name' => 'Test User', 'role' => 'user', 'status' => 'active'];
+    $rAct = run_forgot_subprocess($phpBinary, $projectRoot, ['method' => 'POST', 'initCsrf' => true, 'ip' => '198.51.100.78', 'mockUser' => $activeUser, 'data' => ['phone' => '0987654321']]);
+    $actAuditJson = json_encode($rAct['pdo']['executed'], JSON_UNESCAPED_UNICODE);
     $actOk = $rAct['http'] === 200
         && ($rAct['json']['success'] ?? null) === true
-        && ($rAct['json']['data']['exists'] ?? null) === true
-        && ($rAct['json']['ref_code'] ?? '') === 'OK_FORGOT_PASSWORD_USER_FOUND'
-        && str_contains((string)($rAct['json']['message'] ?? ''), 'Thành công')
+        && ($rAct['json']['data']['sms_sent'] ?? null) === true
+        && ($rAct['json']['ref_code'] ?? '') === 'OK_FORGOT_PASSWORD_SMS_SENT'
+        && str_contains((string)$actAuditJson, 'FORGOT_PASSWORD_REQUEST')
+        && str_contains((string)$actAuditJson, '0987***321')
         && !$rAct['pdo']['tx'];
-    report_test('3.5b User tồn tại -> HTTP 200, success=true, data.exists=true, OK_FORGOT_PASSWORD_USER_FOUND', $actOk, "HTTP={$rAct['http']}");
+    report_test('3.5b SĐT tồn tại -> HTTP 200 OK_FORGOT_PASSWORD_SMS_SENT & ghi audit FORGOT_PASSWORD_REQUEST che SĐT 0987***321', $actOk, "HTTP={$rAct['http']}");
 
     $rlCodes = [];
-    foreach (['198.51.100.71', '198.51.100.72', '198.51.100.73', '198.51.100.74'] as $ip) {
-        $rRl = run_forgot_subprocess($phpBinary, $projectRoot, ['method' => 'POST', 'initCsrf' => true, 'ip' => $ip, 'data' => ['email' => 'ratelimit_test@gmail.com', 'username' => 'ratelimit_user']]);
+    foreach (['198.51.100.71', '198.51.100.72', '198.51.100.73', '198.51.100.74', '198.51.100.75', '198.51.100.76'] as $ip) {
+        $rRl = run_forgot_subprocess($phpBinary, $projectRoot, ['method' => 'POST', 'initCsrf' => true, 'ip' => $ip, 'data' => ['phone' => '0911222333']]);
         $rlCodes[] = [$rRl['http'], $rRl['json']['ref_code'] ?? ''];
     }
-    $rlOk = $rlCodes[0][0] === 404 && $rlCodes[1][0] === 404 && $rlCodes[2][0] === 404
-        && $rlCodes[3][0] === 429 && $rlCodes[3][1] === 'ERR_RATE_LIMITED';
-    report_test('3.6 Rate-limit forgot_pw_acct chặn xuyên IP (198.51.100.71..74, > 3 lần) -> HTTP 429 (ERR_RATE_LIMITED)', $rlOk);
+    $rlOk = $rlCodes[0][0] === 200 && $rlCodes[1][0] === 200 && $rlCodes[2][0] === 200 && $rlCodes[3][0] === 200 && $rlCodes[4][0] === 200
+        && $rlCodes[5][0] === 429 && $rlCodes[5][1] === 'ERR_RATE_LIMITED';
+    report_test('3.6 Rate-limit forgot_pw_acct chặn xuyên IP (198.51.100.71..76, > 5 lần) -> HTTP 429 (ERR_RATE_LIMITED)', $rlOk);
 } finally {
     foreach ($rlFiles as $f) { if (is_file($f)) @unlink($f); }
     clearstatcache(true, $mailLogPath);

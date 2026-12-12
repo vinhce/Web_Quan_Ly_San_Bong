@@ -43,7 +43,7 @@ vm.runInContext(customersScript, sandbox, { filename: 'admin_customers.js' });
 (async () => {
   await vm.runInContext('renderAdminCustomers()', sandbox);
 
-  const tableMatch = customersTemplate.match(/<table[^>]*min-w-\[1040px\][\s\S]*?<\/table>/);
+  const tableMatch = customersTemplate.match(/<table\b[^>]*>[\s\S]*?id="admin-customers-tbody"[\s\S]*?<\/table>/);
   assert(tableMatch, 'Không tìm thấy bảng danh sách khách hàng');
   const headerCount = (tableMatch[0].match(/<th\b/g) || []).length;
   const rowMatch = tbody.innerHTML.match(/<tr\b[^>]*>([\s\S]*?)<\/tr>/);

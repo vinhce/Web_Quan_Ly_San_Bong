@@ -1158,6 +1158,10 @@ async function proceedToCheckout() {
   }
 
   if (missingFields.length > 0) {
+    const singleMsg = 'Vui lòng hoàn thiện: ' + missingFields.join(', ') + '.';
+    if (window.SanBongApp?.showToast) {
+      window.SanBongApp.showToast(singleMsg, 'warning', 4500);
+    }
     if (firstInvalidEl) {
       firstInvalidEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
       if (typeof firstInvalidEl.focus === 'function') {

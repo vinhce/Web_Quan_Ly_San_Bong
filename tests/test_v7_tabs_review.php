@@ -257,12 +257,14 @@ recordResult(
     "Message: " . ($res6['message'] ?? '') . " | Warning: " . ($res6['warning'] ?? '')
 );
 
-// 8. Test settings permission: Staff can GET settings
-$res7 = callAdminApi($staffSession, 'settings', 'GET');
+// 8. Test settings permission: Staff blocked from GET settings (403) while Admin can view (200)
+$res7Staff = callAdminApi($staffSession, 'settings', 'GET');
+$res7Admin = callAdminApi($adminSession, 'settings', 'GET');
 recordResult(
-    '8. Staff can view settings (GET)',
-    isset($res7['success']) && $res7['success'] === true && isset($res7['data']['bankInfo']),
-    "Bank: " . ($res7['data']['bankInfo']['bankName'] ?? '')
+    '8. Staff blocked from GET settings (403) and Admin can view (200)',
+    isset($res7Staff['success']) && $res7Staff['success'] === false
+        && isset($res7Admin['success']) && $res7Admin['success'] === true && isset($res7Admin['data']['bankInfo']),
+    "Staff=" . ($res7Staff['message'] ?? 'err') . " | AdminBank=" . ($res7Admin['data']['bankInfo']['bankName'] ?? '')
 );
 
 // 9. Staff POST settings is blocked (403)
