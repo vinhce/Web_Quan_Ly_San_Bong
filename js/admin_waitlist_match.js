@@ -168,6 +168,11 @@ async function loadMatchmakingAdmin() {
       </div>`;
     } else if (st === 'closed' || st === 'rejected') {
       actions = `<button type="button" onclick="moderateMatchmaking('${codeAttr}', 'open')" class="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-700 text-white font-bold text-[11px] cursor-pointer">🔓 Mở lại</button>`;
+    } else if (st === 'matched') {
+      actions = `<div class="inline-flex items-center gap-1.5">
+        <span class="text-[11px] text-[#64748B]">Đã khóa kèo</span>
+        <button type="button" onclick="moderateMatchmaking('${codeAttr}', 'close')" class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 font-bold text-[11px] cursor-pointer">🔒 Đóng kèo</button>
+      </div>`;
     } else {
       actions = '<span class="text-[11px] text-[#64748B]">Đã khóa kèo</span>';
     }

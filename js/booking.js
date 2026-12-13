@@ -12,6 +12,7 @@ window.isCurrentPhoneBlacklisted = window.isCurrentPhoneBlacklisted || false;
 window.preselectedSlotId = window.preselectedSlotId || '';
 window.bookingTurnstileToken = window.bookingTurnstileToken || '';
 let _bookingNoShowTimer = null;
+const _bookingNoShowCache = new Map();
 function setProceedBlocked(blocked) {
   isCurrentPhoneBlacklisted = blocked;
   const btn = document.getElementById('proceed-checkout-btn');
@@ -32,6 +33,15 @@ async function checkBookingPhoneNoShow(rawPhone) {
     return;
   }
   const db = window.SanBongApp?.SanBongDB || window.SanBongDB;
+  const curUser = db && typeof db.getUser === 'function' ? db.getUser() : null;
+  const isPortalOp = Boolean(curUser && ['admin', 'manager', 'staff'].includes(String(curUser.role || '').toLowerCase()));
+  if (!isPortalOp) {
+    // Endpoint check_phone_noshow chỉ trả dữ liệu cho nhân viên/quản lý; không gọi liên tục từ phía khách để tránh 429
+    setProceedBlocked(false);
+    warningEl.classList.add('hidden');
+    warningEl.textContent = '';
+    return;
+  }
   const localStats = db && typeof db.getPhoneNoShowAndDebt === 'function'
     ? db.getPhoneNoShowAndDebt(clean)
     : { noShowCount: 0 };
@@ -41,22 +51,33 @@ async function checkBookingPhoneNoShow(rawPhone) {
   if (_bookingNoShowTimer) clearTimeout(_bookingNoShowTimer);
   _bookingNoShowTimer = setTimeout(async () => {
     try {
-      const apiPath = window.SanBongHelpers?.getRelativePath
-        ? window.SanBongHelpers.getRelativePath(`api/bookings.php?action=check_phone_noshow&phone=${encodeURIComponent(clean)}`)
-        : `/api/bookings.php?action=check_phone_noshow&phone=${encodeURIComponent(clean)}`;
-      const res = await fetch(apiPath);
-      if (res.ok) {
-        const json = await res.json();
-        if (json && json.success && json.data) {
-          if (json.restricted || json.data.restricted) {
-            isBlacklisted = Boolean(json.data.isBlacklisted);
-            adminNote = '';
-            noShowCount = 0;
-          } else {
-            noShowCount = Math.max(noShowCount, Number(json.data.noShowCount ?? json.data.no_show_count ?? 0));
-            isBlacklisted = Boolean(json.data.isBlacklisted);
-            adminNote = String(json.data.adminNote || '');
+      const cached = _bookingNoShowCache.get(clean);
+      const nowMs = Date.now();
+      let payloadData = null;
+      if (cached && (nowMs - cached.ts) < 300000) {
+        payloadData = cached.data;
+      } else {
+        const apiPath = window.SanBongHelpers?.getRelativePath
+          ? window.SanBongHelpers.getRelativePath(`api/bookings.php?action=check_phone_noshow&phone=${encodeURIComponent(clean)}`)
+          : `/api/bookings.php?action=check_phone_noshow&phone=${encodeURIComponent(clean)}`;
+        const res = await fetch(apiPath);
+        if (res.ok) {
+          const json = await res.json();
+          if (json && json.success && json.data) {
+            payloadData = json.data;
+            _bookingNoShowCache.set(clean, { ts: nowMs, data: payloadData });
           }
+        }
+      }
+      if (payloadData) {
+        if (payloadData.restricted) {
+          isBlacklisted = Boolean(payloadData.isBlacklisted);
+          adminNote = '';
+          noShowCount = 0;
+        } else {
+          noShowCount = Math.max(noShowCount, Number(payloadData.noShowCount ?? payloadData.no_show_count ?? 0));
+          isBlacklisted = Boolean(payloadData.isBlacklisted);
+          adminNote = String(payloadData.adminNote || '');
         }
       }
     } catch (e) {}

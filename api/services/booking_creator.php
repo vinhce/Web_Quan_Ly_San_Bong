@@ -605,16 +605,6 @@ function handle_create_booking(?PDO $pdo, array $data): void {
             $expiresAt = date('Y-m-d H:i:s', time() + ($holdMinutes * 60));
         }
 
-        $expectedFile = __DIR__ . '/../../logs/expected_orders.json';
-        $expectedOrders = [];
-        if (file_exists($expectedFile)) {
-            $decodedExpected = json_decode(@file_get_contents($expectedFile), true);
-            if (is_array($decodedExpected)) $expectedOrders = $decodedExpected;
-        }
-        $cleanCode = str_replace(['-', ' '], '', strtoupper($code));
-        $expectedOrders[$cleanCode] = ['code' => $code, 'deposit_amount' => $depositAmount, 'total_price' => $totalPrice, 'updated_at' => date('Y-m-d H:i:s')];
-        @file_put_contents($expectedFile, json_encode($expectedOrders, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
-
         $servicesJson = json_encode($cleanServices, JSON_UNESCAPED_UNICODE);
         $hasPtsUsedCol = db_table_has_column($pdo, 'bookings', 'points_used');
         $hasBottlesCol = db_table_has_column($pdo, 'bookings', 'redeemed_bottles');
@@ -654,6 +644,38 @@ function handle_create_booking(?PDO $pdo, array $data): void {
         }
 
         $pdo->commit();
+
+        try {
+            $expectedFile = __DIR__ . '/../../logs/expected_orders.json';
+            $cleanCode = str_replace(['-', ' '], '', strtoupper($code));
+            $fpExp = @fopen($expectedFile, 'c+');
+            if ($fpExp) {
+                if (@flock($fpExp, LOCK_EX)) {
+                    $rawExp = stream_get_contents($fpExp);
+                    $expectedOrders = is_string($rawExp) ? json_decode($rawExp, true) : null;
+                    if (!is_array($expectedOrders)) {
+                        $expectedOrders = [];
+                    }
+                    $expectedOrders[$cleanCode] = [
+                        'code'           => $code,
+                        'deposit_amount' => $depositAmount,
+                        'total_price'    => $totalPrice,
+                        'updated_at'     => date('Y-m-d H:i:s')
+                    ];
+                    if (count($expectedOrders) > 500) {
+                        $expectedOrders = array_slice($expectedOrders, -500, null, true);
+                    }
+                    ftruncate($fpExp, 0);
+                    rewind($fpExp);
+                    fwrite($fpExp, json_encode($expectedOrders, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+                    fflush($fpExp);
+                    @flock($fpExp, LOCK_UN);
+                }
+                @fclose($fpExp);
+            }
+        } catch (Throwable $expFileEx) {
+            error_log('[EXPECTED ORDERS LOG WARN] ' . $expFileEx->getMessage());
+        }
 
         if (!isset($_SESSION['owned_booking_codes']) || !is_array($_SESSION['owned_booking_codes'])) {
             $_SESSION['owned_booking_codes'] = [];

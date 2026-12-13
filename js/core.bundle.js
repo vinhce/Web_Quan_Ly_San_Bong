@@ -3860,6 +3860,9 @@ Hệ thống áp dụng các biện pháp mã hóa đường truyền HTTPS/TLS,
           const rHero = heroBtn ? heroBtn.getBoundingClientRect() : null;
           const vouchersList = winW < 640 ? document.getElementById('vouchers-list') : null;
           const rV = vouchersList ? vouchersList.getBoundingClientRect() : null;
+          const footerEl = document.querySelector('#app-footer footer, footer');
+          const rFooter = footerEl ? footerEl.getBoundingClientRect() : null;
+          const matchesGrid = document.getElementById('matches-grid');
           const docEl = document.documentElement;
           const docScrollH = docEl ? docEl.scrollHeight : 0;
 
@@ -3871,6 +3874,18 @@ Hệ thống áp dụng các biện pháp mã hóa đường truyền HTTPS/TLS,
             if (rV.top <= rFab.bottom + pad && rV.bottom >= rFab.top - pad) {
               shouldHide = true;
             }
+          }
+          if (!shouldHide && matchesGrid && winW < 1024) {
+            const matchCards = matchesGrid.querySelectorAll('.ui-card, article, button, a');
+            for (let i = 0; i < matchCards.length; i++) {
+              if (overlapsRect(matchCards[i].getBoundingClientRect())) {
+                shouldHide = true;
+                break;
+              }
+            }
+          }
+          if (!shouldHide && rFooter && winW < 1024 && overlapsRect(rFooter)) {
+            shouldHide = true;
           }
           if (!shouldHide && docScrollH > winH + 120) {
             if (winH + scrollY >= docScrollH - 80) {
@@ -3889,6 +3904,10 @@ Hệ thống áp dụng các biện pháp mã hóa đường truyền HTTPS/TLS,
         window._sbSyncFabVisibility = scheduleSyncFab;
         window.addEventListener('scroll', scheduleSyncFab, { passive: true });
         window.addEventListener('resize', scheduleSyncFab, { passive: true });
+        window.addEventListener('load', scheduleSyncFab, { passive: true });
+        setTimeout(scheduleSyncFab, 80);
+        setTimeout(scheduleSyncFab, 450);
+        setTimeout(scheduleSyncFab, 1100);
       } catch (e) {}
     });
   }

@@ -185,7 +185,7 @@ if (!function_exists('admin_map_booking')) {
 
     // 5.1 CRM: Danh sách tổng hợp khách hàng từ DB + CRM (Loại trừ admin/manager/staff/walkin & Xóa bỏ nợ)
     if ($action === 'crm_customers') {
-        $search = trim(sanitize_string($_GET['search'] ?? '', 100));
+        $search = trim(sanitize_string($_GET['search'] ?? $_GET['q'] ?? '', 100));
         $tierFilter = sanitize_string($_GET['tier'] ?? 'all', 30);
 
         // Danh sách SĐT bị loại trừ: vai trò admin, manager, staff, walkin (Khách lẻ)

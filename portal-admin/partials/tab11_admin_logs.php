@@ -52,8 +52,8 @@
   #tab-content-logs .audit-search-input { width: 100%; height: 34px; font: inherit; padding: 0 28px 0 30px; border: 1px solid #cbd5e1; border-radius: 8px; background: var(--card); color: var(--ink); }
   #tab-content-logs .audit-search-clear { position: absolute; right: 6px; width: 24px; height: 24px; border: 0; background: transparent; color: #94a3b8; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
   #tab-content-logs .audit-search-clear:hover { color: var(--ink); background: var(--bg); }
-  #tab-content-logs .audit-sel { font: inherit; height: 34px; padding: 0 8px; border: 1px solid #cbd5e1; border-radius: 8px; background: var(--card); color: var(--ink); width: 128px; }
-  #tab-content-logs .audit-sel-act { width: 152px; }
+  #tab-content-logs .audit-sel { font: inherit; height: 34px; padding: 0 28px 0 10px; border: 1px solid #cbd5e1; border-radius: 8px; background: var(--card); color: var(--ink); width: auto; min-width: 152px; max-width: 220px; white-space: nowrap; }
+  #tab-content-logs .audit-sel-act { min-width: 186px; max-width: 250px; }
   #tab-content-logs .audit-dr { display: flex; align-items: center; gap: 2px; height: 34px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0 4px; background: var(--card); flex-shrink: 0; }
   #tab-content-logs .audit-dr .vn-dp-wrap { width: 112px; display: inline-block; flex-shrink: 0; }
   #tab-content-logs .audit-dr-date, #tab-content-logs .audit-dr .vn-dp-text { border: 0; background: transparent; font: inherit; font-size: 12.5px; color: var(--ink); width: 100%; height: 30px; min-height: 30px; padding: 0 26px 0 6px !important; outline: none; box-shadow: none; border-radius: 6px; }

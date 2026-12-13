@@ -304,6 +304,10 @@ select.input-field.text-xs {
   max-width: 64rem;
 }
 
+.sb-breadcrumb-container--login {
+  max-width: 68rem;
+}
+
 .sb-breadcrumb-container--medium {
   max-width: 56rem;
 }

@@ -75,10 +75,21 @@ function generate_recurring_bookings_window(?PDO $pdo, ?int $onlyScheduleId = nu
 
             try {
                 $pdo->beginTransaction();
-                $pitchLock = $pdo->prepare("SELECT id FROM pitches WHERE id = ? LIMIT 1 FOR UPDATE");
-                $pitchLock->execute([$pitchId]);
-                if (!$pitchLock->fetchColumn()) {
-                    throw new RuntimeException('Không tìm thấy sân của lịch cố định.');
+                $lockConflictIds = get_conflicting_pitch_ids($pitchId);
+                sort($lockConflictIds, SORT_STRING);
+                $lockPh = sql_in_placeholders($lockConflictIds);
+                $pitchLock = $pdo->prepare("SELECT id FROM pitches WHERE id IN ({$lockPh}) ORDER BY id ASC FOR UPDATE");
+                $pitchLock->execute($lockConflictIds);
+                $lockedIds = $pitchLock->fetchAll(PDO::FETCH_COLUMN);
+                $foundSelfPitch = false;
+                foreach ($lockedIds as $lid) {
+                    if (strcasecmp((string)$lid, $pitchId) === 0) {
+                        $foundSelfPitch = true;
+                        break;
+                    }
+                }
+                if (!$foundSelfPitch) {
+                    throw new RuntimeException("Không tìm thấy sân {$pitchId} của lịch cố định.");
                 }
 
                 $ownDateCondition = booking_date_condition_sql('b');
@@ -140,10 +151,13 @@ function generate_recurring_bookings_window(?PDO $pdo, ?int $onlyScheduleId = nu
                     $pdo->rollBack();
                 }
                 error_log("[RECURRING GEN WARN] " . $loopEx->getMessage());
+                $friendlyReason = ($loopEx instanceof RuntimeException && trim($loopEx->getMessage()) !== '')
+                    ? trim($loopEx->getMessage())
+                    : 'Lỗi sinh lịch tự động';
                 $conflicts[] = [
                     'schedule_code' => $sch['schedule_code'],
                     'date'          => $bookingDate,
-                    'reason'        => 'Lỗi sinh lịch tự động'
+                    'reason'        => $friendlyReason
                 ];
             }
 
@@ -153,12 +167,21 @@ function generate_recurring_bookings_window(?PDO $pdo, ?int $onlyScheduleId = nu
 
     if (!empty($conflicts)) {
         $sysActor = $actor ?: ['id' => null, 'full_name' => 'Hệ thống (Recurring)', 'role' => 'system'];
+        $summaryParts = [];
+        foreach (array_slice($conflicts, 0, 5) as $cf) {
+            $cfCode = (string)($cf['schedule_code'] ?? '');
+            $cfDateRaw = (string)($cf['date'] ?? '');
+            $cfDateVn = ($cfDateRaw !== '' && strtotime($cfDateRaw)) ? date('d/m/Y', strtotime($cfDateRaw)) : $cfDateRaw;
+            $cfReason = (string)($cf['reason'] ?? 'Trùng lịch');
+            $summaryParts[] = "{$cfCode} ({$cfDateVn}: {$cfReason})";
+        }
+        $extraCnt = count($conflicts) > 5 ? (' và ' . (count($conflicts) - 5) . ' buổi khác') : '';
         write_audit_log(
             $pdo,
             'RECURRING_CONFLICT_SKIP',
             $onlyScheduleId ? ('SCH-' . $onlyScheduleId) : null,
             null,
-            'Bỏ qua ' . count($conflicts) . ' buổi bị trùng lịch/bảo trì: ' . json_encode(array_slice($conflicts, 0, 5), JSON_UNESCAPED_UNICODE),
+            'Bỏ qua ' . count($conflicts) . ' buổi lịch cố định: ' . implode('; ', $summaryParts) . $extraCnt,
             $sysActor
         );
     }

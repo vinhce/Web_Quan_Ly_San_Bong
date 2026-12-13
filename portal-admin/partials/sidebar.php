@@ -1,4 +1,4 @@
-  <aside id="admin-sidebar" class="fixed inset-y-0 left-0 z-40 w-64 max-w-[82vw] bg-white border-r border-[#E2E8F0] shadow-2xl md:shadow-none flex flex-col justify-between shrink-0 select-none transform -translate-x-full md:translate-x-0 md:static transition-transform duration-200 overflow-y-auto">
+  <aside id="admin-sidebar" class="fixed inset-y-0 left-0 z-40 w-64 max-w-[82vw] bg-white border-r border-[#E2E8F0] shadow-2xl lg:shadow-none flex flex-col justify-between shrink-0 select-none transform -translate-x-full lg:translate-x-0 lg:static transition-transform duration-200 overflow-y-auto">
     <div class="p-4">
       
       <div class="flex items-center justify-between gap-2 px-2 py-2 mb-6">
@@ -11,7 +11,7 @@
             <div class="text-[11px] text-[#16A34A] font-semibold truncate">Trang Quản Trị Hệ Thống</div>
           </div>
         </a>
-        <button type="button" onclick="closeAdminMobileDrawer()" class="md:hidden w-9 h-9 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] hover:bg-slate-100 text-[#475569] font-bold text-sm flex items-center justify-center shrink-0 cursor-pointer" aria-label="Đóng menu">✕</button>
+        <button type="button" onclick="closeAdminMobileDrawer()" class="lg:hidden w-9 h-9 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] hover:bg-slate-100 text-[#475569] font-bold text-sm flex items-center justify-center shrink-0 cursor-pointer" aria-label="Đóng menu">✕</button>
       </div>
 
       

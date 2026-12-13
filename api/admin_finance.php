@@ -241,7 +241,25 @@ if ($action === 'pending_deposits') {
 
                     $isFullPay = in_array($finalPayStatus, ['Đã thanh toán 100%', 'Đã thanh toán đủ'], true);
                     $finalStatus = $booking['status'] ?? 'Đã xác nhận';
-                    if ($finalStatus === 'Chờ duyệt cọc' || $finalStatus === 'Giữ chỗ' || $finalStatus === 'Đã hủy') {
+                    $needsReactivation = in_array($finalStatus, ['Đã hủy', 'Khách chưa đến'], true);
+                    if ($needsReactivation) {
+                        $assignConflictIds = get_conflicting_pitch_ids((string)$booking['pitch_id']);
+                        sort($assignConflictIds, SORT_STRING);
+                        $assignPh = sql_in_placeholders($assignConflictIds);
+                        $lockPitchStmt = $pdo->prepare("SELECT id FROM pitches WHERE id IN ({$assignPh}) ORDER BY id ASC FOR UPDATE");
+                        $lockPitchStmt->execute($assignConflictIds);
+                        $lockPitchStmt->fetchAll(PDO::FETCH_COLUMN);
+
+                        $occDates = booking_occurrence_dates($booking);
+                        foreach ($occDates as $occDate) {
+                            $conflictRow = find_booking_conflict($pdo, (string)$booking['pitch_id'], $occDate, (string)$booking['slot_id'], (string)$booking['code']);
+                            if ($conflictRow) {
+                                $pdo->rollBack();
+                                json_error("Không thể gán & khôi phục đơn #{$booking['code']} vì khung giờ ngày {$occDate} đã có đơn khác (#{$conflictRow['code']}). Vui lòng xử lý hoàn tiền hoặc gán cho đơn khác.", 409, 'ERR_SLOT_CONFLICT');
+                            }
+                        }
+                        $finalStatus = 'Đã xác nhận';
+                    } elseif ($finalStatus === 'Chờ duyệt cọc' || $finalStatus === 'Giữ chỗ') {
                         $finalStatus = 'Đã xác nhận';
                     }
                     $finalRemaining = $isFullPay ? 0 : max(0, $totalPrice - $newPaid);

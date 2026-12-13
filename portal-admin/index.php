@@ -29,7 +29,7 @@ if (!in_array($_SESSION['user']['role'] ?? '', ['admin', 'manager', 'staff'], tr
     http_response_code(403);
     $homeHref = ($basePath !== '' ? $basePath . '/' : '/');
     $historyHref = ($basePath !== '' ? $basePath : '') . '/history';
-    $cssHref = ($basePath !== '' ? $basePath : '') . '/css/tailwind.generated.css?v=20261127_v144';
+    $cssHref = ($basePath !== '' ? $basePath : '') . '/css/tailwind.generated.css?v=20261213_v159';
     ?>
     <!DOCTYPE html>
     <html lang="vi">
@@ -111,8 +111,8 @@ $currentUserJson = json_encode($safeUserPayload, JSON_HEX_TAG | JSON_HEX_APOS | 
       }
     })();
   </script>
-  <link rel="stylesheet" href="<?php echo $basePath; ?>/css/tailwind.generated.css?v=20261127_v144">
-  <link rel="stylesheet" href="<?php echo $basePath; ?>/css/style.css?v=20261130_v147">
+  <link rel="stylesheet" href="<?php echo $basePath; ?>/css/tailwind.generated.css?v=20261213_v159">
+  <link rel="stylesheet" href="<?php echo $basePath; ?>/css/style.css?v=20261213_v159">
 <style>
     @keyframes qrLaserAnim {
       0% { top: 12%; opacity: 0.7; }
@@ -186,7 +186,7 @@ $currentUserJson = json_encode($safeUserPayload, JSON_HEX_TAG | JSON_HEX_APOS | 
 
   <!-- LEFT ADMIN SIDEBAR (Frame 11-19 Unified Shell) -->
   <!-- 1. LEFT ADMIN SIDEBAR -->
-  <div id="admin-sidebar-backdrop" onclick="closeAdminMobileDrawer()" class="hidden fixed inset-0 bg-slate-900/50 z-30 md:hidden"></div>
+  <div id="admin-sidebar-backdrop" onclick="closeAdminMobileDrawer()" class="hidden fixed inset-0 bg-slate-900/50 z-30 lg:hidden"></div>
   <?php include __DIR__ . '/partials/sidebar.php'; ?>
 
   <!-- RIGHT CONTENT WORKSPACE -->
@@ -555,9 +555,9 @@ $currentUserJson = json_encode($safeUserPayload, JSON_HEX_TAG | JSON_HEX_APOS | 
   </div>
 
   <!-- SCRIPTS -->
-  <script src="<?php echo $basePath; ?>/js/core.bundle.js?v=20261130_v148"></script>
+  <script src="<?php echo $basePath; ?>/js/core.bundle.js?v=20261213_v159"></script>
   <script src="<?php echo $basePath; ?>/js/vendor/jsqr.min.js?v=20261127_v144"></script>
-  <script src="<?php echo $basePath; ?>/js/admin.bundle.js?v=20261211_v153"></script>
+  <script src="<?php echo $basePath; ?>/js/admin.bundle.js?v=20261213_v159"></script>
 </body>
 </html>
 

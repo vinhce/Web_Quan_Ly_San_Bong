@@ -428,7 +428,11 @@ function handle_booking_operation(string $action, ?PDO $pdo, array $data): bool 
             }
 
             $restoreConflictIds = get_conflicting_pitch_ids((string)$oldRow['pitch_id']);
+            sort($restoreConflictIds, SORT_STRING);
             $restorePh = sql_in_placeholders($restoreConflictIds);
+            $restorePitchLock = $pdo->prepare("SELECT id FROM pitches WHERE id IN ({$restorePh}) ORDER BY id ASC FOR UPDATE");
+            $restorePitchLock->execute($restoreConflictIds);
+            $restorePitchLock->fetchAll(PDO::FETCH_COLUMN);
             $dupStmt = $pdo->prepare("
                 SELECT code FROM bookings
                 WHERE pitch_id IN ({$restorePh}) AND booking_date = ? AND slot_id = ? AND code <> ?

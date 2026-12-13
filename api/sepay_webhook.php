@@ -165,7 +165,7 @@ $txFingerprint = hash(
             : "AMT:{$transferAmount}|CNT:{$content}|DT:{$txDateDb}")
 );
 
-$recordPaidLedger = function (string $code, int $amount, int $expected, string $ref, string $cnt) use ($webhookSource): void {
+$recordPaidLedger = function (string $code, int $amount, int $expected, string $ref, string $cnt, string $txId = '') use ($webhookSource): void {
     $logDir = dirname(__DIR__) . '/logs';
     if (!is_dir($logDir)) {
         @mkdir($logDir, 0750, true);
@@ -181,6 +181,8 @@ $recordPaidLedger = function (string $code, int $amount, int $expected, string $
     }
     $cleanKey = str_replace(['-', ' '], '', strtoupper($code));
     $paidOrders[$cleanKey] = [
+        'id'             => $txId,
+        'tx_id'          => $txId,
         'code'           => $code,
         'clean_code'     => $cleanKey,
         'amount'         => $amount,
@@ -273,6 +275,7 @@ try {
     $auditAction    = 'WEBHOOK_UNMATCHED';
     $oldAuditVal    = null;
     $newAuditVal    = '';
+    $pendingPaidLedger = null;
 
     if (!$booking) {
         $mismatchReason = 'Sai nội dung chuyển khoản hoặc không tìm thấy mã đơn trong hệ thống';
@@ -338,7 +341,7 @@ try {
                 $resolvedAt     = date('Y-m-d H:i:s');
                 $auditAction    = 'WEBHOOK_MATCH';
                 $newAuditVal    = "Khớp đủ cọc " . number_format($newTotalPaid) . "đ ({$newPayStatus})";
-                $recordPaidLedger($bCode, $newTotalPaid, $targetDep, $referenceCode, $content);
+                $pendingPaidLedger = [$bCode, $newTotalPaid, $targetDep, $referenceCode, $content, $sepayTxId];
                 award_booking_loyalty_points($pdo, $booking);
             } else {
                 $isMonthlyBooking = (!empty($booking['weeks_count']) && (int)$booking['weeks_count'] > 1) || (!empty($booking['booking_mode']) && in_array($booking['booking_mode'], ['monthly', 'quarterly'], true));
@@ -354,7 +357,7 @@ try {
                 $mismatchReason = "Chuyển thừa " . number_format($newTotalPaid - $targetDep) . "đ so với tiền cọc quy định";
                 $auditAction    = 'WEBHOOK_OVERPAID';
                 $newAuditVal    = "Nhận " . number_format($newTotalPaid) . "đ ({$newPayStatus}) - {$mismatchReason}";
-                $recordPaidLedger($bCode, $newTotalPaid, $targetDep, $referenceCode, $content);
+                $pendingPaidLedger = [$bCode, $newTotalPaid, $targetDep, $referenceCode, $content, $sepayTxId];
                 award_booking_loyalty_points($pdo, $booking);
             }
         } elseif ($pStatus === 'Đã cọc 30%' || $pStatus === 'Đã cọc 60%' || stripos($pStatus, 'Đã cọc') !== false) {
@@ -444,6 +447,10 @@ try {
     $txRowId = (int)$pdo->lastInsertId();
 
     $pdo->commit();
+
+    if (is_array($pendingPaidLedger)) {
+        $recordPaidLedger(...$pendingPaidLedger);
+    }
 
     $isSandboxSource = ($webhookSource === 'sandbox');
     $auditActorName = $isSandboxSource ? 'SePay Webhook (Sandbox)' : 'SePay Webhook';

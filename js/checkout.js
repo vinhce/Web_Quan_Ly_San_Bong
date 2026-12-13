@@ -338,14 +338,8 @@ async function createInitialBookingRecord() {
 
     const qrImg = document.getElementById('sepay-qr-img');
     const qrLoading = document.getElementById('sepay-qr-loading');
-    if (qrImg) {
-      const bank = db.getBankInfo();
-      const sepayBank = bank.bankCode || 'MB';
-      const sepayAcc = bank.accountNumber || bank.accountNo || '0352313548';
-      const sepayAmt = (!isNaN(srvDeposit) && srvDeposit > 0) ? srvDeposit : 0;
-      const qrUrl = `https://qr.sepay.vn/img?bank=${encodeURIComponent(sepayBank)}&acc=${encodeURIComponent(sepayAcc)}&template=compact&amount=${sepayAmt}&des=${encodeURIComponent(generatedBookingCode)}`;
-      qrImg.src = qrUrl;
-      if (qrLoading) qrLoading.classList.add('hidden');
+    if (qrImg && qrLoading && !qrImg.getAttribute('src')) {
+      qrLoading.classList.remove('hidden');
     }
 
     try {
@@ -639,7 +633,13 @@ function renderCheckoutDetails(shouldLoadQR = true) {
           qrLoading.innerHTML = '<span class="text-amber-700 font-semibold w-full whitespace-normal text-center px-2">Không tải được ảnh QR. Vui lòng chuyển khoản thủ công theo STK bên cạnh.</span>';
         }
       };
-      qrImg.src = qrUrl;
+      if (qrImg.getAttribute('src') !== qrUrl) {
+        qrImg.src = qrUrl;
+      }
+      if (qrImg.complete && qrImg.naturalWidth > 0) {
+        qrImg.classList.remove('hidden');
+        if (qrLoading) qrLoading.classList.add('hidden');
+      }
     }
   }
 
@@ -808,6 +808,8 @@ function startSePayAutoListener(bookingCode) {
           isPaymentAlreadyConfirmed = true;
           stopSePayAutoListener();
           handleSePayPaymentSuccess(result);
+        } else if (result && result.underpaid === true) {
+          handleSePayUnderpaid(result);
         } else if (result && result.expired === true) {
           stopSePayAutoListener();
           handleExpiredCheckout(bookingCode, result.message);
@@ -827,7 +829,33 @@ function startSePayAutoListener(bookingCode) {
   sepayPollTimer = setInterval(runPoll, 2500);
 }
 
+function handleSePayUnderpaid(result) {
+  const badge = document.getElementById('payment-status-badge');
+  const text = document.getElementById('payment-status-text');
+  const paidAmt = Math.max(0, Number(result?.paidAmount || 0));
+  const expAmt = Math.max(0, Number(result?.expectedAmount || 0));
+  const missingAmt = Math.max(0, Number(result?.remainingDeposit ?? (expAmt - paidAmt)));
+  const fmt = window.SanBongApp?.formatVND || (n => Number(n || 0).toLocaleString('vi-VN') + 'đ');
+  const esc = window.SanBongApp?.escapeHTML || (s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])));
+
+  if (badge) {
+    badge.className = 'p-3 rounded-xl bg-amber-50 border-2 border-amber-400 text-amber-900 text-xs font-semibold flex items-start justify-center md:justify-start gap-2 shadow-sm';
+  }
+  if (text) {
+    const overduePrefix = result?.holdOverdue ? '⏰ <strong>Đã quá 15 phút giữ chỗ — </strong>' : '⚠️ ';
+    const codeLabel = esc(generatedBookingCode || result?.code || '');
+    text.innerHTML = `${overduePrefix}<strong>Chuyển thiếu tiền cọc!</strong> Đã nhận <strong>${esc(fmt(paidAmt))}</strong> / <strong>${esc(fmt(expAmt))}</strong>. Vui lòng chuyển bù thêm <strong class="text-rose-700">${esc(fmt(missingAmt))}</strong> với đúng nội dung <code>${codeLabel}</code> để hệ thống tự duyệt ngay.`;
+  }
+  if (result?.holdOverdue && countdownTimer) {
+    clearInterval(countdownTimer);
+    countdownTimer = null;
+    const timerEl = document.getElementById('countdown-timer');
+    if (timerEl) timerEl.textContent = '00:00';
+  }
+}
+
 function handleSePayPaymentSuccess(result) {
+  window._lastConfirmedPaymentStatus = String(result?.payment_status || '');
   const badge = document.getElementById('payment-status-badge');
   const text = document.getElementById('payment-status-text');
 
@@ -992,6 +1020,18 @@ async function confirmPayment(isAuto = false) {
           handleSePayPaymentSuccess(result);
           return;
         }
+        if (result && result.underpaid === true) {
+          handleSePayUnderpaid(result);
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = '✓ Tôi đã chuyển khoản thành công';
+          }
+          startSePayAutoListener(generatedBookingCode);
+          if (window.SanBongApp?.showToast) {
+            window.SanBongApp.showToast(result.message || 'Bạn đã chuyển thiếu tiền cọc. Vui lòng chuyển bù phần còn thiếu!', 'warning', 5000);
+          }
+          return;
+        }
         if (result && result.expired === true) {
           handleExpiredCheckout(generatedBookingCode, result.message);
           return;
@@ -1035,7 +1075,7 @@ async function confirmPayment(isAuto = false) {
   const weeks = Math.max(1, parseInt(currentDraft?.weeksCount, 10) || 1);
   const sysRate = Number(window._checkoutServerBooking?.depositRate || db?.getSystemConfig?.()?.depositRate || 30);
   const depPct = (weeks > 1 || currentDraft?.bookingMode === 'monthly') ? 60 : Math.max(10, Math.min(100, sysRate));
-  const payLabel = `Đã cọc ${depPct}%`;
+  const payLabel = window._lastConfirmedPaymentStatus || `Đã cọc ${depPct}%`;
   db.updateBookingStatus(generatedBookingCode, 'Đã xác nhận', payLabel);
 
   const bottleCost = Math.max(1, Number(window.SanBongApp?.SanBongDB?.getSystemConfig?.()?.loyaltyBottleCostPoints || db?.getSystemConfig?.()?.loyaltyBottleCostPoints) || 100);

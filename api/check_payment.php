@@ -51,6 +51,8 @@ try {
             $payStatus  = (string)($booking['payment_status'] ?? '');
             $bStatus    = (string)($booking['status'] ?? '');
 
+            $isPaidByStatus = in_array($payStatus, ['Đã cọc 30%', 'Đã cọc 60%', 'Đã cọc', 'Đã thanh toán đủ', 'Đã thanh toán 100%'], true) || (stripos($payStatus, 'Đã cọc') !== false);
+            $isPaidByAmount = ($depositAmt > 0 && $paidAmt >= $depositAmt);
             $isCancelledOrExpiredStatus = (
                 $bStatus === 'Đã hủy' ||
                 $bStatus === 'Khách chưa đến' ||
@@ -59,9 +61,17 @@ try {
             $isPastHold = (
                 !empty($booking['expires_at']) &&
                 strtotime((string)$booking['expires_at']) <= time() &&
+                $paidAmt <= 0 &&
+                !$isPaidByStatus
+            );
+            $isUnderpaidPastHold = (
+                !empty($booking['expires_at']) &&
+                strtotime((string)$booking['expires_at']) <= time() &&
+                $paidAmt > 0 &&
+                $depositAmt > 0 &&
                 $paidAmt < $depositAmt &&
-                !in_array($payStatus, ['Đã cọc 30%', 'Đã cọc 60%', 'Đã cọc', 'Đã thanh toán đủ', 'Đã thanh toán 100%'], true) &&
-                (stripos($payStatus, 'Đã cọc') === false)
+                !$isCancelledOrExpiredStatus &&
+                !$isPaidByStatus
             );
 
             if ($isCancelledOrExpiredStatus || $isPastHold) {
@@ -109,8 +119,6 @@ try {
                 ]);
             }
 
-            $isPaidByStatus = in_array($payStatus, ['Đã cọc 30%', 'Đã cọc 60%', 'Đã cọc', 'Đã thanh toán đủ', 'Đã thanh toán 100%'], true) || (stripos($payStatus, 'Đã cọc') !== false);
-            $isPaidByAmount = ($depositAmt > 0 && $paidAmt >= $depositAmt);
             if ($isPaidByStatus || $isPaidByAmount) {
                 json_response([
                     'success'        => true,
@@ -182,42 +190,6 @@ try {
                         ]);
                     }
 
-                    $txInfo = is_array($result['transaction'] ?? null) ? $result['transaction'] : [];
-                    $txSepayId = trim((string)($txInfo['id'] ?? $txInfo['transaction_id'] ?? $txInfo['tx_id'] ?? ''));
-                    $txRef     = trim((string)($txInfo['reference'] ?? $txInfo['reference_code'] ?? $txInfo['reference_number'] ?? $txInfo['referenceCode'] ?? ''));
-                    $txContent = trim((string)($txInfo['content'] ?? $txInfo['transaction_content'] ?? $freshBooking['code']));
-                    $txDateRaw = trim((string)($txInfo['date'] ?? $txInfo['paid_at'] ?? $txInfo['transaction_date'] ?? ''));
-                    $txDateTs  = $txDateRaw !== '' ? strtotime($txDateRaw) : false;
-                    $txDateDb  = $txDateTs ? date('Y-m-d H:i:s', $txDateTs) : date('Y-m-d H:i:s');
-                    $txAmount  = $receivedAmount > 0 ? $receivedAmount : $expectedAmount;
-                    $txFingerprint = hash(
-                        'sha256',
-                        $txSepayId !== ''
-                            ? "ID:{$txSepayId}"
-                            : ($txRef !== ''
-                                ? "REF:{$txRef}|AMT:{$txAmount}"
-                                : "AMT:{$txAmount}|CNT:{$txContent}|DT:{$txDateDb}")
-                    );
-                    $matchStatusTx = ($txAmount > $expectedAmount) ? 'overpaid' : 'matched';
-
-                    $insTx = $pdo->prepare("
-                        INSERT IGNORE INTO bank_transactions
-                            (sepay_tx_id, tx_fingerprint, reference_code, transaction_content, detected_booking_code, matched_booking_code, transfer_amount, expected_amount, match_status, transaction_date, created_at, resolved_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
-                    ");
-                    $insTx->execute([
-                        $txSepayId !== '' ? substr($txSepayId, 0, 80) : null,
-                        $txFingerprint,
-                        $txRef !== '' ? substr($txRef, 0, 100) : null,
-                        $txContent !== '' ? $txContent : $freshBooking['code'],
-                        $freshBooking['code'],
-                        $freshBooking['code'],
-                        $txAmount,
-                        $expectedAmount,
-                        $matchStatusTx,
-                        $txDateDb
-                    ]);
-
                     $alreadyConfirmed = in_array($freshPayStatus, ['Đã cọc 30%', 'Đã cọc 60%', 'Đã cọc', 'Đã thanh toán đủ', 'Đã thanh toán 100%'], true)
                         || (stripos($freshPayStatus, 'Đã cọc') !== false)
                         || ($freshDeposit > 0 && $currentPaid >= $freshDeposit);
@@ -226,6 +198,55 @@ try {
                         $newPaid = $currentPaid;
                         $newPaymentStatus = $freshPayStatus;
                     } else {
+                        $txInfo = is_array($result['transaction'] ?? null) ? $result['transaction'] : [];
+                        $txSepayId = trim((string)($txInfo['id'] ?? $txInfo['transaction_id'] ?? $txInfo['tx_id'] ?? ''));
+                        $txRef     = trim((string)($txInfo['reference'] ?? $txInfo['reference_code'] ?? $txInfo['reference_number'] ?? $txInfo['referenceCode'] ?? ''));
+                        $txContent = trim((string)($txInfo['content'] ?? $txInfo['transaction_content'] ?? $freshBooking['code']));
+                        $txDateRaw = trim((string)($txInfo['date'] ?? $txInfo['paid_at'] ?? $txInfo['transaction_date'] ?? ''));
+                        $txDateTs  = $txDateRaw !== '' ? strtotime($txDateRaw) : false;
+                        $txDateDb  = $txDateTs ? date('Y-m-d H:i:s', $txDateTs) : date('Y-m-d H:i:s');
+                        $txAmount  = $receivedAmount > 0 ? $receivedAmount : $expectedAmount;
+                        $txFingerprint = hash(
+                            'sha256',
+                            $txSepayId !== ''
+                                ? "ID:{$txSepayId}"
+                                : ($txRef !== ''
+                                    ? "REF:{$txRef}|AMT:{$txAmount}"
+                                    : "AMT:{$txAmount}|CNT:{$txContent}|DT:{$txDateDb}")
+                        );
+                        $refFingerprint = ($txRef !== '')
+                            ? hash('sha256', "REF:{$txRef}|AMT:{$txAmount}")
+                            : '';
+                        $dupTxStmt = $pdo->prepare("
+                            SELECT id FROM bank_transactions
+                            WHERE (? != '' AND sepay_tx_id = ?)
+                               OR tx_fingerprint = ?
+                               OR (? != '' AND tx_fingerprint = ?)
+                               OR (? != '' AND reference_code = ? AND transfer_amount = ? AND matched_booking_code IS NOT NULL)
+                            LIMIT 1 FOR UPDATE
+                        ");
+                        $dupTxStmt->execute([$txSepayId, $txSepayId, $txFingerprint, $refFingerprint, $refFingerprint, $txRef, $txRef, $txAmount]);
+                        if (!$dupTxStmt->fetchColumn()) {
+                            $matchStatusTx = ($txAmount > $expectedAmount) ? 'overpaid' : 'matched';
+                            $insTx = $pdo->prepare("
+                                INSERT IGNORE INTO bank_transactions
+                                    (sepay_tx_id, tx_fingerprint, reference_code, transaction_content, detected_booking_code, matched_booking_code, transfer_amount, expected_amount, match_status, transaction_date, created_at, resolved_at)
+                                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+                            ");
+                            $insTx->execute([
+                                $txSepayId !== '' ? substr($txSepayId, 0, 80) : null,
+                                $txFingerprint,
+                                $txRef !== '' ? substr($txRef, 0, 100) : null,
+                                $txContent !== '' ? $txContent : $freshBooking['code'],
+                                $freshBooking['code'],
+                                $freshBooking['code'],
+                                $txAmount,
+                                $expectedAmount,
+                                $matchStatusTx,
+                                $txDateDb
+                            ]);
+                        }
+
                         $targetAmount = $receivedAmount > 0 ? $receivedAmount : $expectedAmount;
                         $newPaid = max($currentPaid, $targetAmount);
                         $remainingAmount = max(0, (int)($freshBooking['total_price'] ?? 0) - $newPaid);
@@ -267,19 +288,32 @@ try {
 
     $currentPaid = $booking ? max(0, (int)($booking['paid_amount'] ?? 0)) : 0;
     $isUnderpaid = ($currentPaid > 0 && $expectedAmount > 0 && $currentPaid < $expectedAmount);
-    $defaultMsg = $isUnderpaid
-        ? ('Chuyển thiếu tiền cọc: đã nhận ' . number_format($currentPaid) . 'đ / ' . number_format($expectedAmount) . 'đ')
-        : ($result['message'] ?? 'Chưa nhận được giao dịch chuyển khoản');
+    $remainingDeposit = $isUnderpaid ? max(0, $expectedAmount - $currentPaid) : max(0, $expectedAmount);
+    $holdOverdue = !empty($isUnderpaidPastHold);
+    if ($isUnderpaid && $holdOverdue) {
+        $defaultMsg = 'Đã quá 15 phút giữ chỗ nhưng hệ thống đã ghi nhận bạn chuyển thiếu cọc ('
+            . number_format($currentPaid, 0, ',', '.') . 'đ / ' . number_format($expectedAmount, 0, ',', '.')
+            . 'đ). Vui lòng chuyển bù ngay ' . number_format($remainingDeposit, 0, ',', '.')
+            . 'đ đúng mã đơn hoặc liên hệ hotline để được giữ sân/hoàn tiền.';
+    } elseif ($isUnderpaid) {
+        $defaultMsg = 'Chuyển thiếu tiền cọc: đã nhận '
+            . number_format($currentPaid, 0, ',', '.') . 'đ / ' . number_format($expectedAmount, 0, ',', '.')
+            . 'đ (còn thiếu ' . number_format($remainingDeposit, 0, ',', '.') . 'đ).';
+    } else {
+        $defaultMsg = $result['message'] ?? 'Chưa nhận được giao dịch chuyển khoản';
+    }
 
     json_response([
-        'success'        => true,
-        'paid'           => false,
-        'underpaid'      => $isUnderpaid,
-        'code'           => $booking['code'] ?? $code,
-        'payment_status' => $booking['payment_status'] ?? 'Chờ thanh toán',
-        'paidAmount'     => $currentPaid,
-        'expectedAmount' => $expectedAmount,
-        'message'        => $defaultMsg
+        'success'          => true,
+        'paid'             => false,
+        'underpaid'        => $isUnderpaid,
+        'holdOverdue'      => $holdOverdue,
+        'code'             => $booking['code'] ?? $code,
+        'payment_status'   => $booking['payment_status'] ?? 'Chờ thanh toán',
+        'paidAmount'       => $currentPaid,
+        'expectedAmount'   => $expectedAmount,
+        'remainingDeposit' => $remainingDeposit,
+        'message'          => $defaultMsg
     ]);
 } catch (Throwable $e) {
     error_log("[CHECK PAYMENT ERROR] " . $e->getMessage());

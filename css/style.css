@@ -85,6 +85,7 @@ select.input-field.sm\:text-sm{font-size: 14px;}
 @media (min-width: 768px){.sb-breadcrumb-container{padding: 0 2rem;}
 }
 .sb-breadcrumb-container--narrow{max-width: 64rem;}
+.sb-breadcrumb-container--login{max-width: 68rem;}
 .sb-breadcrumb-container--medium{max-width: 56rem;}
 .sb-breadcrumb-container--wide{max-width: 1720px;}
 .sb-breadcrumb-container--xl{max-width: 1440px;}

@@ -22,7 +22,7 @@
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
   <link rel="alternate icon" type="image/x-icon" href="../favicon.ico">
   <link rel="apple-touch-icon" href="../favicon.svg">
-  <link rel="stylesheet" href="../css/site.min.css?v=20261211_v156">
+  <link rel="stylesheet" href="../css/site.min.css?v=20261213_v159">
 </head>
 <body class="min-h-screen flex flex-col justify-between antialiased">
 
@@ -39,13 +39,13 @@
   </header>
 
   <div class="sb-breadcrumb-bar">
-    <div id="app-breadcrumb-slot" class="sb-breadcrumb-container sb-breadcrumb-container--narrow"><!-- SEO_BREADCRUMB --></div>
+    <div id="app-breadcrumb-slot" class="sb-breadcrumb-container sb-breadcrumb-container--login"><!-- SEO_BREADCRUMB --></div>
   </div>
 
   <main class="flex-1 flex items-center justify-center p-4 md:p-8">
     <div class="w-full max-w-5xl grid grid-cols-1 md:grid-cols-2 ui-card overflow-hidden shadow-2xl border-slate-200">
 
-      <div class="bg-[#0F172A] p-6 sm:p-8 md:p-10 flex flex-col justify-between text-white relative overflow-hidden">
+      <div class="order-2 md:order-1 bg-[#0F172A] p-6 sm:p-8 md:p-10 flex flex-col justify-between text-white relative overflow-hidden">
         
         <div class="absolute inset-0 opacity-15 pointer-events-none">
           <div id="login-pitch-bg" class="w-full h-full"></div>
@@ -64,25 +64,28 @@
         </div>
 
         <div class="relative z-10 space-y-3 pt-6 border-t border-slate-800 text-xs sm:text-sm text-slate-300">
-          <div class="flex items-center gap-2">
-            <span class="text-[#4ADE80] font-bold">✓</span> Xem lịch trống theo thời gian thực <span id="login-pitch-count">hệ thống sân</span>
+          <div class="flex items-start gap-2">
+            <span class="text-[#4ADE80] font-bold shrink-0">✓</span>
+            <span>Xem lịch trống theo thời gian thực <strong id="login-pitch-count" class="font-semibold text-white">hệ thống sân</strong></span>
           </div>
-          <div class="flex items-center gap-2">
-            <span class="text-[#4ADE80] font-bold">✓</span> Quét VietQR cọc 30% (gói tháng 60%) đối soát tự động
+          <div class="flex items-start gap-2">
+            <span class="text-[#4ADE80] font-bold shrink-0">✓</span>
+            <span>Quét VietQR cọc 30% (gói tháng 60%) đối soát tự động</span>
           </div>
-          <div class="flex items-center gap-2">
-            <span class="text-[#4ADE80] font-bold">✓</span> Tích điểm nâng hạng đổi áo bib & nước uống
+          <div class="flex items-start gap-2">
+            <span class="text-[#4ADE80] font-bold shrink-0">✓</span>
+            <span>Tích điểm nâng hạng đổi nước suối miễn phí &amp; ưu đãi hội viên</span>
           </div>
         </div>
       </div>
 
-      <div class="p-6 sm:p-8 md:p-10 space-y-6 bg-white">
+      <div class="order-1 md:order-2 p-6 sm:p-8 md:p-10 space-y-6 bg-white">
         
         <div class="grid grid-cols-2 p-1.5 rounded-xl bg-[#F1F5F9] text-center text-sm font-bold">
-          <button type="button" id="tab-btn-login" onclick="switchAuthTab('login')" class="py-2.5 md:py-3 rounded-lg bg-white text-[#16A34A] shadow-sm transition-all font-bold">
+          <button type="button" id="tab-btn-login" onclick="switchAuthTab('login')" class="py-2.5 md:py-3 min-h-[44px] rounded-lg bg-white text-[#16A34A] shadow-sm transition-all font-bold">
             Đăng nhập
           </button>
-          <button type="button" id="tab-btn-register" onclick="switchAuthTab('register')" class="py-2.5 md:py-3 rounded-lg text-[#64748B] hover:text-[#0F172A] transition-all font-bold">
+          <button type="button" id="tab-btn-register" onclick="switchAuthTab('register')" class="py-2.5 md:py-3 min-h-[44px] rounded-lg text-[#64748B] hover:text-[#0F172A] transition-all font-bold">
             Đăng ký mới
           </button>
         </div>
@@ -92,11 +95,16 @@
         <form id="login-form" class="space-y-4 sm:space-y-5">
           <div>
             <label for="login-username" class="block text-xs sm:text-sm font-bold text-[#475569] uppercase tracking-wider mb-1.5">Số điện thoại</label>
-            <input type="text" id="login-username" autocomplete="username" class="input-field h-11 sm:h-12 px-4 text-sm md:text-base font-semibold" placeholder="Nhập số điện thoại (hoặc tài khoản quản trị)">
+            <input type="text" id="login-username" autocomplete="username" class="input-field h-11 sm:h-12 px-4 text-sm md:text-base font-semibold" placeholder="SĐT hoặc tài khoản quản trị">
           </div>
           <div>
             <label for="login-password" class="block text-xs sm:text-sm font-bold text-[#475569] uppercase tracking-wider mb-1.5">Mật khẩu</label>
-            <input type="password" id="login-password" autocomplete="current-password" class="input-field h-11 sm:h-12 px-4 text-sm md:text-base" placeholder="••••••••••">
+            <div class="relative">
+              <input type="password" id="login-password" autocomplete="current-password" class="input-field h-11 sm:h-12 pl-4 pr-11 text-sm md:text-base" placeholder="Nhập mật khẩu">
+              <button type="button" onclick="togglePasswordVisibility('login-password', this)" class="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:text-[#0F172A] hover:bg-slate-100 transition-colors" aria-label="Hiện mật khẩu" title="Hiện/ẩn mật khẩu">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
             <div class="flex justify-end mt-1.5">
               <a href="../forgot-password" id="forgot-password-link" class="text-xs sm:text-sm font-semibold text-[#16A34A] hover:text-[#15803D] hover:underline transition-colors">Quên mật khẩu?</a>
             </div>
@@ -118,7 +126,12 @@
           </div>
           <div>
             <label for="reg-password" class="block text-xs sm:text-sm font-bold text-[#475569] uppercase tracking-wider mb-1.5">Mật khẩu *</label>
-            <input type="password" id="reg-password" placeholder="••••••••••" class="input-field h-11 sm:h-12 px-4 text-sm md:text-base">
+            <div class="relative">
+              <input type="password" id="reg-password" autocomplete="new-password" placeholder="Tối thiểu 6 ký tự" class="input-field h-11 sm:h-12 pl-4 pr-11 text-sm md:text-base">
+              <button type="button" onclick="togglePasswordVisibility('reg-password', this)" class="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:text-[#0F172A] hover:bg-slate-100 transition-colors" aria-label="Hiện mật khẩu" title="Hiện/ẩn mật khẩu">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
           </div>
           <label class="flex items-start gap-2.5 text-xs sm:text-sm text-[#64748B] cursor-pointer">
             <input type="checkbox" id="reg-privacy-consent" class="w-4 h-4 text-[#16A34A] rounded focus:ring-[#16A34A] mt-0.5 shrink-0">
@@ -137,7 +150,7 @@
     © 2026 Sân Bóng Pro · Hệ thống quản lý đặt sân bóng đá tự động
   </footer>
 
-  <script defer src="../js/core.bundle.js?v=20261211_v157"></script>
-  <script defer src="../js/login.js?v=20261211_v156"></script>
+  <script defer src="../js/core.bundle.js?v=20261213_v159"></script>
+  <script defer src="../js/login.js?v=20261213_v159"></script>
 </body>
 </html>
