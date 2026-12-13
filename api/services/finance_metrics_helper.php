@@ -65,28 +65,38 @@ function finance_evaluate_booking_row(array $row): array {
     $payMethod = trim((string)($row['payment_method'] ?? 'VietQR Chuyển khoản'));
     $noteStr   = (string)($row['note'] ?? '');
 
-    $totPrice = max(0, (int)($row['total_price'] ?? 0));
-    $depAmt   = max(0, (int)($row['deposit_amount'] ?? 0));
-    $paidAmt  = max(0, (int)($row['paid_amount'] ?? 0));
-    $remCol   = isset($row['remaining_amount']) ? max(0, (int)$row['remaining_amount']) : 0;
+    $totPrice  = max(0, (int)($row['total_price'] ?? 0));
+    $depAmt    = max(0, (int)($row['deposit_amount'] ?? 0));
+    $paidAmt   = max(0, (int)($row['paid_amount'] ?? 0));
+    $remCol    = isset($row['remaining_amount']) ? max(0, (int)$row['remaining_amount']) : 0;
+    $refundSt  = trim((string)($row['refund_status'] ?? 'none'));
+    $refundAmt = max(0, (int)($row['refund_amount'] ?? 0));
+
+    $isPendingRefund = ($refundSt === 'pending') || (mb_stripos($payStatus, 'Chờ hoàn cọc') !== false);
+    $isDoneRefund    = ($refundSt === 'done') || (mb_stripos($payStatus, 'Đã hoàn cọc') !== false);
 
     $forfeitStatuses = ['Tịch thu cọc 30%', 'Phạt 50% cọc', 'Bảo lưu cọc 30%'];
 
     $isCancelledOrForfeit = (
         $bStatus === 'Đã hủy'
         || $bStatus === 'Khách chưa đến'
-        || in_array($payStatus, ['Đã hủy', 'Đã hoàn cọc 100%', 'Tịch thu cọc 30%', 'Phạt 50% cọc', 'Bảo lưu cọc 30%'], true)
+        || $isPendingRefund
+        || $isDoneRefund
+        || in_array($payStatus, ['Đã hủy', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%', 'Tịch thu cọc 30%', 'Phạt 50% cọc', 'Bảo lưu cọc 30%'], true)
     );
 
-    // 1. Đơn đã hủy hoàn toàn hoặc đã hoàn cọc 100%
+    // 1. Đơn đã hủy hoàn toàn, đang chờ hoàn cọc hoặc đã hoàn cọc
     if (
         $payStatus === 'Đã hủy'
-        || $payStatus === 'Đã hoàn cọc 100%'
+        || $isPendingRefund
+        || $isDoneRefund
         || ($bStatus === 'Đã hủy' && !in_array($payStatus, $forfeitStatuses, true))
     ) {
         return [
             'excluded'              => true,
             'isCancelled'           => true,
+            'isPendingRefund'       => $isPendingRefund,
+            'pendingRefundAmount'   => $isPendingRefund ? $refundAmt : 0,
             'isCompleted'           => false,
             'isMatchCounted'        => false,
             'isDepositConfirmed'    => false,

@@ -104,6 +104,8 @@ function report_compute_period_core(PDO $pdo, string $fromDate, string $toDate, 
     $totalBookingsCount      = count($bookingsRows);
     $completedBookingsCount  = 0;
     $cancelledBookingsCount  = 0;
+    $pendingRefundAmount     = 0;
+    $pendingRefundCount      = 0;
     $uncollectedRevenue      = 0;
     $uncollectedUpcoming     = 0;
     $uncollectedOverdue      = 0;
@@ -139,6 +141,10 @@ function report_compute_period_core(PDO $pdo, string $fromDate, string $toDate, 
         $depAmt    = max(0, (int)($row['deposit_amount'] ?? 0));
 
         $eval = finance_evaluate_booking_row($row);
+        if (!empty($eval['isPendingRefund'])) {
+            $pendingRefundCount++;
+            $pendingRefundAmount += (int)($eval['pendingRefundAmount'] ?? 0);
+        }
         if ($eval['isCancelled']) {
             $cancelledBookingsCount++;
         }
@@ -426,6 +432,8 @@ function report_compute_period_core(PDO $pdo, string $fromDate, string $toDate, 
         'totalBookings'           => $totalBookingsCount,
         'completedBookings'       => $completedBookingsCount,
         'cancelledBookings'       => $cancelledBookingsCount,
+        'pendingRefundAmount'     => $pendingRefundAmount,
+        'pendingRefundCount'      => $pendingRefundCount,
         'byType'                  => $byType,
         'byPitch'                 => array_values($byPitchMap),
         'dailyRevenue'            => array_values($dailyMap),
@@ -685,6 +693,7 @@ function handle_admin_finance_reports(string $action, string $method, PDO $pdo, 
                 ['Chưa thu (Đã đá chưa tất toán)', $core['uncollectedOverdue']],
                 ['Tổng chi phí vận hành', $core['totalExpenses']],
                 ['Lợi nhuận (Đã thu - Chi phí)', $core['netProfit']],
+                ['Tiền đang chờ hoàn cọc (trong kỳ)', $core['pendingRefundAmount']],
                 ['Cọc đã thu', $core['depositRevenue']],
                 ['Tiền sân còn lại đã thu', $core['remainingRevenue']],
                 ['Dịch vụ & nước (gồm quầy)', $core['servicesRevenue']],
@@ -719,6 +728,7 @@ function handle_admin_finance_reports(string $action, string $method, PDO $pdo, 
         fputcsv($out, ['Chưa thu - Đã đá chưa tất toán', $core['uncollectedOverdue']]);
         fputcsv($out, ['Tổng chi phí vận hành trong kỳ', $core['totalExpenses']]);
         fputcsv($out, ['Lợi nhuận (Đã thu - Chi phí)', $core['netProfit']]);
+        fputcsv($out, ['Tiền đang chờ hoàn cọc (trong kỳ)', $core['pendingRefundAmount']]);
         fputcsv($out, ['Tiền cọc đã thu', $core['depositRevenue']]);
         fputcsv($out, ['Tiền sân còn lại đã thu', $core['remainingRevenue']]);
         fputcsv($out, ['Doanh thu nước & dịch vụ (gồm bán lẻ quầy)', $core['servicesRevenue']]);
@@ -773,6 +783,18 @@ function handle_admin_finance_reports(string $action, string $method, PDO $pdo, 
     $byType['7']  = $byType['p7'];
     $byType['11'] = $byType['p11'];
 
+    $pendingRefundAllAmount = $core['pendingRefundAmount'];
+    $pendingRefundAllCount = $core['pendingRefundCount'];
+    try {
+        if (db_table_has_column($pdo, 'bookings', 'refund_status')) {
+            $prAll = $pdo->query("SELECT COUNT(*) AS cnt, COALESCE(SUM(refund_amount), 0) AS amt FROM bookings WHERE refund_status = 'pending'")->fetch(PDO::FETCH_ASSOC);
+            if ($prAll) {
+                $pendingRefundAllCount = (int)($prAll['cnt'] ?? 0);
+                $pendingRefundAllAmount = (int)($prAll['amt'] ?? 0);
+            }
+        }
+    } catch (Throwable $prex) {}
+
     $summary = [
         'recognizedRevenue'       => $core['recognizedRevenue'],
         'totalRevenue'            => $core['recognizedRevenue'],
@@ -780,6 +802,10 @@ function handle_admin_finance_reports(string $action, string $method, PDO $pdo, 
         'uncollectedRevenue'      => $core['uncollectedRevenue'],
         'uncollectedUpcoming'     => $core['uncollectedUpcoming'],
         'uncollectedOverdue'      => $core['uncollectedOverdue'],
+        'pendingRefundAmount'     => $core['pendingRefundAmount'],
+        'pendingRefundCount'      => $core['pendingRefundCount'],
+        'pendingRefundAllAmount'  => $pendingRefundAllAmount,
+        'pendingRefundAllCount'   => $pendingRefundAllCount,
         'pitchRecognizedRevenue'  => $core['pitchRecognizedRevenue'],
         'pitchCollectedRevenue'   => $core['pitchCollectedRevenue'],
         'totalExpenses'           => $core['totalExpenses'],
