@@ -59,6 +59,17 @@ function map_booking_row(array $item): array {
     $item['paymentMethod']       = $item['payment_method'] ?? $item['paymentMethod'] ?? 'VietQR Chuyển khoản';
     $item['cancelPolicyApplied'] = $item['cancel_policy_applied'] ?? $item['cancelPolicyApplied'] ?? null;
     $item['refundAmount']        = (int)($item['refund_amount'] ?? $item['refundAmount'] ?? 0);
+    $rawRefundAcc                = $item['refund_account_no'] ?? $item['refundAccountNo'] ?? null;
+    unset($item['refund_account_no'], $item['refundAccountNo']);
+    $item['refundStatus']        = $item['refund_status'] ?? $item['refundStatus'] ?? 'none';
+    $item['refundBankName']      = $item['refund_bank_name'] ?? $item['refundBankName'] ?? null;
+    $item['refundAccountMasked'] = function_exists('mask_refund_account_no')
+        ? mask_refund_account_no($rawRefundAcc)
+        : ($item['refundAccountMasked'] ?? '');
+    $item['refundAccountName']   = $item['refund_account_name'] ?? $item['refundAccountName'] ?? null;
+    $item['refundRequestedAt']   = $item['refund_requested_at'] ?? $item['refundRequestedAt'] ?? null;
+    $item['refundDoneAt']        = $item['refund_done_at'] ?? $item['refundDoneAt'] ?? null;
+    $item['refundTransferRef']   = $item['refund_transfer_ref'] ?? $item['refundTransferRef'] ?? null;
     $item['weeksCount']          = max(1, (int)($item['weeks_count'] ?? $item['weeksCount'] ?? 1));
     $item['bookingMode']         = $item['booking_mode'] ?? $item['bookingMode'] ?? 'single';
     $item['recurringScheduleId'] = !empty($item['recurring_schedule_id']) ? (int)$item['recurring_schedule_id'] : null;

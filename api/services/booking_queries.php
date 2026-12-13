@@ -138,7 +138,7 @@ function handle_booking_query(string $action, ?PDO $pdo): bool {
                                        LEFT JOIN time_slots ts ON ts.id = b.slot_id
                                        WHERE b.pitch_id IN ({$ph}) AND {$recurCond}
                                          AND b.status NOT IN ('Đã hủy', 'Khách chưa đến')
-                                         AND b.payment_status NOT IN ('Đã hủy', 'Tịch thu cọc 30%', 'Đã hoàn cọc 100%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc')
+                                         AND b.payment_status NOT IN ('Đã hủy', 'Tịch thu cọc 30%', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc')
                                        ORDER BY ts.start_time ASC, b.slot_id ASC");
                 $stmt->execute(array_merge($conflictIds, [$date, $date, $date]));
             } else {
@@ -147,7 +147,7 @@ function handle_booking_query(string $action, ?PDO $pdo): bool {
                                        LEFT JOIN time_slots ts ON ts.id = b.slot_id
                                        WHERE {$recurCond}
                                          AND b.status NOT IN ('Đã hủy', 'Khách chưa đến')
-                                         AND b.payment_status NOT IN ('Đã hủy', 'Tịch thu cọc 30%', 'Đã hoàn cọc 100%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc')
+                                         AND b.payment_status NOT IN ('Đã hủy', 'Tịch thu cọc 30%', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc')
                                        ORDER BY b.pitch_id ASC, ts.start_time ASC, b.slot_id ASC");
                 $stmt->execute([$date, $date, $date]);
             }

@@ -527,7 +527,7 @@ function check_and_send_match_reminders(PDO $pdo) {
         JOIN pitches p ON b.pitch_id = p.id
         WHERE b.booking_date IN (?, ?)
           AND b.status NOT IN ('Đã hủy', 'Hoàn thành', 'Đang đá', 'Khách chưa đến')
-          AND b.payment_status NOT IN ('Đã hủy', 'Đã hoàn cọc 100%', 'Tịch thu cọc 30%', 'Phạt 50% cọc', 'Bảo lưu cọc 30%')
+          AND b.payment_status NOT IN ('Đã hủy', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%', 'Tịch thu cọc 30%', 'Phạt 50% cọc', 'Bảo lưu cọc 30%')
           AND NOT EXISTS (
               SELECT 1 FROM notification_logs nl
               WHERE nl.booking_code = b.code AND nl.event_type = 'remind_match' AND nl.status = 'sent'

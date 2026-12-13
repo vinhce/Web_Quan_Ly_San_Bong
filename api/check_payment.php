@@ -56,7 +56,7 @@ try {
             $isCancelledOrExpiredStatus = (
                 $bStatus === 'Đã hủy' ||
                 $bStatus === 'Khách chưa đến' ||
-                in_array($payStatus, ['Đã hủy', 'Đã hoàn cọc 100%', 'Tịch thu cọc 30%', 'Phạt 50% cọc', 'Bảo lưu cọc 30%'], true)
+                in_array($payStatus, ['Đã hủy', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%', 'Tịch thu cọc 30%', 'Phạt 50% cọc', 'Bảo lưu cọc 30%'], true)
             );
             $isPastHold = (
                 !empty($booking['expires_at']) &&

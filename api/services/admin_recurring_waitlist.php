@@ -315,7 +315,7 @@ function handle_admin_recurring_waitlist(string $action, string $method, PDO $pd
                     SELECT code FROM bookings
                     WHERE pitch_id IN ({$wlPh}) AND booking_date = ? AND slot_id = ?
                       AND status NOT IN ('Đã hủy', 'Khách chưa đến')
-                      AND payment_status NOT IN ('Đã hủy', 'Tịch thu cọc 30%', 'Đã hoàn cọc 100%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc')
+                      AND payment_status NOT IN ('Đã hủy', 'Tịch thu cọc 30%', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc')
                     LIMIT 1 FOR UPDATE
                 ");
                 $busyStmt->execute(array_merge($wlConflictIds, [$wlRow['booking_date'], $wlRow['slot_id']]));

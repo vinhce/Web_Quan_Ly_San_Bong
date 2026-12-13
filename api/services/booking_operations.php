@@ -234,7 +234,13 @@ function handle_booking_operation(string $action, ?PDO $pdo, array $data): bool 
                 if ($pdo->inTransaction()) {
                     $pdo->rollBack();
                 }
-                json_error('Đơn đặt sân này không thể hủy do trạng thái hiện tại là: ' . $booking['status'], 400, 'ERR_INVALID_STATUS');
+                json_error('Đơn đặt sân này đã được hủy hoặc không thể hủy ở trạng thái hiện tại.', 409, 'ERR_ALREADY_CANCELLED');
+            }
+            if (!in_array((string)($booking['refund_status'] ?? 'none'), ['', 'none'], true)) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                json_error('Yêu cầu hoàn cọc cho đơn này đã được tạo trước đó.', 409, 'ERR_ALREADY_CANCELLED');
             }
 
             $sysSettings = get_system_settings_map($pdo);
@@ -245,25 +251,73 @@ function handle_booking_operation(string $action, ?PDO $pdo, array $data): bool 
             $cancelPolicyCode   = $eval['policy'];
             $paymentStatus      = $eval['payment_status'];
             $refundAmount       = $eval['refund_amount'];
+            $refundStatus       = $eval['refund_status'] ?? 'none';
             $refundFullHours    = $eval['refund_full_hours'];
             $refundPartialHours = $eval['refund_partial_hours'];
+
+            $payout = [
+                'method'       => 'none',
+                'bank_name'    => null,
+                'account_no'   => null,
+                'account_name' => null,
+            ];
+            if ($refundAmount > 0) {
+                $payout = normalize_and_validate_refund_payout($data);
+                if (empty($payout['ok'])) {
+                    if ($pdo->inTransaction()) {
+                        $pdo->rollBack();
+                    }
+                    json_error($payout['message'] ?? 'Thông tin nhận hoàn cọc không hợp lệ.', 400, $payout['ref_code'] ?? 'ERR_INVALID_REFUND_ACCOUNT');
+                }
+                $refundStatus = 'pending';
+            } else {
+                $refundStatus = 'none';
+            }
 
             if ($cancelPolicyCode === 'unpaid_free_cancel') {
                 $policyApplied = 'Hủy đơn chưa thanh toán cọc';
             } elseif ($cancelPolicyCode === 'refund_100') {
-                $policyApplied = "Hủy trước {$refundFullHours}h: Hoàn 100% số tiền đã thanh toán";
+                $policyApplied = "Hủy trước {$refundFullHours}h: Chờ hoàn 100% số tiền đã thanh toán";
             } elseif ($cancelPolicyCode === 'forfeit_50') {
-                $policyApplied = "Hủy trước {$refundPartialHours}h - {$refundFullHours}h: Hoàn 50% số tiền đã thanh toán (Phạt 50%)";
+                $policyApplied = "Hủy trước {$refundPartialHours}h - {$refundFullHours}h: Chờ hoàn 50% số tiền đã thanh toán";
             } else {
                 $policyApplied = "Hủy sát giờ dưới {$refundPartialHours}h: Không hoàn tiền theo quy định";
             }
 
-            $upd = $pdo->prepare("UPDATE bookings SET status = 'Đã hủy', payment_status = ?, remaining_amount = 0, cancel_policy_applied = ?, refund_amount = ?, note = CONCAT(IFNULL(note,''), ' [Hủy lúc: ', NOW(), ' - ', ?, ']') WHERE id = ?");
-            $upd->execute([$paymentStatus, $cancelPolicyCode, $refundAmount, $reason, (int)$booking['id']]);
+            $hasRefundCols = function_exists('refund_has_columns') && refund_has_columns($pdo);
+            if ($hasRefundCols) {
+                $reqAt = ($refundAmount > 0) ? date('Y-m-d H:i:s') : null;
+                $upd = $pdo->prepare("UPDATE bookings SET status = 'Đã hủy', payment_status = ?, remaining_amount = 0, cancel_policy_applied = ?, refund_amount = ?, refund_status = ?, refund_bank_name = ?, refund_account_no = ?, refund_account_name = ?, refund_requested_at = ?, note = CONCAT(IFNULL(note,''), ' [Hủy lúc: ', NOW(), ' - ', ?, ']') WHERE id = ? AND status NOT IN ('Đã hủy', 'Khách chưa đến')");
+                $upd->execute([
+                    $paymentStatus,
+                    $cancelPolicyCode,
+                    $refundAmount,
+                    $refundStatus,
+                    $payout['bank_name'],
+                    $payout['account_no'],
+                    $payout['account_name'],
+                    $reqAt,
+                    $reason,
+                    (int)$booking['id']
+                ]);
+            } else {
+                $upd = $pdo->prepare("UPDATE bookings SET status = 'Đã hủy', payment_status = ?, remaining_amount = 0, cancel_policy_applied = ?, refund_amount = ?, note = CONCAT(IFNULL(note,''), ' [Hủy lúc: ', NOW(), ' - ', ?, ']') WHERE id = ? AND status NOT IN ('Đã hủy', 'Khách chưa đến')");
+                $upd->execute([$paymentStatus, $cancelPolicyCode, $refundAmount, $reason, (int)$booking['id']]);
+            }
+            if ($upd->rowCount() < 1) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                json_error('Đơn đặt sân này vừa được xử lý hủy trước đó.', 409, 'ERR_ALREADY_CANCELLED');
+            }
 
             restore_booking_resources_on_cancel($pdo, $booking, true);
 
-            write_audit_log($pdo, 'EARLY_CANCEL', $booking['code'], $booking['status'], 'Đã hủy (' . $paymentStatus . ')', $currentUser);
+            $maskedAcc = function_exists('mask_refund_account_no') ? mask_refund_account_no($payout['account_no']) : '';
+            $auditRefundDetail = ($refundAmount > 0)
+                ? (" | Chờ hoàn " . number_format($refundAmount) . "đ qua " . ($payout['bank_name'] ?? 'Tiền mặt') . ($maskedAcc !== '' ? " ({$maskedAcc})" : ''))
+                : '';
+            write_audit_log($pdo, 'EARLY_CANCEL', $booking['code'], $booking['status'], 'Đã hủy (' . $paymentStatus . ')' . $auditRefundDetail, $currentUser);
             $pdo->commit();
 
             if (function_exists('send_telegram_notification')) {
@@ -292,13 +346,17 @@ function handle_booking_operation(string $action, ?PDO $pdo, array $data): bool 
 
             json_response([
                 'success' => true,
-                'message' => 'Hủy đơn thành công! ' . $policyApplied . ($refundAmount > 0 ? (' (Số tiền hoàn dự kiến: ' . number_format($refundAmount, 0, ',', '.') . 'đ)') : ''),
+                'message' => 'Hủy đơn thành công! ' . $policyApplied . ($refundAmount > 0 ? (' (Yêu cầu hoàn ' . number_format($refundAmount, 0, ',', '.') . 'đ đang chờ chủ sân duyệt và chuyển khoản trong 24 giờ)') : ''),
                 'data'    => [
-                    'code'           => $booking['code'],
-                    'status'         => 'Đã hủy',
-                    'payment_status' => $paymentStatus,
-                    'refund_amount'  => $refundAmount,
-                    'policy_applied' => $policyApplied
+                    'code'                  => $booking['code'],
+                    'status'                => 'Đã hủy',
+                    'payment_status'        => $paymentStatus,
+                    'refund_amount'         => $refundAmount,
+                    'refund_status'         => $refundStatus,
+                    'refund_bank_name'      => $payout['bank_name'],
+                    'refund_account_masked' => $maskedAcc,
+                    'refund_account_name'   => $payout['account_name'],
+                    'policy_applied'        => $policyApplied
                 ]
             ]);
         } catch (Throwable $e) {
@@ -437,7 +495,7 @@ function handle_booking_operation(string $action, ?PDO $pdo, array $data): bool 
                 SELECT code FROM bookings
                 WHERE pitch_id IN ({$restorePh}) AND booking_date = ? AND slot_id = ? AND code <> ?
                   AND status NOT IN ('Đã hủy', 'Khách chưa đến')
-                  AND payment_status NOT IN ('Đã hủy', 'Tịch thu cọc 30%', 'Đã hoàn cọc 100%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc')
+                  AND payment_status NOT IN ('Đã hủy', 'Tịch thu cọc 30%', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc')
                 LIMIT 1 FOR UPDATE
             ");
             $dupStmt->execute(array_merge($restoreConflictIds, [$oldRow['booking_date'], $oldRow['slot_id'], $code]));

@@ -65,7 +65,7 @@ function booking_conflict_query_sql(int $pitchCount = 1): string {
               AND TIME(requested_slot.start_time) < TIME(occupied_slot.end_time)
               AND b.code <> ?
               AND b.status NOT IN ('Đã hủy', 'Khách chưa đến')
-              AND b.payment_status NOT IN ('Đã hủy', 'Tịch thu cọc 30%', 'Đã hoàn cọc 100%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc')
+              AND b.payment_status NOT IN ('Đã hủy', 'Tịch thu cọc 30%', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc')
             LIMIT 1";
 }
 
@@ -132,7 +132,7 @@ function find_maintenance_affected_bookings(PDO $pdo, string $pitchId, string $s
             WHERE pitch_id IN ({$ph})
               AND booking_date BETWEEN ? AND ?
               AND status NOT IN ('Đã hủy', 'Khách chưa đến', 'Hoàn thành')
-              AND payment_status NOT IN ('Đã hủy', 'Tịch thu cọc 30%', 'Đã hoàn cọc 100%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc')
+              AND payment_status NOT IN ('Đã hủy', 'Tịch thu cọc 30%', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc')
             ORDER BY booking_date ASC, slot_time ASC
         ");
         $stmt->execute(array_merge($conflictIds, [$startDate, $endDate]));

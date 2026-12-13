@@ -3,6 +3,7 @@
 defined('SANBONG_ADMIN_ROUTER') or define('SANBONG_ADMIN_ROUTER', true);
 require_once __DIR__ . '/security_helper.php';
 require_once __DIR__ . '/notification_helper.php';
+require_once __DIR__ . '/services/cancellation_helper.php';
 require_once __DIR__ . '/services/admin_bookings_manage.php';
 require_once __DIR__ . '/services/admin_staff_vouchers.php';
 require_once __DIR__ . '/services/totp_turnstile_helper.php';
@@ -73,6 +74,17 @@ function admin_map_booking(array $b): array {
     $b['paymentMethod']       = $b['payment_method'] ?? $b['paymentMethod'] ?? 'VietQR Chuyển khoản';
     $b['cancelPolicyApplied'] = $b['cancel_policy_applied'] ?? $b['cancelPolicyApplied'] ?? null;
     $b['refundAmount']        = (int)($b['refund_amount'] ?? $b['refundAmount'] ?? 0);
+    $rawRefundAcc             = $b['refund_account_no'] ?? $b['refundAccountNo'] ?? null;
+    unset($b['refund_account_no'], $b['refundAccountNo']);
+    $b['refundStatus']        = $b['refund_status'] ?? $b['refundStatus'] ?? 'none';
+    $b['refundBankName']      = $b['refund_bank_name'] ?? $b['refundBankName'] ?? null;
+    $b['refundAccountMasked'] = function_exists('mask_refund_account_no')
+        ? mask_refund_account_no($rawRefundAcc)
+        : ($b['refundAccountMasked'] ?? '');
+    $b['refundAccountName']   = $b['refund_account_name'] ?? $b['refundAccountName'] ?? null;
+    $b['refundRequestedAt']   = $b['refund_requested_at'] ?? $b['refundRequestedAt'] ?? null;
+    $b['refundDoneAt']        = $b['refund_done_at'] ?? $b['refundDoneAt'] ?? null;
+    $b['refundTransferRef']   = $b['refund_transfer_ref'] ?? $b['refundTransferRef'] ?? null;
     $b['weeksCount']          = max(1, (int)($b['weeks_count'] ?? $b['weeksCount'] ?? 1));
     $b['bookingMode']         = $b['booking_mode'] ?? $b['bookingMode'] ?? 'single';
     $b['recurringScheduleId'] = !empty($b['recurring_schedule_id']) ? (int)$b['recurring_schedule_id'] : null;
@@ -479,7 +491,7 @@ try {
                 FROM bookings
                 WHERE booking_date BETWEEN ? AND ?
                   AND status NOT IN ('Đã hủy', 'Khách chưa đến')
-                  AND payment_status NOT IN ('Đã hủy', 'Đã hoàn cọc 100%')
+                  AND payment_status NOT IN ('Đã hủy', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%')
                 GROUP BY booking_date
             ");
             $wStmt->execute([$start7, $today]);

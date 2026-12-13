@@ -35,30 +35,166 @@ function evaluate_cancellation_policy(array $bookingRow, array $settings = []): 
         $policy = 'unpaid_free_cancel';
         $payStatus = 'Đã hủy';
         $refundAmount = 0;
+        $refundStatus = 'none';
     } elseif ($hoursBeforeMatch >= $refundFullHours) {
         $policy = 'refund_100';
-        $payStatus = 'Đã hoàn cọc 100%';
+        $payStatus = 'Chờ hoàn cọc 100%';
         $refundAmount = $paidBase;
+        $refundStatus = 'pending';
     } elseif ($hoursBeforeMatch >= $refundPartialHours) {
         $policy = 'forfeit_50';
-        $payStatus = 'Phạt 50% cọc';
+        $payStatus = 'Chờ hoàn cọc 50%';
         $refundAmount = (int)round($paidBase * 0.5);
+        $refundStatus = 'pending';
     } else {
         $policy = 'forfeit_100';
         $payStatus = 'Tịch thu cọc 30%';
         $refundAmount = 0;
+        $refundStatus = 'none';
     }
 
     return [
         'policy'               => $policy,
         'payment_status'       => $payStatus,
         'refund_amount'        => $refundAmount,
+        'refund_status'        => $refundStatus,
         'paid_base'            => $paidBase,
         'hours_before_match'   => $hoursBeforeMatch,
         'refund_full_hours'    => $refundFullHours,
         'refund_partial_hours' => $refundPartialHours,
         'match_start'          => $matchStartStr,
     ];
+}
+
+function refund_supported_banks(): array {
+    return [
+        'MB'         => ['code' => 'MB', 'name' => 'MBBank (Quân Đội)', 'aliases' => ['mb', 'mbbank', 'mb bank', 'quan doi']],
+        'VCB'        => ['code' => 'VCB', 'name' => 'Vietcombank', 'aliases' => ['vcb', 'vietcombank']],
+        'TCB'        => ['code' => 'TCB', 'name' => 'Techcombank', 'aliases' => ['tcb', 'techcombank']],
+        'BIDV'       => ['code' => 'BIDV', 'name' => 'BIDV', 'aliases' => ['bidv']],
+        'ICB'        => ['code' => 'ICB', 'name' => 'VietinBank', 'aliases' => ['icb', 'vietinbank', 'ctg']],
+        'ACB'        => ['code' => 'ACB', 'name' => 'ACB (Á Châu)', 'aliases' => ['acb']],
+        'VPB'        => ['code' => 'VPB', 'name' => 'VPBank', 'aliases' => ['vpb', 'vpbank']],
+        'TPB'        => ['code' => 'TPB', 'name' => 'TPBank', 'aliases' => ['tpb', 'tpbank']],
+        'STB'        => ['code' => 'STB', 'name' => 'Sacombank', 'aliases' => ['stb', 'sacombank']],
+        'HDB'        => ['code' => 'HDB', 'name' => 'HDBank', 'aliases' => ['hdb', 'hdbank']],
+        'VIB'        => ['code' => 'VIB', 'name' => 'VIB', 'aliases' => ['vib']],
+        'SHB'        => ['code' => 'SHB', 'name' => 'SHB', 'aliases' => ['shb']],
+        'MSB'        => ['code' => 'MSB', 'name' => 'MSB (Hàng Hải)', 'aliases' => ['msb']],
+        'OCB'        => ['code' => 'OCB', 'name' => 'OCB (Phương Đông)', 'aliases' => ['ocb']],
+        'VBA'        => ['code' => 'VBA', 'name' => 'Agribank', 'aliases' => ['vba', 'agribank']],
+        'EIB'        => ['code' => 'EIB', 'name' => 'Eximbank', 'aliases' => ['eib', 'eximbank']],
+        'LPB'        => ['code' => 'LPB', 'name' => 'LPBank', 'aliases' => ['lpb', 'lpbank', 'lienvietpostbank']],
+        'SEAB'       => ['code' => 'SEAB', 'name' => 'SeABank', 'aliases' => ['seab', 'seabank']],
+        'CAKE'       => ['code' => 'CAKE', 'name' => 'CAKE by VPBank', 'aliases' => ['cake']],
+        'TIMO'       => ['code' => 'TIMO', 'name' => 'Timo by BVBank', 'aliases' => ['timo']],
+    ];
+}
+
+function refund_resolve_vietqr_bank_id(string $bankName): string {
+    $clean = trim($bankName);
+    if ($clean === '') {
+        return '';
+    }
+    $lower = mb_strtolower($clean, 'UTF-8');
+    foreach (refund_supported_banks() as $code => $info) {
+        if (strcasecmp($clean, $code) === 0 || mb_strtolower($info['name'], 'UTF-8') === $lower) {
+            return $code;
+        }
+        foreach ($info['aliases'] as $alias) {
+            if ($lower === $alias || mb_strpos($lower, $alias) !== false) {
+                return $code;
+            }
+        }
+    }
+    return strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $clean));
+}
+
+function mask_refund_account_no(?string $accountNo): string {
+    $acc = preg_replace('/\s+/', '', trim((string)$accountNo));
+    if ($acc === '') {
+        return '';
+    }
+    $len = strlen($acc);
+    if ($len <= 4) {
+        return str_repeat('*', $len);
+    }
+    return str_repeat('*', $len - 4) . substr($acc, -4);
+}
+
+function normalize_and_validate_refund_payout(array $data): array {
+    $methodRaw = strtolower(trim((string)($data['refund_method'] ?? $data['refundMethod'] ?? '')));
+    $rawBank = sanitize_string((string)($data['refund_bank_name'] ?? $data['refundBankName'] ?? ''), 80);
+    $rawAcc  = preg_replace('/\s+/', '', trim((string)($data['refund_account_no'] ?? $data['refundAccountNo'] ?? '')));
+    $rawHolder = sanitize_string((string)($data['refund_account_name'] ?? $data['refundAccountName'] ?? ''), 100);
+
+    if ($methodRaw === 'cash' || mb_strtolower($rawBank, 'UTF-8') === 'tiền mặt tại quầy') {
+        return [
+            'ok'           => true,
+            'method'       => 'cash',
+            'bank_name'    => 'Tiền mặt tại quầy',
+            'account_no'   => null,
+            'account_name' => null,
+        ];
+    }
+
+    if ($rawBank === '') {
+        return [
+            'ok'       => false,
+            'message'  => 'Vui lòng chọn ngân hàng nhận hoàn cọc hoặc chọn Nhận lại tiền mặt tại quầy.',
+            'ref_code' => 'ERR_REFUND_BANK_REQUIRED',
+        ];
+    }
+    if (!preg_match('/^\d{6,20}$/', $rawAcc)) {
+        return [
+            'ok'       => false,
+            'message'  => 'Số tài khoản nhận hoàn cọc phải là chữ số, độ dài từ 6 đến 20 ký tự.',
+            'ref_code' => 'ERR_INVALID_REFUND_ACCOUNT',
+        ];
+    }
+    if (mb_strlen($rawHolder, 'UTF-8') < 2) {
+        return [
+            'ok'       => false,
+            'message'  => 'Vui lòng nhập họ tên chủ tài khoản nhận hoàn cọc.',
+            'ref_code' => 'ERR_REFUND_HOLDER_REQUIRED',
+        ];
+    }
+
+    return [
+        'ok'           => true,
+        'method'       => 'bank',
+        'bank_name'    => $rawBank,
+        'account_no'   => $rawAcc,
+        'account_name' => mb_strtoupper($rawHolder, 'UTF-8'),
+    ];
+}
+
+function refund_build_vietqr_url(?string $bankName, ?string $accountNo, ?string $accountName, int $amount, string $bookingCode): ?string {
+    $bank = trim((string)$bankName);
+    $acc  = preg_replace('/\s+/', '', trim((string)$accountNo));
+    if ($bank === '' || mb_strtolower($bank, 'UTF-8') === 'tiền mặt tại quầy' || $acc === '' || $amount <= 0) {
+        return null;
+    }
+    $bankId = refund_resolve_vietqr_bank_id($bank);
+    if ($bankId === '') {
+        return null;
+    }
+    $addInfo = 'HOAN COC ' . preg_replace('/[^A-Za-z0-9\-_]/', '', $bookingCode);
+    $url = 'https://img.vietqr.io/image/' . rawurlencode($bankId) . '-' . rawurlencode($acc) . '-compact2.png'
+        . '?amount=' . $amount
+        . '&addInfo=' . rawurlencode($addInfo);
+    $holder = trim((string)$accountName);
+    if ($holder !== '') {
+        $url .= '&accountName=' . rawurlencode($holder);
+    }
+    return $url;
+}
+
+function refund_has_columns(?PDO $pdo): bool {
+    if (!$pdo) {
+        return false;
+    }
+    return db_table_has_column($pdo, 'bookings', 'refund_status');
 }
 
 /**

@@ -92,7 +92,7 @@ try {
                 SELECT DISTINCT b.pitch_id, b.slot_id
                 FROM bookings b
                 WHERE b.status NOT IN ('Đã hủy', 'Khách chưa đến')
-                  AND b.payment_status NOT IN ('Đã hủy', 'Tịch thu cọc 30%', 'Đã hoàn cọc 100%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc')
+                  AND b.payment_status NOT IN ('Đã hủy', 'Tịch thu cọc 30%', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc')
                   AND (
                     b.paid_amount > 0
                     OR b.status IN ('Đã xác nhận', 'Đang đá', 'Hoàn thành', 'completed', 'Đã đá - chưa tất toán')

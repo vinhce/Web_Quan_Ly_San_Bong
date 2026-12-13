@@ -181,7 +181,7 @@ function shift_build_detail_payload(PDO $pdo, array $shift): array {
         FROM bookings
         WHERE created_at >= ? AND created_at <= ?
           AND status != 'Đã hủy'
-          AND payment_status NOT IN ('Đã hủy', 'Đã hoàn cọc 100%')
+          AND payment_status NOT IN ('Đã hủy', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%')
           AND payment_method LIKE '%Tiền mặt%'
           AND payment_method NOT LIKE '%Chưa cọc%'
           AND {$walkinCond}
@@ -194,7 +194,7 @@ function shift_build_detail_payload(PDO $pdo, array $shift): array {
         $amt = 0;
         if ($paid > 0) {
             $amt = min($paid, max($dep, 0));
-        } elseif ($dep > 0 && !in_array($wr['payment_status'] ?? '', ['Chờ duyệt cọc', 'Chờ cọc 30%', 'Đã hủy', 'Đã hoàn cọc 100%'], true)) {
+        } elseif ($dep > 0 && !in_array($wr['payment_status'] ?? '', ['Chờ duyệt cọc', 'Chờ cọc 30%', 'Đã hủy', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%'], true)) {
             $amt = $dep;
         }
         if ($amt > 0) {

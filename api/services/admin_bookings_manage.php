@@ -38,11 +38,14 @@ function handle_admin_update_payment(PDO $pdo, array $data, string $method, arra
 
     $allowedStatuses = [
         'Chờ duyệt cọc', 'Đã cọc 30%', 'Đã cọc 60%', 'Đã cọc', 'Đã thanh toán đủ', 'Đã thanh toán 100%',
-        'Đã hoàn cọc 100%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc', 'Đã hủy',
+        'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc', 'Đã hủy',
         'Tịch thu cọc 30%', 'Chưa cọc (Khách quen)', 'completed', 'Hoàn thành'
     ];
     if (!in_array($status, $allowedStatuses, true)) {
         json_response(['success' => false, 'message' => 'Trạng thái thanh toán không hợp lệ.'], 400);
+    }
+    if (in_array($status, ['Đã hoàn cọc 100%', 'Đã hoàn cọc 50%'], true)) {
+        json_error('Vui lòng xác nhận hoàn cọc tại mục Danh sách Chờ hoàn cọc kèm mã giao dịch chuyển khoản.', 400, 'ERR_USE_CONFIRM_REFUND');
     }
 
     $pdo->beginTransaction();
@@ -129,15 +132,17 @@ function handle_admin_update_payment(PDO $pdo, array $data, string $method, arra
             $stmt->execute([$approvedPayLabel, $nextBookingStatus, $oldCash, $oldTransfer, $noteAdd, $code]);
             award_booking_loyalty_points($pdo, $oldRow);
             $status = $approvedPayLabel;
-        } elseif ($status === 'Đã hoàn cọc 100%') {
-            $stmt = $pdo->prepare("UPDATE bookings SET payment_status = ?, status = 'Đã hủy', remaining_amount = 0, cancel_policy_applied = 'refund_100', refund_amount = GREATEST(paid_amount, deposit_amount) WHERE code = ?");
-            $stmt->execute([$status, $code]);
+        } elseif ($status === 'Chờ hoàn cọc 100%') {
+            $reqAt = date('Y-m-d H:i:s');
+            $stmt = $pdo->prepare("UPDATE bookings SET payment_status = ?, status = 'Đã hủy', remaining_amount = 0, cancel_policy_applied = 'refund_100', refund_amount = GREATEST(paid_amount, deposit_amount), refund_status = 'pending', refund_requested_at = COALESCE(refund_requested_at, ?) WHERE code = ?");
+            $stmt->execute([$status, $reqAt, $code]);
             if (!$isTerminalStatus) {
                 restore_booking_resources_on_cancel($pdo, $oldRow, true);
             }
-        } elseif ($status === 'Phạt 50% cọc') {
-            $stmt = $pdo->prepare("UPDATE bookings SET payment_status = ?, status = 'Đã hủy', remaining_amount = 0, cancel_policy_applied = 'forfeit_50', refund_amount = ROUND(GREATEST(paid_amount, deposit_amount) * 0.5) WHERE code = ?");
-            $stmt->execute([$status, $code]);
+        } elseif ($status === 'Chờ hoàn cọc 50%' || $status === 'Phạt 50% cọc') {
+            $reqAt = date('Y-m-d H:i:s');
+            $stmt = $pdo->prepare("UPDATE bookings SET payment_status = 'Chờ hoàn cọc 50%', status = 'Đã hủy', remaining_amount = 0, cancel_policy_applied = 'forfeit_50', refund_amount = ROUND(GREATEST(paid_amount, deposit_amount) * 0.5), refund_status = 'pending', refund_requested_at = COALESCE(refund_requested_at, ?) WHERE code = ?");
+            $stmt->execute([$reqAt, $code]);
             if (!$isTerminalStatus) {
                 restore_booking_resources_on_cancel($pdo, $oldRow, true);
             }
@@ -604,7 +609,7 @@ function handle_admin_manage_booking(PDO $pdo, array $data, string $method, arra
                 $refundAmount  = 0;
             } elseif ($requestedPolicy === 'refund_100') {
                 $appliedPolicy = 'refund_100';
-                $payStatus     = 'Đã hoàn cọc 100%';
+                $payStatus     = 'Chờ hoàn cọc 100%';
                 $refundAmount  = $paidBase;
             } elseif ($requestedPolicy === 'reserve') {
                 $appliedPolicy = 'reserve';
@@ -612,7 +617,7 @@ function handle_admin_manage_booking(PDO $pdo, array $data, string $method, arra
                 $refundAmount  = 0;
             } elseif ($requestedPolicy === 'forfeit_50') {
                 $appliedPolicy = 'forfeit_50';
-                $payStatus     = 'Phạt 50% cọc';
+                $payStatus     = 'Chờ hoàn cọc 50%';
                 $refundAmount  = (int)round($paidBase * 0.5);
             } elseif ($requestedPolicy === 'forfeit_100') {
                 $appliedPolicy = 'forfeit_100';
@@ -635,8 +640,8 @@ function handle_admin_manage_booking(PDO $pdo, array $data, string $method, arra
             $policyNoteMap = [
                 'unpaid_free_cancel'   => 'Chưa thanh toán cọc',
                 'unpaid_noshow_cancel' => 'Quá giờ chưa cọc',
-                'refund_100'           => 'Hoàn cọc 100%',
-                'forfeit_50'           => 'Phạt 50% cọc',
+                'refund_100'           => 'Chờ hoàn cọc 100%',
+                'forfeit_50'           => 'Chờ hoàn cọc 50%',
                 'forfeit_100'          => 'Không hoàn cọc',
                 'reserve'              => 'Bảo lưu cọc',
             ];
@@ -645,8 +650,29 @@ function handle_admin_manage_booking(PDO $pdo, array $data, string $method, arra
                 ? " [Quá 15p khách chưa đến - Đã nhả sân trống: {$reason}]"
                 : " [Hủy trước hạn ({$policyNoteLabel}, hoàn " . number_format($refundAmount) . "đ) - {$payStatus}: {$reason}]";
 
-            $stmt = $pdo->prepare("UPDATE bookings SET status = ?, payment_status = ?, remaining_amount = 0, cancel_policy_applied = ?, refund_amount = ?, note = CONCAT(IFNULL(note,''), ?) WHERE code = ?");
-            $stmt->execute([$targetStatus, $payStatus, $appliedPolicy, $refundAmount, $noteAdd, $code]);
+            $refundStatusVal = ($refundAmount > 0 && $targetStatus === 'Đã hủy') ? 'pending' : 'none';
+            $refundReqAtVal = ($refundStatusVal === 'pending') ? date('Y-m-d H:i:s') : null;
+            $refundBankVal = null;
+            $refundAccVal = null;
+            $refundHolderVal = null;
+            if ($refundStatusVal === 'pending') {
+                $payoutTry = normalize_and_validate_refund_payout($data);
+                if (!empty($payoutTry['ok'])) {
+                    $refundBankVal = $payoutTry['bank_name'];
+                    $refundAccVal = $payoutTry['account_no'];
+                    $refundHolderVal = $payoutTry['account_name'];
+                } else {
+                    $refundBankVal = 'Tiền mặt tại quầy';
+                }
+            }
+
+            if (function_exists('refund_has_columns') && refund_has_columns($pdo)) {
+                $stmt = $pdo->prepare("UPDATE bookings SET status = ?, payment_status = ?, remaining_amount = 0, cancel_policy_applied = ?, refund_amount = ?, refund_status = ?, refund_bank_name = ?, refund_account_no = ?, refund_account_name = ?, refund_requested_at = ?, note = CONCAT(IFNULL(note,''), ?) WHERE code = ?");
+                $stmt->execute([$targetStatus, $payStatus, $appliedPolicy, $refundAmount, $refundStatusVal, $refundBankVal, $refundAccVal, $refundHolderVal, $refundReqAtVal, $noteAdd, $code]);
+            } else {
+                $stmt = $pdo->prepare("UPDATE bookings SET status = ?, payment_status = ?, remaining_amount = 0, cancel_policy_applied = ?, refund_amount = ?, note = CONCAT(IFNULL(note,''), ?) WHERE code = ?");
+                $stmt->execute([$targetStatus, $payStatus, $appliedPolicy, $refundAmount, $noteAdd, $code]);
+            }
 
             restore_booking_resources_on_cancel($pdo, $lockedBooking, ($paidBase > 0));
             write_audit_log($pdo, 'CANCEL_BOOKING', $code, $oldStateStr, "{$targetStatus} ({$payStatus}) | Chính sách: {$appliedPolicy} (Đề xuất: {$policyRecommended}, còn {$hoursBeforeMatch}h) | Hoàn: " . number_format($refundAmount) . "đ | Lý do: {$reason}", $actor);

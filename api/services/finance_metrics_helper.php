@@ -304,14 +304,14 @@ function finance_compute_shift_totals(PDO $pdo, int $staffId, string $startTime,
             SELECT COALESCE(SUM(
                 CASE
                     WHEN paid_amount > 0 THEN LEAST(paid_amount, GREATEST(deposit_amount, 0))
-                    WHEN deposit_amount > 0 AND payment_status NOT IN ('Chờ duyệt cọc', 'Chờ cọc 30%', 'Đã hủy', 'Đã hoàn cọc 100%') THEN deposit_amount
+                    WHEN deposit_amount > 0 AND payment_status NOT IN ('Chờ duyệt cọc', 'Chờ cọc 30%', 'Đã hủy', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%') THEN deposit_amount
                     ELSE 0
                 END
             ), 0) AS total_walkin_cash
             FROM bookings
             WHERE created_at >= :start_time AND created_at <= :end_bound
               AND status != 'Đã hủy'
-              AND payment_status NOT IN ('Đã hủy', 'Đã hoàn cọc 100%')
+              AND payment_status NOT IN ('Đã hủy', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%')
               AND payment_method LIKE '%Tiền mặt%'
               AND payment_method NOT LIKE '%Chưa cọc%'
               AND {$staffCondition}
