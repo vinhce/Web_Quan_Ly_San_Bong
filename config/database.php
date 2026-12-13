@@ -437,6 +437,43 @@ function ensurePendingRefundWorkflowSchema(PDO $pdo, bool $force = false): void 
     }
 }
 
+function ensurePaymentAndMaintenanceHardeningSchema(PDO $pdo) {
+    $markerFile = dirname(__DIR__) . '/logs/.schema_v28_payment_maint_ready';
+    if (file_exists($markerFile)) {
+        return;
+    }
+    try {
+        ensureColumnExists($pdo, 'bookings', 'deposit_rate', 'INT NOT NULL DEFAULT 30 AFTER `deposit_amount`');
+        ensureColumnExists($pdo, 'bookings', 'points_awarded_amount', 'INT NOT NULL DEFAULT 0 AFTER `points_awarded`');
+        ensureColumnExists($pdo, 'bookings', 'maintenance_affected', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER `gift_deducted`');
+        ensureColumnExists($pdo, 'bookings', 'maintenance_reason', 'VARCHAR(255) NULL DEFAULT NULL AFTER `maintenance_affected`');
+        ensureColumnExists($pdo, 'bookings', 'rescheduled_from_booking_id', 'INT NULL DEFAULT NULL AFTER `maintenance_reason`');
+        ensureIndexExists($pdo, 'bookings', 'idx_bookings_maintenance_affected', 'INDEX `idx_bookings_maintenance_affected` (`maintenance_affected`, `booking_date`)');
+
+        ensureColumnExists($pdo, 'bank_transactions', 'raw_gateway_env', 'VARCHAR(20) NULL DEFAULT NULL AFTER `gateway`');
+        ensureColumnExists($pdo, 'bank_transactions', 'account_number', 'VARCHAR(50) NULL DEFAULT NULL AFTER `raw_gateway_env`');
+        ensureColumnExists($pdo, 'bank_transactions', 'original_booking_code', 'VARCHAR(32) NULL DEFAULT NULL AFTER `matched_booking_code`');
+        ensureIndexExists($pdo, 'bank_transactions', 'idx_bank_tx_env_status', 'INDEX `idx_bank_tx_env_status` (`raw_gateway_env`, `match_status`, `created_at`)');
+        ensureIndexExists($pdo, 'bank_transactions', 'idx_bank_tx_original_code', 'INDEX `idx_bank_tx_original_code` (`original_booking_code`)');
+
+        $pdo->exec("
+            UPDATE `bookings`
+            SET `points_awarded_amount` = LEAST(`paid_amount`, `total_price`)
+            WHERE `points_awarded` = 1
+              AND `points_awarded_amount` = 0
+              AND `paid_amount` > 0
+        ");
+
+        $logsDir = dirname($markerFile);
+        if (!is_dir($logsDir)) {
+            @mkdir($logsDir, 0755, true);
+        }
+        @file_put_contents($markerFile, date('c'));
+    } catch (Throwable $e) {
+        error_log("[SCHEMA V28 PAYMENT/MAINT ERROR] " . $e->getMessage());
+    }
+}
+
 function ensureSchemaInitialized(PDO $pdo) {
     ensurePasswordResetsTable($pdo);
     ensureBookingIdempotencySchema($pdo);
@@ -446,6 +483,7 @@ function ensureSchemaInitialized(PDO $pdo) {
     ensureVoucherAndReviewDataFixSchema($pdo);
     ensureQaTestDataCleanupSchema($pdo);
     ensurePendingRefundWorkflowSchema($pdo);
+    ensurePaymentAndMaintenanceHardeningSchema($pdo);
     $markerFile = dirname(__DIR__) . '/logs/.schema_v18_full_sync_ready';
     if (is_file($markerFile)) {
         return;
