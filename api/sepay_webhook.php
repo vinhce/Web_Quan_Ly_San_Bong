@@ -422,9 +422,19 @@ try {
             && in_array($bStatus, ['Chờ duyệt cọc', 'Giữ chỗ', 'Đã xác nhận'], true)
             && $alreadyPaid <= 0;
 
-        $maintDetail = (!$isCancelledOrClosed && !$isExpiredHold && function_exists('get_booking_maintenance_detail'))
+        $isMaintAutoCancelled = (
+            $bStatus === 'Đã hủy'
+            && $alreadyPaid <= 0
+            && in_array((string)($booking['refund_status'] ?? 'none'), ['', 'none'], true)
+            && ((string)($booking['cancel_policy_applied'] ?? '') === 'maintenance_auto_cancel')
+        );
+
+        $maintDetail = ((!$isCancelledOrClosed && !$isExpiredHold) || $isMaintAutoCancelled) && function_exists('get_booking_maintenance_detail')
             ? get_booking_maintenance_detail($pdo, $booking)
             : null;
+        if ($isMaintAutoCancelled && $maintDetail === null) {
+            $maintDetail = ['reason' => trim((string)($booking['maintenance_reason'] ?? '')) ?: 'Sân đang bảo trì'];
+        }
 
         if ($maintDetail !== null) {
             $newTotalPaid = $alreadyPaid + $transferAmount;
@@ -454,7 +464,9 @@ try {
             $mParams[] = (int)$booking['id'];
             $pdo->prepare($updMaintSql)->execute($mParams);
 
-            restore_booking_resources_on_cancel($pdo, $booking, false);
+            if (!$isMaintAutoCancelled) {
+                restore_booking_resources_on_cancel($pdo, $booking, false);
+            }
 
             $matchStatus    = 'unmatched';
             $matchedCode    = null;

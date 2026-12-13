@@ -34,7 +34,7 @@ if (!in_array(strtoupper($method), ['GET', 'HEAD', 'OPTIONS'], true)) {
     require_csrf_if_session_authenticated($data);
 }
 $postOnlyActions = [
-    'update_payment', 'manage_booking', 'adjust_discount', 'toggle_pitch', 'save_pricing',
+    'update_payment', 'manage_booking', 'booking_manage', 'adjust_discount', 'toggle_pitch', 'save_pricing',
     'upsert_pitch', 'manage_pitch', 'counter_sale', 'run_auto_release',
     'update_customer_crm', 'update_customer', 'adjust_points', 'create_recurring_schedule', 'cancel_recurring_schedule',
     'skip_recurring_booking', 'assign_waitlist', 'notify_waitlist', 'cancel_waitlist',
@@ -573,7 +573,7 @@ try {
         handle_admin_update_payment($pdo, $data, $method, $actor);
     }
 
-    if ($action === 'manage_booking') {
+    if ($action === 'manage_booking' || $action === 'booking_manage') {
         handle_admin_manage_booking($pdo, $data, $method, $actor);
     }
 

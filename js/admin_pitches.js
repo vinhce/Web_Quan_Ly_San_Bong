@@ -693,7 +693,7 @@ async function submitPitchMaintResolve(e) {
       if (window.SanBongApp?.showToast) window.SanBongApp.showToast('Không có sân đích cùng loại hợp lệ!', 'warning');
       return;
     }
-    r = await adminFetchJson('../api/admin.php?action=booking_manage', {
+    r = await adminFetchJson('../api/admin.php?action=manage_booking', {
       method: 'POST',
       body: JSON.stringify({ sub_action: 'transfer_pitch', code, new_pitch_id: newPitchId, adjust_price: adjustPrice, reason })
     });
@@ -705,7 +705,7 @@ async function submitPitchMaintResolve(e) {
       body: JSON.stringify({ code, new_date: newDate, new_slot_id: newSlotId, reason })
     });
   } else {
-    r = await adminFetchJson('../api/admin.php?action=booking_manage', {
+    r = await adminFetchJson('../api/admin.php?action=manage_booking', {
       method: 'POST',
       body: JSON.stringify({ sub_action: 'early_cancel', code, policy: 'maintenance', reason })
     });
