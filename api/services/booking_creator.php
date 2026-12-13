@@ -367,9 +367,21 @@ function handle_create_booking(?PDO $pdo, array $data): void {
             }
         }
 
+        $linkedMaintPitch = null;
+        foreach ($lockedPitches as $lp) {
+            if (strcasecmp((string)$lp['id'], $pitchId) !== 0 && ($lp['status'] ?? '') === 'Bảo trì') {
+                $linkedMaintPitch = $lp;
+                break;
+            }
+        }
+
         if (!$pitch || $pitch['status'] === 'Bảo trì' || $pitch['status'] === 'Ẩn') {
             $pdo->rollBack();
             json_error('Sân bóng này hiện đang bảo trì, tạm ẩn hoặc không tồn tại.', 400, 'ERR_PITCH_UNAVAILABLE');
+        }
+        if ($linkedMaintPitch !== null) {
+            $pdo->rollBack();
+            json_error('Sân liên kết (' . ($linkedMaintPitch['name'] ?? $linkedMaintPitch['id']) . ') hiện đang bảo trì nên không thể đặt sân này.', 400, 'ERR_PITCH_MAINTENANCE');
         }
 
         $slotStmt = $pdo->prepare("SELECT id, slot_time, start_time, end_time, is_peak, duration FROM time_slots WHERE id = ?");
@@ -617,6 +629,8 @@ function handle_create_booking(?PDO $pdo, array $data): void {
         $bCols = ['code', 'user_id', 'customer_name', 'phone', 'email', 'pitch_id', 'booking_date', 'slot_id', 'slot_time', 'services_json', 'voucher_code', 'original_price', 'discount_amount', 'total_price', 'deposit_amount', 'paid_amount', 'cash_paid_amount', 'transfer_paid_amount', 'remaining_amount', 'status', 'payment_status', 'payment_method', 'weeks_count', 'booking_mode', 'note', 'expires_at'];
         $bVals = [$code, $userId, $customerName, $phone, $email, $pitchId, $date, $slotId, $slot['slot_time'], $servicesJson, $appliedVoucher, $originalPrice, $discountAmount, $totalPrice, $depositAmount, $paidAmount, $initCashPaid, $initTransferPaid, $remainingAmount, $bookingStatus, $paymentStatus, $paymentMethod, $weeksCount, $bookingMode, $note, $expiresAt];
 
+        $hasDepRateCol = db_table_has_column($pdo, 'bookings', 'deposit_rate');
+        if ($hasDepRateCol) { $bCols[] = 'deposit_rate'; $bVals[] = (int)$depositRate; }
         if ($hasPtsUsedCol) { $bCols[] = 'points_used'; $bVals[] = $pointsUsed; }
         if ($hasBottlesCol) { $bCols[] = 'redeemed_bottles'; $bVals[] = $redeemedBottles; }
         if ($hasConsentCol && !$isWalkin) { $bCols[] = 'privacy_consent_at'; $bVals[] = date('Y-m-d H:i:s'); }

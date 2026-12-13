@@ -15,7 +15,9 @@ function handle_booking_operation(string $action, ?PDO $pdo, array $data): bool 
                 'data'    => ['code' => $code, 'status' => 'Đang đá', 'paymentStatus' => 'Đã cọc 30%']
             ]);
         }
-        $oldStmt = $pdo->prepare("SELECT id, customer_name, status, payment_status, weeks_count, total_price, deposit_amount, paid_amount FROM bookings WHERE code = ? LIMIT 1");
+        $hasMaintCols = db_table_has_column($pdo, 'bookings', 'maintenance_affected');
+        $maintSelect = $hasMaintCols ? ', maintenance_affected, maintenance_reason' : '';
+        $oldStmt = $pdo->prepare("SELECT id, customer_name, pitch_id, booking_date, slot_id, slot_time, status, payment_status, weeks_count, total_price, deposit_amount, paid_amount{$maintSelect} FROM bookings WHERE code = ? LIMIT 1");
         $oldStmt->execute([$code]);
         $oldRow = $oldStmt->fetch();
         if (!$oldRow) {
@@ -29,6 +31,9 @@ function handle_booking_operation(string $action, ?PDO $pdo, array $data): bool 
         }
         if (in_array($oldRow['status'], ['Đang đá', 'Hoàn thành', 'completed'], true)) {
             json_error('Mã QR này đã được quét check-in trước đó. Mỗi mã QR chỉ có hiệu lực 1 lần duy nhất!', 409, 'ERR_ALREADY_CHECKED_IN');
+        }
+        if (function_exists('get_booking_maintenance_detail') && get_booking_maintenance_detail($pdo, $oldRow) !== null) {
+            json_error('Sân bóng đang có lịch bảo trì trong khung giờ này. Vui lòng đổi sân hoặc dời lịch cho khách trước khi check-in.', 409, 'ERR_PITCH_MAINTENANCE');
         }
 
         $oldStatus = $oldRow['status'] . ' (' . $oldRow['payment_status'] . ')';
@@ -247,7 +252,7 @@ function handle_booking_operation(string $action, ?PDO $pdo, array $data): bool 
             if (!function_exists('evaluate_cancellation_policy')) {
                 require_once __DIR__ . '/cancellation_helper.php';
             }
-            $eval = evaluate_cancellation_policy($booking, $sysSettings);
+            $eval = evaluate_cancellation_policy($booking, $sysSettings, $pdo);
             $cancelPolicyCode   = $eval['policy'];
             $paymentStatus      = $eval['payment_status'];
             $refundAmount       = $eval['refund_amount'];
@@ -276,6 +281,8 @@ function handle_booking_operation(string $action, ?PDO $pdo, array $data): bool 
 
             if ($cancelPolicyCode === 'unpaid_free_cancel') {
                 $policyApplied = 'Hủy đơn chưa thanh toán cọc';
+            } elseif ($cancelPolicyCode === 'maintenance') {
+                $policyApplied = 'Sân bảo trì: Chờ hoàn 100% số tiền đã thanh toán (không phạt)';
             } elseif ($cancelPolicyCode === 'refund_100') {
                 $policyApplied = "Hủy trước {$refundFullHours}h: Chờ hoàn 100% số tiền đã thanh toán";
             } elseif ($cancelPolicyCode === 'forfeit_50') {

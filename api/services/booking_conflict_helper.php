@@ -120,14 +120,83 @@ function find_active_maintenance_for_slot(?PDO $pdo, string $pitchId, string $da
     }
 }
 
+function get_pitch_maintenance_detail(PDO $pdo, string $pitchId, string $date, string $slotTime = '', ?string $slotId = null): ?array {
+    try {
+        $conflictIds = get_conflicting_pitch_ids($pitchId);
+        $ph = sql_in_placeholders($conflictIds);
+
+        $pStmt = $pdo->prepare("SELECT id, name, status FROM pitches WHERE id IN ({$ph}) AND status = 'Bảo trì' LIMIT 1");
+        $pStmt->execute($conflictIds);
+        $maintPitch = $pStmt->fetch(PDO::FETCH_ASSOC);
+        if ($maintPitch) {
+            return [
+                'source'     => 'pitch_status',
+                'pitch_id'   => $maintPitch['id'],
+                'pitch_name' => $maintPitch['name'] ?? $maintPitch['id'],
+                'start_date' => $date,
+                'end_date'   => $date,
+                'start_time' => '05:30',
+                'end_time'   => '23:00',
+                'reason'     => 'Sân ' . ($maintPitch['name'] ?? $maintPitch['id']) . ' đang ở trạng thái Bảo trì',
+                'status'     => 'in_progress'
+            ];
+        }
+
+        if ($slotTime === '' && $slotId !== null && $slotId !== '') {
+            $sStmt = $pdo->prepare("SELECT slot_time FROM time_slots WHERE id = ? LIMIT 1");
+            $sStmt->execute([$slotId]);
+            $slotTime = (string)($sStmt->fetchColumn() ?: '');
+        }
+
+        $row = find_active_maintenance_for_slot($pdo, $pitchId, $date, $slotTime);
+        if ($row) {
+            $row['source'] = 'pitch_maintenance';
+            return $row;
+        }
+        return null;
+    } catch (Exception $e) {
+        error_log("[PITCH MAINTENANCE DETAIL WARN] " . $e->getMessage());
+        return null;
+    }
+}
+
+function is_pitch_in_maintenance(PDO $pdo, string $pitchId, string $date, string $slotTime = '', ?string $slotId = null): bool {
+    return get_pitch_maintenance_detail($pdo, $pitchId, $date, $slotTime, $slotId) !== null;
+}
+
+function get_booking_maintenance_detail(PDO $pdo, array $bookingRow): ?array {
+    if (!empty($bookingRow['maintenance_affected'])) {
+        return [
+            'source' => 'booking_flag',
+            'reason' => trim((string)($bookingRow['maintenance_reason'] ?? '')) ?: 'Sân bóng có lịch bảo trì trùng khung giờ đặt',
+        ];
+    }
+    $pitchId = trim((string)($bookingRow['pitch_id'] ?? ''));
+    if ($pitchId === '') {
+        return null;
+    }
+    $slotTime = (string)($bookingRow['slot_time'] ?? '');
+    $slotId   = isset($bookingRow['slot_id']) ? (string)$bookingRow['slot_id'] : null;
+    $dates    = booking_occurrence_dates($bookingRow);
+    foreach ($dates as $d) {
+        $detail = get_pitch_maintenance_detail($pdo, $pitchId, $d, $slotTime, $slotId);
+        if ($detail !== null) {
+            return $detail;
+        }
+    }
+    return null;
+}
+
 function find_maintenance_affected_bookings(PDO $pdo, string $pitchId, string $startDate, string $endDate, string $startTime = '05:30', string $endTime = '23:00'): array {
     try {
         $mStart = parse_time_to_minutes($startTime) ?? (5 * 60 + 30);
         $mEnd   = parse_time_to_minutes($endTime) ?? (23 * 60);
         $conflictIds = get_conflicting_pitch_ids($pitchId);
         $ph = sql_in_placeholders($conflictIds);
+        $hasMaintCols = function_exists('db_table_has_column') && db_table_has_column($pdo, 'bookings', 'maintenance_affected');
+        $extraSelect = $hasMaintCols ? ', maintenance_affected, maintenance_reason' : '';
         $stmt = $pdo->prepare("
-            SELECT id, code, customer_name, phone, pitch_id, booking_date, slot_id, slot_time, status, payment_status, deposit_amount, paid_amount
+            SELECT id, code, customer_name, phone, pitch_id, booking_date, slot_id, slot_time, status, payment_status, total_price, deposit_amount, paid_amount, weeks_count{$extraSelect}
             FROM bookings
             WHERE pitch_id IN ({$ph})
               AND booking_date BETWEEN ? AND ?
@@ -136,20 +205,32 @@ function find_maintenance_affected_bookings(PDO $pdo, string $pitchId, string $s
             ORDER BY booking_date ASC, slot_time ASC
         ");
         $stmt->execute(array_merge($conflictIds, [$startDate, $endDate]));
-        $candidates = $stmt->fetchAll();
+        $candidates = $stmt->fetchAll(PDO::FETCH_ASSOC);
         $affected = [];
         foreach ($candidates as $row) {
             $slotRange = parse_slot_time_range((string)($row['slot_time'] ?? ''));
             if ($slotRange === null || $mEnd <= $mStart || time_ranges_overlap($slotRange['startMin'], $slotRange['endMin'], $mStart, $mEnd)) {
+                $paidAmt = (int)($row['paid_amount'] ?? 0);
+                $paySt   = (string)($row['payment_status'] ?? '');
+                $isPaid  = $paidAmt > 0 || (mb_stripos($paySt, 'Đã cọc') !== false) || in_array($paySt, ['Đã thanh toán đủ', 'Đã thanh toán 100%', 'deposited', 'completed', 'paid'], true);
                 $affected[] = [
-                    'code'          => $row['code'],
-                    'customerName'  => $row['customer_name'],
-                    'phone'         => $row['phone'],
-                    'bookingDate'   => $row['booking_date'],
-                    'slotId'        => $row['slot_id'],
-                    'slotTime'      => $row['slot_time'],
-                    'status'        => $row['status'],
-                    'paymentStatus' => $row['payment_status']
+                    'id'                  => (int)$row['id'],
+                    'code'                => $row['code'],
+                    'pitchId'             => $row['pitch_id'],
+                    'customerName'        => $row['customer_name'],
+                    'phone'               => $row['phone'],
+                    'bookingDate'         => $row['booking_date'],
+                    'slotId'              => $row['slot_id'],
+                    'slotTime'            => $row['slot_time'],
+                    'status'              => $row['status'],
+                    'paymentStatus'       => $row['payment_status'],
+                    'totalPrice'          => (int)($row['total_price'] ?? 0),
+                    'depositAmount'       => (int)($row['deposit_amount'] ?? 0),
+                    'paidAmount'          => $paidAmt,
+                    'weeksCount'          => (int)($row['weeks_count'] ?? 1),
+                    'isPaid'              => $isPaid,
+                    'maintenanceAffected' => !empty($row['maintenance_affected']),
+                    'maintenanceReason'   => $row['maintenance_reason'] ?? null,
                 ];
             }
         }

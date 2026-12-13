@@ -128,11 +128,24 @@ function cron_run_auto_ops(PDO $pdo, array $actor): array {
             continue;
         }
 
+        $pdo->beginTransaction();
+        $lockStmt = $pdo->prepare("SELECT status, payment_status, paid_amount FROM bookings WHERE id = ? FOR UPDATE");
+        $lockStmt->execute([(int)$row['id']]);
+        $lockedRow = $lockStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$lockedRow || !in_array($lockedRow['status'], ['Giữ chỗ', 'Đã xác nhận', 'Chờ duyệt cọc'], true)) {
+            $pdo->rollBack();
+            continue;
+        }
+        $row['status'] = $lockedRow['status'];
+        $row['payment_status'] = $lockedRow['payment_status'];
+        $row['paid_amount'] = $lockedRow['paid_amount'];
+
         $hasPaid = cron_booking_has_paid_money($row);
         if ($hasPaid) {
             $updPaidNoShow->execute([(int)$row['id']]);
             if ($updPaidNoShow->rowCount() > 0) {
                 restore_booking_resources_on_cancel($pdo, $row, true);
+                $pdo->commit();
                 $noShowReleased[] = $row['code'];
                 $waitlistTargets[] = $row;
                 if (function_exists('write_audit_log')) {
@@ -145,11 +158,14 @@ function cron_run_auto_ops(PDO $pdo, array $actor): array {
                         $actor
                     );
                 }
+            } else {
+                $pdo->rollBack();
             }
         } else {
             $updUnpaidNoShow->execute([(int)$row['id']]);
             if ($updUnpaidNoShow->rowCount() > 0) {
                 restore_booking_resources_on_cancel($pdo, $row, false);
+                $pdo->commit();
                 $unpaidExpiredReleased[] = $row['code'];
                 $waitlistTargets[] = $row;
                 if (function_exists('write_audit_log')) {
@@ -162,6 +178,8 @@ function cron_run_auto_ops(PDO $pdo, array $actor): array {
                         $actor
                     );
                 }
+            } else {
+                $pdo->rollBack();
             }
         }
     }

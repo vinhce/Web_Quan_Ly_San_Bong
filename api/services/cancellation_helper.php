@@ -1,7 +1,7 @@
 <?php
 // Trợ thủ đánh giá chính sách hủy & cron tự động nhả sân quá hạn cọc
 
-function evaluate_cancellation_policy(array $bookingRow, array $settings = []): array {
+function evaluate_cancellation_policy(array $bookingRow, array $settings = [], ?PDO $pdo = null): array {
     $bookingDate = trim((string)($bookingRow['booking_date'] ?? date('Y-m-d')));
     $slotTime = trim((string)($bookingRow['slot_time'] ?? ''));
     $startTime = '00:00';
@@ -31,11 +31,23 @@ function evaluate_cancellation_policy(array $bookingRow, array $settings = []): 
     }
     $paidBase = max($paidAmountCol, $inferredPaid);
 
+    $maintDetail = null;
+    if (!empty($bookingRow['maintenance_affected'])) {
+        $maintDetail = ['reason' => $bookingRow['maintenance_reason'] ?? 'Sân bảo trì'];
+    } elseif ($pdo !== null && function_exists('get_booking_maintenance_detail')) {
+        $maintDetail = get_booking_maintenance_detail($pdo, $bookingRow);
+    }
+
     if ($paidBase <= 0) {
-        $policy = 'unpaid_free_cancel';
+        $policy = ($maintDetail !== null) ? 'maintenance' : 'unpaid_free_cancel';
         $payStatus = 'Đã hủy';
         $refundAmount = 0;
         $refundStatus = 'none';
+    } elseif ($maintDetail !== null) {
+        $policy = 'maintenance';
+        $payStatus = 'Chờ hoàn cọc 100%';
+        $refundAmount = $paidBase;
+        $refundStatus = 'pending';
     } elseif ($hoursBeforeMatch >= $refundFullHours) {
         $policy = 'refund_100';
         $payStatus = 'Chờ hoàn cọc 100%';
@@ -63,6 +75,7 @@ function evaluate_cancellation_policy(array $bookingRow, array $settings = []): 
         'refund_full_hours'    => $refundFullHours,
         'refund_partial_hours' => $refundPartialHours,
         'match_start'          => $matchStartStr,
+        'maintenance_affected' => ($maintDetail !== null),
     ];
 }
 
@@ -231,7 +244,7 @@ function restore_booking_resources_on_cancel(PDO $pdo, array $booking, bool $rev
 
     if ($revokeAwardedPoints && $userId > 0 && $bookingId > 0 && !empty($booking['points_awarded']) && (int)$booking['points_awarded'] === 1) {
         try {
-            $awardedStmt = $pdo->prepare("SELECT COALESCE(SUM(delta), 0) FROM points_log WHERE booking_id = ? AND user_id = ? AND delta > 0 AND reason IN ('Tích điểm đặt sân', 'Tích điểm hoàn tất ca đá')");
+            $awardedStmt = $pdo->prepare("SELECT COALESCE(SUM(delta), 0) FROM points_log WHERE booking_id = ? AND user_id = ? AND delta > 0 AND reason IN ('Tích điểm đặt sân', 'Tích điểm tất toán đơn', 'Tích điểm hoàn tất ca đá')");
             $awardedStmt->execute([$bookingId, $userId]);
             $awardedPts = (int)$awardedStmt->fetchColumn();
             if ($awardedPts <= 0) {
@@ -250,7 +263,9 @@ function restore_booking_resources_on_cancel(PDO $pdo, array $booking, bool $rev
                         $pdo->prepare("UPDATE users SET points = GREATEST(0, IFNULL(points, 0) - ?) WHERE id = ?")->execute([$awardedPts, $userId]);
                     }
                     if (db_table_has_column($pdo, 'bookings', 'points_awarded')) {
-                        $pdo->prepare("UPDATE bookings SET points_awarded = 0 WHERE id = ?")->execute([$bookingId]);
+                        $hasPtsAmtCol = db_table_has_column($pdo, 'bookings', 'points_awarded_amount');
+                        $sqlResetPts = $hasPtsAmtCol ? "UPDATE bookings SET points_awarded = 0, points_awarded_amount = 0 WHERE id = ?" : "UPDATE bookings SET points_awarded = 0 WHERE id = ?";
+                        $pdo->prepare($sqlResetPts)->execute([$bookingId]);
                     }
                 }
             }
@@ -315,6 +330,7 @@ function run_auto_release_expired_bookings(?PDO $pdo, bool $force = false): arra
         }
 
         $releasedRows = [];
+        $underpaidReleasedRows = [];
         $codes = [];
 
         try {
@@ -337,6 +353,23 @@ function run_auto_release_expired_bookings(?PDO $pdo, bool $force = false): arra
             ");
             $selStmt->execute([$holdMinutes]);
             $expiredRows = $selStmt->fetchAll(PDO::FETCH_ASSOC);
+
+            $underpaidGraceMinutes = $holdMinutes + 30;
+            $selUnderStmt = $pdo->prepare("
+                SELECT *
+                FROM bookings
+                WHERE payment_status IN ('Chờ duyệt cọc', 'Chờ cọc 30%')
+                  AND status IN ('Đã xác nhận', 'Giữ chỗ')
+                  AND paid_amount > 0
+                  AND paid_amount < deposit_amount
+                  AND (
+                      (expires_at IS NOT NULL AND DATE_ADD(expires_at, INTERVAL 30 MINUTE) <= NOW())
+                      OR (expires_at IS NULL AND created_at <= DATE_SUB(NOW(), INTERVAL ? MINUTE))
+                  )
+                FOR UPDATE
+            ");
+            $selUnderStmt->execute([$underpaidGraceMinutes]);
+            $expiredUnderpaidRows = $selUnderStmt->fetchAll(PDO::FETCH_ASSOC);
 
             if (!empty($expiredRows)) {
                 $noteSuffix = " [Tự động hủy do quá hạn {$holdMinutes}p chưa đặt cọc]";
@@ -365,6 +398,30 @@ function run_auto_release_expired_bookings(?PDO $pdo, bool $force = false): arra
                 }
             }
 
+            if (!empty($expiredUnderpaidRows)) {
+                $hasCancelCol = db_table_has_column($pdo, 'bookings', 'cancel_policy_applied');
+                $hasRefundCols = function_exists('refund_has_columns') && refund_has_columns($pdo);
+                $updUnderSql = "
+                    UPDATE bookings
+                    SET status = 'Đã hủy',
+                        payment_status = 'Chờ hoàn cọc 100%',
+                        remaining_amount = 0,
+                        refund_amount = paid_amount,
+                        " . ($hasCancelCol ? "cancel_policy_applied = 'underpaid_expired'," : "") . "
+                        " . ($hasRefundCols ? "refund_status = 'pending', refund_requested_at = NOW()," : "") . "
+                        note = CONCAT(IFNULL(note, ''), ?)
+                    WHERE id = ?
+                ";
+                $updUnder = $pdo->prepare($updUnderSql);
+                foreach ($expiredUnderpaidRows as $uRow) {
+                    $uNote = " [Tự động hủy do chuyển thiếu cọc và quá hạn bù +30p - Chờ hoàn " . number_format((int)$uRow['paid_amount'], 0, ',', '.') . "đ]";
+                    $updUnder->execute([$uNote, (int)$uRow['id']]);
+                    $codes[] = $uRow['code'];
+                    $underpaidReleasedRows[] = $uRow;
+                    restore_booking_resources_on_cancel($pdo, $uRow, true);
+                }
+            }
+
             $pdo->commit();
         } catch (Exception $e) {
             if ($pdo->inTransaction()) {
@@ -379,7 +436,7 @@ function run_auto_release_expired_bookings(?PDO $pdo, bool $force = false): arra
             ];
         }
 
-        if (!empty($releasedRows)) {
+        if (!empty($releasedRows) || !empty($underpaidReleasedRows)) {
             $systemActor = ['id' => null, 'full_name' => 'Hệ thống (Cron)', 'role' => 'system'];
             foreach ($releasedRows as $row) {
                 write_audit_log(
@@ -399,6 +456,26 @@ function run_auto_release_expired_bookings(?PDO $pdo, bool $force = false): arra
                     (string)($row['slot_time'] ?? ''),
                     $systemActor,
                     (string)$row['code']
+                );
+            }
+            foreach ($underpaidReleasedRows as $uRow) {
+                write_audit_log(
+                    $pdo,
+                    'AUTO_CANCEL_UNDERPAID_EXPIRED',
+                    $uRow['code'],
+                    ($uRow['status'] ?? '') . ' (' . ($uRow['payment_status'] ?? '') . ')',
+                    "Chờ hoàn cọc 100% (" . number_format((int)$uRow['paid_amount'], 0, ',', '.') . "đ - Quá hạn bù tiền thiếu +30p)",
+                    $systemActor
+                );
+
+                trigger_waitlist_notification(
+                    $pdo,
+                    (string)$uRow['pitch_id'],
+                    (string)$uRow['booking_date'],
+                    (string)$uRow['slot_id'],
+                    (string)($uRow['slot_time'] ?? ''),
+                    $systemActor,
+                    (string)$uRow['code']
                 );
             }
         }
