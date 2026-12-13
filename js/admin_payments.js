@@ -274,10 +274,45 @@ function updateBankFilterButtons(activeFilter) {
   });
 }
 
-async function loadBankTransactions(filter) {
-  if (!isManagerOrAdmin()) return;
+function formatBankDateTimeVN(raw) {
+  if (!raw) return '---';
+  const s = String(raw).trim();
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{2}):(\d{2}))?/);
+  if (m) return `${m[3]}/${m[2]}/${m[1]}${m[4] ? ` ${m[4]}:${m[5]}` : ''}`;
+  return s;
+}
+
+function buildBankTxQueryParams(filter, page) {
   const activeFilter = filter || window.currentBankTxFilter || 'pending';
+  const activePage = Math.max(1, Number(page || window.currentBankTxPage || 1));
+  const q = (document.getElementById('bank-tx-search')?.value || '').trim();
+  const from = (document.getElementById('bank-tx-from')?.value || '').trim();
+  const to = (document.getElementById('bank-tx-to')?.value || '').trim();
+  const params = new URLSearchParams({
+    action: 'bank_transactions',
+    filter: activeFilter,
+    page: String(activePage),
+    limit: '50'
+  });
+  if (q) params.set('q', q);
+  if (from) params.set('from', from);
+  if (to) params.set('to', to);
+  return { params, activeFilter, activePage };
+}
+
+function exportBankTransactionsCsv() {
+  if (!isManagerOrAdmin()) return;
+  const { params } = buildBankTxQueryParams(null, 1);
+  params.set('export', 'csv');
+  window.open(`../api/admin.php?${params.toString()}`, '_blank', 'noopener');
+}
+window.exportBankTransactionsCsv = exportBankTransactionsCsv;
+
+async function loadBankTransactions(filter = null, page = null) {
+  if (!isManagerOrAdmin()) return;
+  const { params, activeFilter, activePage } = buildBankTxQueryParams(filter, page);
   window.currentBankTxFilter = activeFilter;
+  window.currentBankTxPage = activePage;
   updateBankFilterButtons(activeFilter);
 
   const tbody = document.getElementById('admin-bank-tx-tbody');
@@ -285,7 +320,7 @@ async function loadBankTransactions(filter) {
     tbody.innerHTML = '<tr><td colspan="5" class="py-6 px-4 text-center text-[#64748B]"><div class="w-full flex items-center justify-center text-center">Đang tải dữ liệu giao dịch từ ngân hàng...</div></td></tr>';
   }
 
-  const r = await adminFetchJson(`../api/admin.php?action=bank_transactions&filter=${encodeURIComponent(activeFilter)}`);
+  const r = await adminFetchJson(`../api/admin.php?${params.toString()}`);
   if (!r.ok || !r.data) {
     if (tbody) {
       tbody.innerHTML = `<tr><td colspan="5" class="py-6 px-4 text-center text-red-500 font-semibold"><div class="w-full flex items-center justify-center text-center">${escapeSearchHTML(r.message || 'Không thể tải danh sách giao dịch ngân hàng.')}</div></td></tr>`;
@@ -300,11 +335,12 @@ async function loadBankTransactions(filter) {
     : (Array.isArray(r.data.candidateBookings) ? r.data.candidateBookings : []);
   populateReconcileBookingDatalist(window.cachedCandidateBookings);
 
-  renderBankTransactions(list, Number(r.data.pending_count ?? r.data.pendingCount ?? 0));
+  const badgeCount = Number(r.data.summary?.needActionCount ?? r.data.pending_count ?? r.data.pendingCount ?? 0);
+  renderBankTransactions(list, badgeCount, r.data.pagination || null);
 }
 window.loadBankTransactions = loadBankTransactions;
 
-function renderBankTransactions(list, pendingCount = 0) {
+function renderBankTransactions(list, pendingCount = 0, pagination = null) {
   const tbody = document.getElementById('admin-bank-tx-tbody');
   const badge = document.getElementById('bank-pending-count-badge');
   if (badge) {
@@ -335,11 +371,12 @@ function renderBankTransactions(list, pendingCount = 0) {
   tbody.innerHTML = list.map(tx => {
     const txId = escapeSearchHTML(String(tx.id || ''));
     const bankRef = escapeSearchHTML(tx.reference_code || tx.reference_number || tx.code || '---');
-    const timeStr = escapeSearchHTML(tx.transaction_time || tx.transaction_date || tx.created_at || '---');
+    const timeStr = escapeSearchHTML(formatBankDateTimeVN(tx.transaction_time || tx.transaction_date || tx.created_at || ''));
     const bankName = escapeSearchHTML(tx.bank_name || tx.gateway || 'VietQR');
     const content = escapeSearchHTML(tx.content || tx.transaction_content || tx.description || '---');
     const rawMatchedCode = String(tx.matched_booking_code || tx.detected_booking_code || tx.booking_code || tx.detected_code || '').trim();
     const detectedCode = escapeSearchHTML(rawMatchedCode);
+    const origCode = escapeSearchHTML(String(tx.original_booking_code || '').trim());
     const reasonNote = String(tx.resolved_note || tx.mismatch_reason || tx.note || '').trim();
 
     const amountIn = Number(tx.transfer_amount ?? tx.amount_in ?? tx.amountIn ?? tx.transferAmount ?? tx.amount ?? 0);
@@ -401,7 +438,6 @@ function renderBankTransactions(list, pendingCount = 0) {
       actions = `
         <div class="inline-flex items-center justify-center text-center gap-1.5 whitespace-nowrap">
           <span class="text-[11px] text-slate-400">Hoàn tất</span>
-          <button type="button" onclick="openReconcileAssignModal('${txId}')" class="text-[11px] text-indigo-600 hover:underline cursor-pointer">Sửa gán</button>
         </div>
       `;
     }
@@ -419,6 +455,7 @@ function renderBankTransactions(list, pendingCount = 0) {
           <div class="max-w-xs mx-auto flex flex-col items-center justify-center text-center">
             <div class="font-mono text-xs text-[#0F172A] break-words">${content}</div>
             ${detectedCode ? `<div class="mt-1 flex justify-center"><span class="px-2 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-800 text-[10px] font-bold font-mono">Mã nhận diện: ${detectedCode}</span></div>` : ''}
+            ${(!tx.matched_booking_code && origCode && origCode !== detectedCode) ? `<div class="mt-1 flex justify-center"><span class="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold font-mono">Mã gốc: ${origCode}</span></div>` : ''}
             ${reasonNote ? `<div class="mt-1 text-[11px] text-slate-500 italic">Ghi chú: ${escapeSearchHTML(reasonNote)}</div>` : ''}
           </div>
         </td>
@@ -442,6 +479,22 @@ function renderBankTransactions(list, pendingCount = 0) {
       </tr>
     `;
   }).join('');
+
+  const pagEl = document.getElementById('bank-tx-pagination');
+  if (pagEl && pagination) {
+    const p = Number(pagination.page || 1);
+    const tp = Math.max(1, Number(pagination.totalPages || 1));
+    const total = Number(pagination.total || list.length);
+    pagEl.innerHTML = `
+      <span>Tổng <b>${total}</b> giao dịch · Trang ${p}/${tp}</span>
+      <div class="flex items-center gap-1.5">
+        <button type="button" ${p <= 1 ? 'disabled' : ''} onclick="loadBankTransactions(null, ${p - 1})" class="px-2.5 py-1 rounded border border-slate-200 bg-white disabled:opacity-40 cursor-pointer">← Trước</button>
+        <button type="button" ${p >= tp ? 'disabled' : ''} onclick="loadBankTransactions(null, ${p + 1})" class="px-2.5 py-1 rounded border border-slate-200 bg-white disabled:opacity-40 cursor-pointer">Sau →</button>
+      </div>
+    `;
+  } else if (pagEl) {
+    pagEl.innerHTML = '';
+  }
 }
 
 function openReconcileAssignModal(txId) {
@@ -627,8 +680,9 @@ async function renderPendingRefunds(filter = null) {
     const r = await adminFetchJson(`../api/admin.php?action=pending_refunds&status=${encodeURIComponent(currentRefundFilter)}`);
     if (r.ok && Array.isArray(r.data)) {
       rows = r.data;
-      if (r.summary && typeof r.summary === 'object') {
-        summary = Object.assign(summary, r.summary);
+      const srvSummary = (r.json && r.json.summary) || (r.data && r.data.summary) || r.summary;
+      if (srvSummary && typeof srvSummary === 'object') {
+        summary = Object.assign(summary, srvSummary);
       }
     } else if (!r.ok) {
       loadErr = r.message || 'Không thể tải danh sách chờ hoàn cọc.';
@@ -735,6 +789,22 @@ async function renderPendingRefunds(filter = null) {
       </tr>
     `;
   }).join('');
+
+  const pagEl = document.getElementById('bank-tx-pagination');
+  if (pagEl && pagination) {
+    const p = Number(pagination.page || 1);
+    const tp = Math.max(1, Number(pagination.totalPages || 1));
+    const total = Number(pagination.total || list.length);
+    pagEl.innerHTML = `
+      <span>Tổng <b>${total}</b> giao dịch · Trang ${p}/${tp}</span>
+      <div class="flex items-center gap-1.5">
+        <button type="button" ${p <= 1 ? 'disabled' : ''} onclick="loadBankTransactions(null, ${p - 1})" class="px-2.5 py-1 rounded border border-slate-200 bg-white disabled:opacity-40 cursor-pointer">← Trước</button>
+        <button type="button" ${p >= tp ? 'disabled' : ''} onclick="loadBankTransactions(null, ${p + 1})" class="px-2.5 py-1 rounded border border-slate-200 bg-white disabled:opacity-40 cursor-pointer">Sau →</button>
+      </div>
+    `;
+  } else if (pagEl) {
+    pagEl.innerHTML = '';
+  }
 }
 window.renderPendingRefunds = renderPendingRefunds;
 

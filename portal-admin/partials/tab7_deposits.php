@@ -29,6 +29,7 @@
               </tbody>
             </table>
           </div>
+          <div id="bank-tx-pagination" class="flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B]"></div>
         </div>
 
         <!-- KHỐI 2: ĐỐI SOÁT WEBHOOK NGÂN HÀNG & HÀNG CHỜ GIAO DỊCH CHƯA KHỚP -->
@@ -48,11 +49,18 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-1.5 text-xs">
-              <button type="button" id="bank-filter-pending" onclick="loadBankTransactions('pending')" class="px-3 py-1.5 rounded-lg font-bold bg-[#16A34A] text-white cursor-pointer">Tất cả chưa khớp / Lệch tiền</button>
-              <button type="button" id="bank-filter-resolved" onclick="loadBankTransactions('resolved')" class="px-3 py-1.5 rounded-lg font-semibold bg-slate-100 text-[#475569] hover:bg-slate-200 cursor-pointer">Đã đối soát</button>
-              <button type="button" id="bank-filter-all" onclick="loadBankTransactions('all')" class="px-3 py-1.5 rounded-lg font-semibold bg-slate-100 text-[#475569] hover:bg-slate-200 cursor-pointer">Tất cả giao dịch</button>
+              <button type="button" id="bank-filter-pending" onclick="loadBankTransactions('pending', 1)" class="px-3 py-1.5 rounded-lg font-bold bg-[#16A34A] text-white cursor-pointer">Tất cả chưa khớp / Lệch tiền</button>
+              <button type="button" id="bank-filter-resolved" onclick="loadBankTransactions('resolved', 1)" class="px-3 py-1.5 rounded-lg font-semibold bg-slate-100 text-[#475569] hover:bg-slate-200 cursor-pointer">Đã đối soát</button>
+              <button type="button" id="bank-filter-all" onclick="loadBankTransactions('all', 1)" class="px-3 py-1.5 rounded-lg font-semibold bg-slate-100 text-[#475569] hover:bg-slate-200 cursor-pointer">Tất cả giao dịch</button>
+              <button type="button" onclick="exportBankTransactionsCsv()" class="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold cursor-pointer">Xuất CSV</button>
               <button type="button" onclick="loadBankTransactions()" class="px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white font-bold cursor-pointer">Làm mới</button>
             </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <input type="text" id="bank-tx-search" placeholder="Tìm mã đơn, nội dung CK, Ref..." oninput="clearTimeout(window._bankTxSearchTimer);window._bankTxSearchTimer=setTimeout(()=>loadBankTransactions(null,1),350)" class="input-field flex-1 min-w-[200px]">
+            <input type="date" id="bank-tx-from" onchange="loadBankTransactions(null, 1)" class="input-field w-auto" aria-label="Từ ngày">
+            <input type="date" id="bank-tx-to" onchange="loadBankTransactions(null, 1)" class="input-field w-auto" aria-label="Đến ngày">
           </div>
 
           <div class="overflow-x-auto border border-[#E2E8F0] rounded-xl">
@@ -77,6 +85,7 @@
               </tbody>
             </table>
           </div>
+          <div id="bank-tx-pagination" class="flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B]"></div>
         </div>
 
         <!-- Modal Gán Giao Dịch Ngân Hàng Vào Đơn Đặt Sân -->
@@ -171,6 +180,7 @@
               </tbody>
             </table>
           </div>
+          <div id="bank-tx-pagination" class="flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B]"></div>
         </div>
 
         <!-- Modal Xem STK, VietQR & Xác nhận Đã hoàn cọc (Manager / Admin) -->

@@ -68,12 +68,19 @@
       telegramEvents: evObj
     };
     const acc = bInfo.accountNo || bInfo.accountNumber || bInfo.account_no || bank.accountNo || bank.accountNumber || '0123456789';
+    const accName = (bInfo.accountName || bInfo.account_holder || bank.accountName || 'CONG TY CP SAN BONG PRO').toUpperCase();
     bank = {
       bankName: bInfo.bankName || bInfo.bank_name || bank.bankName || 'Vietcombank',
       bankCode: (bInfo.bankCode || bInfo.bank_code || bank.bankCode || 'VCB').toUpperCase(),
       accountNo: acc,
       accountNumber: acc,
-      accountName: (bInfo.accountName || bInfo.account_holder || bank.accountName || 'CONG TY CP SAN BONG PRO').toUpperCase()
+      accountName: accName
+    };
+    window._loadedAdminBankInfo = {
+      bankName: bank.bankName,
+      bankCode: bank.bankCode,
+      accountNo: String(acc || '').replace(/\s+/g, ''),
+      accountName: bank.accountName
     };
     const safeCfgForStorage = Object.assign({}, cfg);
     delete safeCfgForStorage.telegramBotToken;
@@ -183,6 +190,7 @@ async function saveAdminSettings(e) {
   const refundFullHours = Math.max(1, Math.min(168, parseInt(document.getElementById('cfg-refund-full-hours')?.value || '24', 10) || 24));
   const rawPartial = parseInt(document.getElementById('cfg-refund-partial-hours')?.value || '4', 10);
   const refundPartialHours = Math.max(0, Math.min(48, isNaN(rawPartial) ? 4 : rawPartial));
+  const managerRefundLimitVnd = Math.max(0, Math.min(100000000, parseInt(document.getElementById('cfg-manager-refund-limit')?.value || '500000', 10) || 0));
   const autoCancelEnabled = Boolean(document.getElementById('cfg-auto-cancel-enabled')?.checked ?? true);
 
   const reminderEnabled = Boolean(document.getElementById('cfg-reminder-enabled')?.checked ?? false);
@@ -218,6 +226,7 @@ async function saveAdminSettings(e) {
     matchmakingRequireApproval,
     refundFullHours,
     refundPartialHours,
+    managerRefundLimitVnd,
     autoCancelEnabled,
     hold_minutes: holdMinutes,
     refund_full_hours: refundFullHours,
@@ -244,6 +253,27 @@ async function saveAdminSettings(e) {
 
   if (!clearTelegramBotToken && rawNewToken && !/^\*+$/.test(rawNewToken)) {
     payload.telegramBotToken = rawNewToken;
+  }
+
+  const prevBank = window._loadedAdminBankInfo || {};
+  const bankChanged = Boolean(prevBank.accountNo) && (
+    bankName !== (prevBank.bankName || '') ||
+    bankCode !== (prevBank.bankCode || '') ||
+    accountNo.replace(/\s+/g, '') !== (prevBank.accountNo || '') ||
+    accountName !== (prevBank.accountName || '')
+  );
+  if (bankChanged) {
+    const pwd = await adminPrompt(
+      'Xác thực đổi tài khoản ngân hàng',
+      'Bạn đang thay đổi thông tin tài khoản VietQR nhận cọc. Vui lòng nhập lại mật khẩu Admin để xác nhận:',
+      '',
+      'Nhập mật khẩu Admin...'
+    );
+    if (pwd === null || !pwd.trim()) {
+      if (window.SanBongApp?.showToast) window.SanBongApp.showToast('Đã hủy lưu vì chưa xác nhận mật khẩu.', 'warning', 3000);
+      return;
+    }
+    payload.confirm_password = pwd.trim();
   }
 
   const r = await adminFetchJson('../api/admin.php?action=settings', {
@@ -276,6 +306,7 @@ async function saveAdminSettings(e) {
     matchmakingRequireApproval,
     refundFullHours,
     refundPartialHours,
+    managerRefundLimitVnd,
     autoCancelEnabled,
     reminderEnabled,
     reminderHoursBefore,
@@ -288,6 +319,12 @@ async function saveAdminSettings(e) {
     telegramEvents
   };
   const bank = { bankName, bankCode, accountNo, accountNumber: accountNo, accountName };
+  window._loadedAdminBankInfo = {
+    bankName,
+    bankCode,
+    accountNo: accountNo.replace(/\s+/g, ''),
+    accountName
+  };
 
   try {
     localStorage.setItem('sb_system_config', JSON.stringify(cfg));

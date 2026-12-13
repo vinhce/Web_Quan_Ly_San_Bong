@@ -124,16 +124,12 @@ const CUSTOMER_TABLE_COLUMNS = [
     thClass: 'py-2.5 px-2.5 text-left font-bold',
     tdClass: 'py-2.5 px-2.5',
     render: (c) => {
-      const ns = Number(c.noShowCount || 0);
-      const noShowBadge = ns > 0
-        ? `<span class="ml-1.5 px-2 py-0.5 rounded text-[10px] font-bold bg-red-100 text-red-700 border border-red-200">${ns} lần bùng</span>`
-        : '';
       const noteHtml = c.adminNote
         ? `<div class="text-[10px] text-[#64748B] truncate max-w-[180px]" title="${escapeSearchHTML(c.adminNote)}">Ghi chú: ${escapeSearchHTML(c.adminNote)}</div>`
         : '';
       return `
         <div class="font-bold text-[#0F172A] flex items-center flex-wrap">
-          <span>${escapeSearchHTML(c.name)}</span>${noShowBadge}
+          <span>${escapeSearchHTML(c.name)}</span>
         </div>
         ${noteHtml}
       `;
