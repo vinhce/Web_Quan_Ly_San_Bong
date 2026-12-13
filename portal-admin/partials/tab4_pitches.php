@@ -167,13 +167,13 @@
                   <div>
                     <label class="block font-bold text-[#475569] mb-1">Khung giờ mới *</label>
                     <select id="pmr-new-slot" class="input-field w-full font-semibold">
-                      <option value="slot-1">05:30 - 07:30</option>
-                      <option value="slot-2">07:30 - 09:30</option>
-                      <option value="slot-3">09:30 - 11:30</option>
-                      <option value="slot-4">14:30 - 16:30</option>
-                      <option value="slot-5">16:30 - 18:30</option>
-                      <option value="slot-6">18:30 - 20:30</option>
-                      <option value="slot-7">20:30 - 22:30</option>
+                      <option value="S01">05:30 - 07:30</option>
+                      <option value="S02">07:30 - 09:30</option>
+                      <option value="S03">09:30 - 11:30</option>
+                      <option value="S04">14:30 - 16:30</option>
+                      <option value="S05">16:30 - 18:30</option>
+                      <option value="S06">18:30 - 20:30</option>
+                      <option value="S07">20:30 - 22:30</option>
                     </select>
                   </div>
                 </div>
