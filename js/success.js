@@ -224,11 +224,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   const ptsPer10k = Math.max(1, Number(sysCfgPts?.loyaltyPointsPer10k) || 1);
   const stLower = String(booking.status || '').trim().toLowerCase();
   const isCancelledTicket = (stLower === 'đã hủy' || stLower === 'khách chưa đến' || stLower === 'cancelled');
-  const paidForPts = Number(booking.paidAmount ?? booking.depositAmount ?? 0) || 0;
+  const rawPaidPts = Number(booking.paidAmount ?? booking.depositAmount ?? 0) || 0;
+  const maxEligiblePtsAmt = Number(booking.totalPrice ?? 0) > 0 ? Math.min(rawPaidPts, Number(booking.totalPrice)) : rawPaidPts;
   const explicitPts = booking.pointsEarned !== undefined ? Number(booking.pointsEarned) : (booking.earnedPoints !== undefined ? Number(booking.earnedPoints) : null);
   const earnedPoints = isCancelledTicket
     ? 0
-    : (explicitPts !== null && !isNaN(explicitPts) ? Math.max(0, explicitPts) : (paidForPts > 0 ? Math.max(1, Math.floor(paidForPts / 10000) * ptsPer10k) : 0));
+    : (explicitPts !== null && !isNaN(explicitPts) ? Math.max(0, explicitPts) : (maxEligiblePtsAmt > 0 ? Math.max(1, Math.floor(maxEligiblePtsAmt / 10000) * ptsPer10k) : 0));
   const earnedEl = document.getElementById('ticket-points-earned');
   if (earnedEl) {
     earnedEl.textContent = `Điểm thưởng đơn này: +${earnedPoints.toLocaleString('vi-VN')} điểm`;
@@ -237,6 +238,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   const balanceEl = document.getElementById('ticket-points-balance');
   if (balanceEl) {
     balanceEl.textContent = `${Number(currentBalance || 0).toLocaleString('vi-VN')} điểm`;
+  }
+  if (booking.newPointsBalance === undefined && window.SanBongApp?.syncAuthMe) {
+    window.SanBongApp.syncAuthMe().then(me => {
+      if (me && me.points !== undefined && balanceEl) {
+        balanceEl.textContent = `${Number(me.points || 0).toLocaleString('vi-VN')} điểm`;
+      }
+    }).catch(() => {});
   }
 
   const isCheckedInStatus = (st) => {

@@ -82,7 +82,21 @@ function map_booking_row(array $item): array {
     $item['createdAt']           = $item['created_at'] ?? $item['createdAt'] ?? '';
     $item['pointsUsed']          = (int)($item['points_used'] ?? $item['pointsUsed'] ?? 0);
     $item['redeemedBottles']     = (int)($item['redeemed_bottles'] ?? $item['redeemedBottles'] ?? 0);
-    $item['depositRate']         = (int)($item['depositRate'] ?? ($item['weeksCount'] > 1 ? 60 : 30));
+    $item['depositRate']         = (int)($item['deposit_rate'] ?? $item['depositRate'] ?? ($item['weeksCount'] > 1 ? 60 : 30));
+    $maintAffected               = !empty($item['maintenance_affected']) || !empty($item['maintenanceAffected']);
+    $maintReason                 = $item['maintenance_reason'] ?? $item['maintenanceReason'] ?? null;
+    if (!$maintAffected && !in_array((string)($item['status'] ?? ''), ['Đã hủy', 'Khách chưa đến', 'Hoàn thành', 'completed'], true) && function_exists('get_booking_maintenance_detail')) {
+        $dbConn = $GLOBALS['pdo'] ?? null;
+        if ($dbConn instanceof PDO) {
+            $mDet = get_booking_maintenance_detail($dbConn, $item);
+            if ($mDet !== null) {
+                $maintAffected = true;
+                $maintReason = $mDet['reason'] ?? 'Sân đang có lịch bảo trì';
+            }
+        }
+    }
+    $item['maintenanceAffected'] = $maintAffected;
+    $item['maintenanceReason']   = $maintReason;
     $item['idempotencyKey']      = $item['idempotency_key'] ?? $item['idempotencyKey'] ?? null;
     return $item;
 }

@@ -612,6 +612,14 @@ function renderHistory() {
       </div>
     ` : '';
 
+    const isMaintAffected = Boolean(b.maintenanceAffected || b.maintenance_affected);
+    const maintReasonText = String(b.maintenanceReason || b.maintenance_reason || 'Sân đang có lịch bảo trì trùng khung giờ').trim();
+    const maintBannerHtml = (!isTerminal && isMaintAffected)
+      ? `<div class="mt-2 p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900 space-y-1">
+           <div class="font-bold">⚠️ Sân đang có lịch bảo trì (${esc(maintReasonText)})</div>
+           <div class="text-[11px] text-rose-800">Check-in QR tạm khóa cho đơn này. Quý khách có thể bấm Hủy lịch để được <b>hoàn 100%</b> tiền đã thanh toán (không phạt) hoặc liên hệ sân để đổi sân / dời lịch bảo lưu cọc.</div>
+         </div>`
+      : '';
     const cleanNoteHtml = meta.cleanNotes.length > 0
       ? `<div class="text-xs text-slate-500 pt-0.5 leading-relaxed break-words">${meta.cleanNotes.map(esc).join(' · ')}</div>`
       : '';
@@ -648,6 +656,7 @@ function renderHistory() {
             </div>
             ${packageDetailsHtml}
             ${extraAddonsHtml}
+            ${maintBannerHtml}
             ${refundInfoHtml}
             ${cleanNoteHtml}
           </div>
@@ -661,7 +670,7 @@ function renderHistory() {
               <span>💳</span><span>Thanh toán cọc ngay</span>
             </a>
             ` : ''}
-            ${(!isTerminal && !isUnpaidDeposit) ? `
+            ${(!isTerminal && !isUnpaidDeposit && !isMaintAffected) ? `
             <button type="button" data-action="view-qr" data-code="${safeCode}" class="w-full min-h-[44px] sm:min-h-[40px] px-3.5 rounded-xl bg-white hover:bg-[#F8FAFC] text-[#0F172A] border border-[#E2E8F0] inline-flex items-center justify-center gap-1.5 text-xs font-bold whitespace-nowrap transition-colors cursor-pointer">
               <span>📷</span><span>Xem vé QR &amp; Hóa đơn</span>
             </button>
@@ -988,6 +997,7 @@ function cancelBooking(bookingCode) {
     : ((normSt === 'Đã hủy' || normSt === 'Giữ chỗ' || normPay === 'Chờ duyệt cọc' || normPay === 'Chưa thanh toán') ? 0 : Number(booking?.depositAmount || 0));
   const depRatePct = Number(booking?.depositRate || ((Number(booking?.weeksCount || 1) > 1) ? 60 : 30));
 
+  const isMaintAffected = Boolean(booking.maintenanceAffected || booking.maintenance_affected);
   const hoursLeft = computeHoursUntilKickoff(booking);
   let expectedPolicy = paidDisplayAmt <= 0 ? 'unpaid_free_cancel' : 'refund_100';
   let expectedPayStatus = paidDisplayAmt <= 0 ? 'Đã hủy' : 'Chờ hoàn cọc 100%';
@@ -997,7 +1007,24 @@ function cancelBooking(bookingCode) {
     : `Hoàn 100% tiền cọc (báo trước ≥ ${fullHours} giờ)`;
   let timeDesc = 'Chưa xác định giờ đá';
 
-  if (hoursLeft !== null) {
+  if (isMaintAffected) {
+    if (paidDisplayAmt <= 0) {
+      expectedPolicy = 'maintenance';
+      expectedPayStatus = 'Đã hủy';
+      expectedRefundAmount = 0;
+      policyDesc = 'Sân bảo trì: Hủy giữ chỗ miễn phí';
+    } else {
+      expectedPolicy = 'maintenance';
+      expectedPayStatus = 'Chờ hoàn cọc 100%';
+      expectedRefundAmount = paidDisplayAmt;
+      policyDesc = 'Sân bảo trì: Hoàn 100% số tiền đã thanh toán (không áp dụng phí phạt)';
+    }
+    if (hoursLeft !== null) {
+      timeDesc = hoursLeft >= 0
+        ? `Còn khoảng ${hoursLeft.toFixed(1)} giờ nữa đến giờ đá`
+        : `Đã qua giờ bắt đầu ca (${Math.abs(Math.round(hoursLeft * 60))} phút)`;
+    }
+  } else if (hoursLeft !== null) {
     if (paidDisplayAmt <= 0) {
       expectedPolicy = 'unpaid_free_cancel';
       expectedPayStatus = 'Đã hủy';

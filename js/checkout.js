@@ -796,6 +796,7 @@ function startSePayAutoListener(bookingCode) {
         signal: controller ? controller.signal : undefined
       });
       if (response.status === 401 || response.status === 403) {
+        stopSePayAutoListener();
         const textEl = document.getElementById('payment-status-text');
         if (textEl) {
           textEl.textContent = 'Phiên đăng nhập đã hết hạn hoặc thay đổi — nếu bạn đã chuyển khoản, hãy đăng nhập lại và kiểm tra mục Lịch sử đặt sân.';
@@ -902,13 +903,26 @@ function startCountdown(seconds) {
       countdownTimer = null;
       if (sepayPollTimer) clearInterval(sepayPollTimer);
       timerEl.textContent = '00:00';
-      sessionStorage.removeItem('sb_booking_draft');
-      try {
-        localStorage.removeItem('sb_hold_expire_' + generatedBookingCode);
-      } catch (e) {}
-      localStorage.removeItem(holdKey);
-      if (window.SanBongApp?.showToast) { window.SanBongApp.showToast(`Khung giờ giữ chỗ ${activeHoldMinutes} phút đã hết hạn! Vui lòng thao tác lại.`, 'error', 3500); }
-      window.location.href = window.SanBongApp?.getRelativePath ? window.SanBongApp.getRelativePath('booking') : '/booking';
+      (async () => {
+        try {
+          if (generatedBookingCode && !isPaymentAlreadyConfirmed) {
+            const finalRes = await fetch(getCheckPaymentUrl(generatedBookingCode), { cache: 'no-store', credentials: 'same-origin' });
+            if (finalRes.ok) {
+              const finalJson = await finalRes.json().catch(() => null);
+              if (finalJson && finalJson.paid === true) {
+                isPaymentAlreadyConfirmed = true;
+                handleSePayPaymentSuccess(finalJson);
+                return;
+              }
+            }
+          }
+        } catch (e) {}
+        sessionStorage.removeItem('sb_booking_draft');
+        try { localStorage.removeItem('sb_hold_expire_' + generatedBookingCode); } catch (e) {}
+        localStorage.removeItem(holdKey);
+        if (window.SanBongApp?.showToast) { window.SanBongApp.showToast(`Khung giờ giữ chỗ ${activeHoldMinutes} phút đã hết hạn! Vui lòng thao tác lại.`, 'error', 3500); }
+        window.location.href = window.SanBongApp?.getRelativePath ? window.SanBongApp.getRelativePath('booking') : '/booking';
+      })();
       return;
     }
 
@@ -963,7 +977,11 @@ function setupLoyaltyWaterRedemption() {
 function copyText(elementId) {
   const el = document.getElementById(elementId);
   if (!el) return;
-  const text = el.innerText ? el.innerText.trim() : '';
+  let text = el.innerText ? el.innerText.trim() : '';
+  if (elementId === 'bank-amount') {
+    const rawDigits = text.replace(/[^\d]/g, '');
+    if (rawDigits) text = rawDigits;
+  }
   if (navigator.clipboard) {
     navigator.clipboard.writeText(text).then(() => {
       if (window.SanBongApp?.showToast) {

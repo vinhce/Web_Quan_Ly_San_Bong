@@ -308,7 +308,7 @@ function handleLogout() {
       <!-- FLOATING QUICK ACTIONS (ZALO & HOTLINE) -->
       ${(() => {
         const p = (typeof window !== 'undefined' && window.location && window.location.pathname) ? window.location.pathname.toLowerCase() : '';
-        if (/(?:\/|^)(booking|checkout|login|forgot-password)(?:\.html|\/|$)/.test(p)) return '';
+        if (/(?:\/|^)(booking|checkout|success|login|forgot-password)(?:\.html|\/|$)/.test(p)) return '';
         return `
       <div id="sb-floating-contact" class="fixed right-3 sm:right-5 bottom-16 sm:bottom-6 z-40 flex flex-col gap-2.5 pointer-events-auto transition-opacity duration-200">
         <a href="https://zalo.me/0352313548" target="_blank" rel="noopener noreferrer" class="zalo-floating-btn w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-[#0068FF] text-white flex items-center justify-center font-bold text-[11px] sm:text-xs" aria-label="Chat Zalo hỗ trợ 24/7" title="Chat Zalo hỗ trợ 24/7">

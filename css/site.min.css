@@ -245,9 +245,11 @@ img,video{max-width:100%;height:auto}
 .min-w-0{min-width:0}
 .min-w-\[1040px\]{min-width:1040px}
 .min-w-\[180px\]{min-width:180px}
+.min-w-\[200px\]{min-width:200px}
 .min-w-\[540px\]{min-width:540px}
 .min-w-\[600px\]{min-width:600px}
 .min-w-\[640px\]{min-width:640px}
+.min-w-\[680px\]{min-width:680px}
 .min-w-\[740px\]{min-width:740px}
 .min-w-\[760px\]{min-width:760px}
 .min-w-\[780px\]{min-width:780px}
@@ -502,6 +504,7 @@ img,video{max-width:100%;height:auto}
 .bg-\[\#FEF3C7\]{--tw-bg-opacity:1;background-color:rgb(254 243 199/var(--tw-bg-opacity,1))}
 .bg-\[\#FEF3C7\]\/40{background-color:hsla(48,96%,89%,.4)}
 .bg-amber-100{--tw-bg-opacity:1;background-color:rgb(254 243 199/var(--tw-bg-opacity,1))}
+.bg-amber-200{--tw-bg-opacity:1;background-color:rgb(253 230 138/var(--tw-bg-opacity,1))}
 .bg-amber-50{--tw-bg-opacity:1;background-color:rgb(255 251 235/var(--tw-bg-opacity,1))}
 .bg-amber-50\/30{background-color:rgba(255,251,235,.3)}
 .bg-amber-50\/40{background-color:rgba(255,251,235,.4)}
@@ -736,6 +739,7 @@ img,video{max-width:100%;height:auto}
 .text-amber-700{--tw-text-opacity:1;color:rgb(180 83 9/var(--tw-text-opacity,1))}
 .text-amber-800{--tw-text-opacity:1;color:rgb(146 64 14/var(--tw-text-opacity,1))}
 .text-amber-900{--tw-text-opacity:1;color:rgb(120 53 15/var(--tw-text-opacity,1))}
+.text-amber-950{--tw-text-opacity:1;color:rgb(69 26 3/var(--tw-text-opacity,1))}
 .text-blue-600{--tw-text-opacity:1;color:rgb(37 99 235/var(--tw-text-opacity,1))}
 .text-blue-700{--tw-text-opacity:1;color:rgb(29 78 216/var(--tw-text-opacity,1))}
 .text-blue-800{--tw-text-opacity:1;color:rgb(30 64 175/var(--tw-text-opacity,1))}
@@ -899,7 +903,9 @@ img,video{max-width:100%;height:auto}
 .hover\:bg-\[\#FEF3C7\]:hover,.hover\:bg-amber-100:hover{--tw-bg-opacity:1;background-color:rgb(254 243 199/var(--tw-bg-opacity,1))}
 .hover\:bg-amber-100\/80:hover{background-color:hsla(48,96%,89%,.8)}
 .hover\:bg-amber-200:hover{--tw-bg-opacity:1;background-color:rgb(253 230 138/var(--tw-bg-opacity,1))}
+.hover\:bg-amber-300:hover{--tw-bg-opacity:1;background-color:rgb(252 211 77/var(--tw-bg-opacity,1))}
 .hover\:bg-amber-50:hover{--tw-bg-opacity:1;background-color:rgb(255 251 235/var(--tw-bg-opacity,1))}
+.hover\:bg-amber-50\/40:hover{background-color:rgba(255,251,235,.4)}
 .hover\:bg-amber-600:hover{--tw-bg-opacity:1;background-color:rgb(217 119 6/var(--tw-bg-opacity,1))}
 .hover\:bg-amber-700:hover{--tw-bg-opacity:1;background-color:rgb(180 83 9/var(--tw-bg-opacity,1))}
 .hover\:bg-blue-100:hover{--tw-bg-opacity:1;background-color:rgb(219 234 254/var(--tw-bg-opacity,1))}
