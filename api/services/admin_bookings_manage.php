@@ -689,11 +689,16 @@ function handle_admin_manage_booking(PDO $pdo, array $data, string $method, arra
         $pNameStmt->execute([$lockedBooking['pitch_id']]);
         $cancelPitchName = (string)($pNameStmt->fetchColumn() ?: $lockedBooking['pitch_id']);
 
+        $tgMaskedAcc = (!empty($refundAccVal) && function_exists('mask_refund_account_no')) ? mask_refund_account_no($refundAccVal) : '';
+        $tgRefundLine = ($refundAmount > 0)
+            ? ("• Trạng thái hoàn: ⏳ <b>Chờ hoàn cọc (trong 24h)</b> · " . tg_escape((string)($refundBankVal ?? 'Tiền mặt tại quầy')) . ($tgMaskedAcc !== '' ? (" (<code>" . tg_escape($tgMaskedAcc) . "</code>)") : '') . "\n")
+            : '';
         $tgMsg = "⚠️ <b>HỦY CA / NHẢ SÂN TỪ QUẦY</b>\n"
                . "• Mã vé: <code>" . tg_escape($code) . "</code>\n"
                . "• Khách: <b>" . tg_escape($lockedBooking['customer_name'] ?? '') . "</b> (" . tg_escape($lockedBooking['phone'] ?? '') . ")\n"
                . "• Sân: <b>" . tg_escape($cancelPitchName) . "</b> ngày <b>" . date('d/m/Y', strtotime((string)$lockedBooking['booking_date'])) . "</b> (" . tg_escape($lockedBooking['slot_time'] ?? '') . ")\n"
                . "• Kết quả: <b>" . tg_escape($targetStatus) . " (" . tg_escape($payStatus) . ")</b> | Hoàn: " . number_format($refundAmount) . " đ\n"
+               . $tgRefundLine
                . "• Lý do: <i>" . tg_escape($reason) . "</i>";
         send_telegram_notification($tgMsg, 'cancel', $pdo);
 

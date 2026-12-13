@@ -321,11 +321,15 @@ function handle_booking_operation(string $action, ?PDO $pdo, array $data): bool 
             $pdo->commit();
 
             if (function_exists('send_telegram_notification')) {
+                $tgRefundLine = ($refundAmount > 0)
+                    ? ("• Trạng thái hoàn: ⏳ <b>Chờ hoàn cọc (trong 24h)</b> · " . tg_escape($payout['bank_name'] ?? 'Tiền mặt tại quầy') . ($maskedAcc !== '' ? (" (<code>" . tg_escape($maskedAcc) . "</code>)") : '') . "\n")
+                    : '';
                 $tgMsg = "⚠️ <b>KHÁCH TỰ HỦY ĐƠN ĐẶT SÂN</b>\n"
                        . "• Mã vé: <code>" . tg_escape($booking['code'] ?? $code) . "</code>\n"
                        . "• Khách: <b>" . tg_escape($booking['customer_name'] ?? '') . "</b> (" . tg_escape($booking['phone'] ?? '') . ")\n"
                        . "• Sân: <b>" . tg_escape($booking['pitch_name'] ?? $booking['pitch_id'] ?? '') . "</b> ngày <b>" . date('d/m/Y', strtotime((string)($booking['booking_date'] ?? date('Y-m-d')))) . "</b> (" . tg_escape($booking['slot_time'] ?? '') . ")\n"
                        . "• Kết quả: <b>" . tg_escape($paymentStatus) . "</b> | Hoàn: " . number_format((int)$refundAmount) . " đ\n"
+                       . $tgRefundLine
                        . "• Lý do: <i>" . tg_escape($reason !== '' ? $reason : 'Khách tự hủy trên hệ thống') . "</i>";
                 send_telegram_notification($tgMsg, 'cancel', $pdo);
             }

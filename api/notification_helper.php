@@ -579,3 +579,102 @@ function check_and_send_match_reminders(PDO $pdo) {
 
     return ['success' => true, 'reminded_count' => $remindedCount, 'hours_before' => $hoursBefore];
 }
+
+function check_and_remind_overdue_pending_refunds(?PDO $pdo, bool $dryRun = false): array {
+    if (!$pdo) {
+        return ['success' => true, 'overdue_count' => 0, 'reminded_count' => 0, 'items' => []];
+    }
+    if (!function_exists('db_table_has_column') || !db_table_has_column($pdo, 'bookings', 'refund_status')) {
+        return ['success' => true, 'overdue_count' => 0, 'reminded_count' => 0, 'items' => []];
+    }
+
+    require_once __DIR__ . '/services/cancellation_helper.php';
+
+    $stmt = $pdo->query("
+        SELECT b.id, b.code, b.customer_name, b.phone, b.refund_amount, b.refund_bank_name, b.refund_account_no, b.refund_requested_at
+        FROM bookings b
+        WHERE b.refund_status = 'pending'
+          AND b.refund_amount > 0
+          AND b.refund_requested_at IS NOT NULL
+          AND b.refund_requested_at <= DATE_SUB(NOW(), INTERVAL 24 HOUR)
+          AND NOT EXISTS (
+              SELECT 1 FROM notification_logs nl
+              WHERE nl.booking_code = b.code
+                AND nl.event_type = 'remind_pending_refund'
+                AND nl.status = 'sent'
+                AND nl.created_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)
+          )
+        ORDER BY b.refund_requested_at ASC
+        LIMIT 50
+    ");
+    $rows = $stmt ? ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
+
+    $items = [];
+    $nowTs = time();
+    foreach ($rows as $r) {
+        $reqTs = strtotime((string)($r['refund_requested_at'] ?? ''));
+        $hoursWaiting = $reqTs ? round(max(24.0, ($nowTs - $reqTs) / 3600.0), 1) : 24.0;
+        $maskedAcc = mask_refund_account_no($r['refund_account_no'] ?? null);
+        $items[] = [
+            'id'                  => (int)$r['id'],
+            'code'                => (string)$r['code'],
+            'customerName'        => (string)($r['customer_name'] ?? ''),
+            'phone'               => (string)($r['phone'] ?? ''),
+            'refundAmount'        => (int)($r['refund_amount'] ?? 0),
+            'refundBankName'      => (string)($r['refund_bank_name'] ?? 'Tiền mặt tại quầy'),
+            'refundAccountMasked' => $maskedAcc,
+            'hoursWaiting'        => $hoursWaiting,
+            'refundRequestedAt'   => (string)$r['refund_requested_at'],
+        ];
+    }
+
+    if ($dryRun) {
+        return [
+            'success'        => true,
+            'dry_run'        => true,
+            'overdue_count'  => count($items),
+            'reminded_count' => 0,
+            'items'          => $items,
+        ];
+    }
+
+    $remindedCount = 0;
+    if (!empty($items)) {
+        $sysActor = ['id' => null, 'full_name' => 'Hệ thống (Cron hoàn cọc)', 'role' => 'system'];
+        foreach ($items as $it) {
+            $accPart = $it['refundAccountMasked'] !== '' ? " (<code>" . tg_escape($it['refundAccountMasked']) . "</code>)" : '';
+            $tgMsg = "⏰ <b>NHẮC ĐƠN CHỜ HOÀN CỌC QUÁ 24H</b>\n"
+                   . "• Mã đơn: <code>" . tg_escape($it['code']) . "</code>\n"
+                   . "• Khách: <b>" . tg_escape($it['customerName']) . "</b> (" . tg_escape($it['phone']) . ")\n"
+                   . "• Số tiền hoàn: <b>" . number_format($it['refundAmount']) . " đ</b>\n"
+                   . "• Kênh nhận: " . tg_escape($it['refundBankName']) . $accPart . "\n"
+                   . "• Đã chờ: <b>" . $it['hoursWaiting'] . " giờ</b> — Vui lòng duyệt và chuyển khoản sớm!";
+            send_telegram_notification($tgMsg, 'cancel', $pdo);
+
+            log_system_notification(
+                $pdo,
+                $it['id'],
+                $it['code'],
+                $it['phone'],
+                'telegram',
+                'remind_pending_refund',
+                'Nhắc hoàn cọc quá 24h',
+                "Đơn {$it['code']} chờ hoàn " . number_format($it['refundAmount']) . "đ đã quá {$it['hoursWaiting']}h",
+                'sent',
+                'Cron auto_remind_bookings'
+            );
+            if (function_exists('write_audit_log')) {
+                write_audit_log($pdo, 'REFUND_OVERDUE_REMIND', $it['code'], 'pending (' . $it['hoursWaiting'] . 'h)', 'Đã gửi nhắc hoàn cọc quá 24h (' . $it['refundBankName'] . ($it['refundAccountMasked'] !== '' ? ' ' . $it['refundAccountMasked'] : '') . ')', $sysActor);
+            }
+            $remindedCount++;
+        }
+    }
+
+    return [
+        'success'        => true,
+        'dry_run'        => false,
+        'overdue_count'  => count($items),
+        'reminded_count' => $remindedCount,
+        'items'          => $items,
+    ];
+}

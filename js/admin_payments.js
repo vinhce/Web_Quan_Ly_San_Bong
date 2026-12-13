@@ -644,6 +644,13 @@ async function renderPendingRefunds(filter = null) {
   if (countBadge) {
     countBadge.textContent = `${summary.pendingCount} Chờ hoàn (${fmt(summary.pendingAmount)})`;
   }
+  if (!isManagerOrAdmin()) {
+    const navBadge = document.getElementById('admin-payments-badge');
+    if (navBadge) {
+      navBadge.textContent = summary.pendingCount > 0 ? summary.pendingCount : '';
+      navBadge.style.display = summary.pendingCount > 0 ? 'inline-block' : 'none';
+    }
+  }
   const overdueBadge = document.getElementById('refund-overdue-count-badge');
   if (overdueBadge) {
     overdueBadge.classList.toggle('hidden', !(summary.overdue24hCount > 0));
