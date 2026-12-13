@@ -136,6 +136,14 @@ CREATE TABLE IF NOT EXISTS `bookings` (
     `payment_method` VARCHAR(50) NOT NULL DEFAULT 'VietQR Chuyển khoản',
     `cancel_policy_applied` VARCHAR(50) NULL DEFAULT NULL,
     `refund_amount` INT NOT NULL DEFAULT 0,
+    `refund_status` ENUM('none', 'pending', 'done') NOT NULL DEFAULT 'none',
+    `refund_bank_name` VARCHAR(80) NULL DEFAULT NULL,
+    `refund_account_no` VARCHAR(30) NULL DEFAULT NULL,
+    `refund_account_name` VARCHAR(100) NULL DEFAULT NULL,
+    `refund_requested_at` DATETIME NULL DEFAULT NULL,
+    `refund_done_at` DATETIME NULL DEFAULT NULL,
+    `refund_done_by` INT NULL DEFAULT NULL,
+    `refund_transfer_ref` VARCHAR(100) NULL DEFAULT NULL,
     `weeks_count` INT NOT NULL DEFAULT 1,
     `booking_mode` VARCHAR(20) NOT NULL DEFAULT 'single',
     `recurring_schedule_id` INT NULL DEFAULT NULL,
@@ -160,6 +168,7 @@ CREATE TABLE IF NOT EXISTS `bookings` (
     INDEX `idx_bookings_user_points` (`user_id`, `points_awarded`),
     INDEX `idx_bookings_date_status` (`booking_date`, `status`),
     INDEX `idx_bookings_pitch_date` (`pitch_id`, `booking_date`),
+    INDEX `idx_bookings_refund_status` (`refund_status`, `refund_requested_at`),
     UNIQUE INDEX `uniq_booking_idempotency` (`idempotency_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -625,7 +634,8 @@ INSERT IGNORE INTO `settings` (`setting_key`, `setting_value`) VALUES
 ('tg_event_review', '1'),
 ('loyalty_points_per_10k', '1'),
 ('loyalty_bottle_cost_points', '100'),
-('privacy_policy_version', '1.0');
+('privacy_policy_version', '1.0'),
+('manager_refund_limit_vnd', '500000');
 
 -- ===============================================================
 -- 17. TÀI KHOẢN HỆ THỐNG KHÁCH LẺ (WALK-IN) & VIEW ADMIN AUDIT LOGS
