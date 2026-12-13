@@ -43,7 +43,8 @@ $postOnlyActions = [
     'save_maintenance', 'update_maintenance', 'add_expense', 'update_expense', 'delete_expense',
     'test_telegram', 'run_match_reminders', 'run_recurring_cron',
     'moderate_matchmaking', 'backup_database_now', 'update_member', 'adjust_customer_points',
-    'audit_review'
+    'audit_review',
+    'refund_reveal_account', 'confirm_refund', 'update_refund_request', 'cancel_refund_request'
 ];
 if (in_array($action, $postOnlyActions, true) && strtoupper($method) !== 'POST') {
     json_error('Hành động thay đổi dữ liệu bắt buộc dùng phương thức POST.', 405, 'ERR_METHOD_NOT_ALLOWED');
@@ -107,6 +108,7 @@ function admin_build_settings_response(?PDO $pdo): array {
             'matchmakingRequireApproval' => ((string)($settingsMap['matchmaking_require_approval'] ?? '0') === '1'),
             'refundFullHours'            => max(1, (int)($settingsMap['refund_full_hours'] ?? 24)),
             'refundPartialHours'         => max(0, (int)($settingsMap['refund_partial_hours'] ?? 4)),
+            'managerRefundLimitVnd'      => max(0, (int)($settingsMap['manager_refund_limit_vnd'] ?? 500000)),
             'autoCancelEnabled'          => ((string)($settingsMap['auto_cancel_enabled'] ?? '1') !== '0'),
             'reminderEnabled'            => ((string)($settingsMap['reminder_enabled'] ?? '1') !== '0'),
             'reminderHoursBefore'        => max(1, (int)($settingsMap['reminder_hours_before'] ?? 2)),
@@ -629,6 +631,31 @@ try {
     if ($action === 'pending_deposits') {
         require_once __DIR__ . '/admin_finance.php';
         handle_admin_pending_deposits($pdo, $actor);
+        exit;
+    }
+
+    if ($action === 'pending_refunds') {
+        handle_admin_pending_refunds($pdo, $actor);
+        exit;
+    }
+
+    if ($action === 'refund_reveal_account') {
+        handle_admin_refund_reveal_account($pdo, $data, $actor);
+        exit;
+    }
+
+    if ($action === 'confirm_refund') {
+        handle_admin_confirm_refund($pdo, $data, $actor);
+        exit;
+    }
+
+    if ($action === 'update_refund_request') {
+        handle_admin_update_refund_request($pdo, $data, $actor);
+        exit;
+    }
+
+    if ($action === 'cancel_refund_request') {
+        handle_admin_cancel_refund_request($pdo, $data, $actor);
         exit;
     }
 

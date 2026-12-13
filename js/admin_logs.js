@@ -42,6 +42,10 @@ const ADMIN_LOG_CATALOG = {
         CONFIRM_DEPOSIT: _aMeta('Xác nhận đặt cọc', 'TD', 'Tiền & đặt cọc'),
         APPROVE_DEPOSIT: _aMeta('Duyệt đặt cọc', 'TD', 'Tiền & đặt cọc'),
         REJECT_DEPOSIT: _aMeta('Từ chối đặt cọc', 'XH', 'Tiền & đặt cọc'),
+        REFUND_DONE: _aMeta('Xác nhận đã hoàn cọc', 'XH', 'Tiền & đặt cọc'),
+        REFUND_UPDATE: _aMeta('Sửa thông tin hoàn cọc', 'CN', 'Tiền & đặt cọc'),
+        REFUND_CANCEL: _aMeta('Hủy yêu cầu hoàn cọc', 'XH', 'Tiền & đặt cọc'),
+        REFUND_OVERDUE_REMIND: _aMeta('Nhắc hoàn cọc quá 24h', 'TT', 'Tiền & đặt cọc'),
         EXPENSE_ADD: _aMeta('Thêm khoản chi', 'XH', 'Tiền & đặt cọc'),
         EXPENSE_UPDATE: _aMeta('Cập nhật khoản chi', 'CN', 'Tiền & đặt cọc'),
         EXPENSE_DELETE: _aMeta('Xóa khoản chi', 'XH', 'Tiền & đặt cọc'),
@@ -130,7 +134,8 @@ const ADMIN_LOG_CATALOG = {
         DB_BACKUP_DOWNLOAD: _aMeta('Tải bản sao lưu cơ sở dữ liệu', 'CB', 'Nhân sự & Bảo mật'),
         AUDIT_REVIEW: _aMeta('Hậu kiểm nhật ký quản trị', 'TD', 'Nhân sự & Bảo mật'),
         EXPORT_CSV: _aMeta('Xuất dữ liệu CSV', 'CB', 'Nhân sự & Bảo mật'),
-        SENSITIVE_DATA_ACCESS: _aMeta('Truy cập dữ liệu nhạy cảm', 'CB', 'Nhân sự & Bảo mật')
+        SENSITIVE_DATA_ACCESS: _aMeta('Truy cập dữ liệu nhạy cảm', 'CB', 'Nhân sự & Bảo mật'),
+        REFUND_ACCOUNT_VIEW: _aMeta('Truy cập STK hoàn cọc', 'CB', 'Nhân sự & Bảo mật')
     },
     fieldLabels: {
         status: 'Trạng thái', payment_status: 'Trạng thái thu tiền', paid_amount: 'Đã thu',

@@ -210,9 +210,7 @@ $currentUserJson = json_encode($safeUserPayload, JSON_HEX_TAG | JSON_HEX_APOS | 
             include __DIR__ . '/partials/tab5_pricing.php';
         }
         include __DIR__ . '/partials/tab6_customers.php';
-        if (!empty($isManagerOrAdmin)) {
-            include __DIR__ . '/partials/tab7_deposits.php';
-        }
+        include __DIR__ . '/partials/tab7_deposits.php';
         include __DIR__ . '/partials/tab8_shifts.php';
         if (!empty($isManagerOrAdmin)) {
             include __DIR__ . '/partials/tab8_reports.php';
@@ -555,9 +553,9 @@ $currentUserJson = json_encode($safeUserPayload, JSON_HEX_TAG | JSON_HEX_APOS | 
   </div>
 
   <!-- SCRIPTS -->
-  <script src="<?php echo $basePath; ?>/js/core.bundle.js?v=20261213_v159"></script>
+  <script src="<?php echo $basePath; ?>/js/core.bundle.js?v=20261213_v160"></script>
   <script src="<?php echo $basePath; ?>/js/vendor/jsqr.min.js?v=20261127_v144"></script>
-  <script src="<?php echo $basePath; ?>/js/admin.bundle.js?v=20261213_v159"></script>
+  <script src="<?php echo $basePath; ?>/js/admin.bundle.js?v=20261213_v160"></script>
 </body>
 </html>
 

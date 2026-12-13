@@ -942,3 +942,368 @@ function handle_admin_adjust_discount(PDO $pdo, array $data, string $method, arr
         json_error('Lỗi hệ thống khi điều chỉnh giảm giá đơn.', 500, 'ERR_ADJUST_DISCOUNT_FAILED');
     }
 }
+
+function get_manager_refund_limit_vnd(?PDO $pdo): int {
+    if (!$pdo) {
+        return 500000;
+    }
+    $settings = get_system_settings_map($pdo);
+    return max(0, (int)($settings['manager_refund_limit_vnd'] ?? 500000));
+}
+
+function handle_admin_pending_refunds(PDO $pdo, array $actor): void {
+    $actor = require_staff_or_admin($pdo);
+    $role = strtolower((string)($actor['role'] ?? 'staff'));
+    $filter = strtolower(sanitize_string($_GET['status'] ?? $_GET['filter'] ?? 'pending', 20));
+    if (!in_array($filter, ['pending', 'done', 'all'], true)) {
+        $filter = 'pending';
+    }
+
+    if (!function_exists('refund_has_columns') || !refund_has_columns($pdo)) {
+        json_response([
+            'success' => true,
+            'data'    => [],
+            'summary' => [
+                'pendingCount'          => 0,
+                'pendingAmount'         => 0,
+                'overdue24hCount'       => 0,
+                'managerRefundLimitVnd' => get_manager_refund_limit_vnd($pdo),
+                'actorRole'             => $role,
+            ]
+        ]);
+    }
+
+    $limitVnd = get_manager_refund_limit_vnd($pdo);
+    $whereClause = "b.refund_status = 'pending'";
+    if ($filter === 'done') {
+        $whereClause = "b.refund_status = 'done'";
+    } elseif ($filter === 'all') {
+        $whereClause = "b.refund_status IN ('pending', 'done')";
+    }
+
+    $stmt = $pdo->query("
+        SELECT b.id, b.code, b.customer_name, b.phone, b.pitch_id, COALESCE(p.name, b.pitch_id) AS pitch_name,
+               b.booking_date, b.slot_time, b.total_price, b.deposit_amount, b.paid_amount,
+               b.status, b.payment_status, b.cancel_policy_applied, b.refund_amount, b.refund_status,
+               b.refund_bank_name, b.refund_account_no, b.refund_account_name,
+               b.refund_requested_at, b.refund_done_at, b.refund_done_by, b.refund_transfer_ref,
+               u.full_name AS done_by_name, u.username AS done_by_username
+        FROM bookings b
+        LEFT JOIN pitches p ON p.id = b.pitch_id
+        LEFT JOIN users u ON u.id = b.refund_done_by
+        WHERE {$whereClause}
+        ORDER BY (b.refund_status = 'pending') DESC, COALESCE(b.refund_requested_at, b.created_at) ASC, b.id DESC
+        LIMIT 200
+    ");
+    $rows = $stmt ? ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
+
+    $nowTs = time();
+    $isMgrOrAdmin = in_array($role, ['admin', 'manager'], true);
+    $isAdmin = ($role === 'admin');
+    $list = [];
+    foreach ($rows as $r) {
+        $refundAmt = max(0, (int)($r['refund_amount'] ?? 0));
+        $reqAt = (string)($r['refund_requested_at'] ?? '');
+        $reqTs = $reqAt !== '' ? strtotime($reqAt) : false;
+        $hoursWaiting = ($reqTs !== false) ? round(max(0, ($nowTs - $reqTs) / 3600.0), 1) : 0.0;
+        $isPending = ((string)($r['refund_status'] ?? 'none') === 'pending');
+        $isOverdue24h = $isPending && ($hoursWaiting >= 24.0);
+        $bankName = (string)($r['refund_bank_name'] ?? '');
+        $isCash = (mb_strtolower($bankName, 'UTF-8') === 'tiền mặt tại quầy');
+        $overLimit = ($refundAmt >= $limitVnd);
+
+        $list[] = [
+            'id'                   => (int)$r['id'],
+            'code'                 => (string)$r['code'],
+            'customerName'         => (string)($r['customer_name'] ?? ''),
+            'phone'                => (string)($r['phone'] ?? ''),
+            'pitchName'            => (string)($r['pitch_name'] ?? $r['pitch_id']),
+            'bookingDate'          => (string)($r['booking_date'] ?? ''),
+            'slotTime'             => (string)($r['slot_time'] ?? ''),
+            'paymentStatus'        => (string)($r['payment_status'] ?? ''),
+            'refundAmount'         => $refundAmt,
+            'refundStatus'         => (string)($r['refund_status'] ?? 'none'),
+            'refundBankName'       => $bankName,
+            'refundAccountMasked'  => mask_refund_account_no($r['refund_account_no'] ?? null),
+            'refundAccountName'    => (string)($r['refund_account_name'] ?? ''),
+            'isCashRefund'         => $isCash,
+            'refundRequestedAt'    => $reqAt,
+            'refundDoneAt'         => (string)($r['refund_done_at'] ?? ''),
+            'refundDoneByName'     => (string)($r['done_by_name'] ?? $r['done_by_username'] ?? ''),
+            'refundTransferRef'    => (string)($r['refund_transfer_ref'] ?? ''),
+            'hoursWaiting'         => $hoursWaiting,
+            'isOverdue24h'         => $isOverdue24h,
+            'overManagerLimit'     => $overLimit,
+            'canRevealAccount'     => $isMgrOrAdmin,
+            'canConfirm'           => $isPending && ($isAdmin || ($role === 'manager' && !$overLimit)),
+            'canEditOrCancel'      => $isPending && $isAdmin,
+        ];
+    }
+
+    $aggRow = $pdo->query("
+        SELECT
+            COUNT(*) AS cnt,
+            COALESCE(SUM(refund_amount), 0) AS total_amt,
+            COALESCE(SUM(CASE WHEN refund_requested_at IS NOT NULL AND refund_requested_at <= DATE_SUB(NOW(), INTERVAL 24 HOUR) THEN 1 ELSE 0 END), 0) AS overdue_cnt
+        FROM bookings
+        WHERE refund_status = 'pending'
+    ")->fetch(PDO::FETCH_ASSOC) ?: [];
+
+    json_response([
+        'success' => true,
+        'data'    => $list,
+        'summary' => [
+            'pendingCount'          => (int)($aggRow['cnt'] ?? 0),
+            'pendingAmount'         => (int)($aggRow['total_amt'] ?? 0),
+            'overdue24hCount'       => (int)($aggRow['overdue_cnt'] ?? 0),
+            'managerRefundLimitVnd' => $limitVnd,
+            'actorRole'             => $role,
+        ]
+    ]);
+}
+
+function handle_admin_refund_reveal_account(PDO $pdo, array $data, array $actor): void {
+    $mgr = require_manager_or_admin($pdo);
+    $role = strtolower((string)($mgr['role'] ?? ''));
+    $code = sanitize_string($data['code'] ?? '', 40);
+    if ($code === '') {
+        json_error('Thiếu mã đơn đặt sân.', 400, 'ERR_MISSING_CODE');
+    }
+
+    $stmt = $pdo->prepare("SELECT id, code, customer_name, phone, refund_amount, refund_status, refund_bank_name, refund_account_no, refund_account_name, refund_requested_at, payment_status FROM bookings WHERE code = ? LIMIT 1");
+    $stmt->execute([$code]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$row) {
+        json_error('Không tìm thấy đơn đặt sân.', 404, 'ERR_BOOKING_NOT_FOUND');
+    }
+    if (!in_array((string)($row['refund_status'] ?? 'none'), ['pending', 'done'], true)) {
+        json_error('Đơn đặt sân này không có yêu cầu hoàn cọc.', 400, 'ERR_NO_REFUND_REQUEST');
+    }
+
+    $refundAmt = max(0, (int)($row['refund_amount'] ?? 0));
+    $bankName = (string)($row['refund_bank_name'] ?? '');
+    $fullAcc = (string)($row['refund_account_no'] ?? '');
+    $maskedAcc = mask_refund_account_no($fullAcc);
+    $accName = (string)($row['refund_account_name'] ?? '');
+    $isCash = (mb_strtolower($bankName, 'UTF-8') === 'tiền mặt tại quầy');
+    $limitVnd = get_manager_refund_limit_vnd($pdo);
+    $overLimit = ($refundAmt >= $limitVnd);
+
+    $auditNew = "Xem thông tin STK nhận hoàn cọc (" . ($isCash ? 'Tiền mặt tại quầy' : "{$bankName} - {$maskedAcc}") . ") | Số tiền: " . number_format($refundAmt) . "đ";
+    write_audit_log($pdo, 'REFUND_ACCOUNT_VIEW', $code, null, $auditNew, $mgr);
+
+    $transferContent = 'HOAN COC ' . $code;
+    $vietqrUrl = $isCash ? null : refund_build_vietqr_url($bankName, $fullAcc, $accName, $refundAmt, $code);
+
+    json_response([
+        'success' => true,
+        'data'    => [
+            'code'                  => $code,
+            'customerName'          => (string)($row['customer_name'] ?? ''),
+            'phone'                 => (string)($row['phone'] ?? ''),
+            'paymentStatus'         => (string)($row['payment_status'] ?? ''),
+            'refundAmount'          => $refundAmt,
+            'refundStatus'          => (string)$row['refund_status'],
+            'refundBankName'        => $bankName,
+            'refundAccountNo'       => $fullAcc,
+            'refundAccountMasked'   => $maskedAcc,
+            'refundAccountName'     => $accName,
+            'isCashRefund'          => $isCash,
+            'transferContent'       => $transferContent,
+            'vietqrUrl'             => $vietqrUrl,
+            'overManagerLimit'      => $overLimit,
+            'managerRefundLimitVnd' => $limitVnd,
+            'canConfirm'            => ((string)$row['refund_status'] === 'pending') && ($role === 'admin' || ($role === 'manager' && !$overLimit)),
+        ]
+    ]);
+}
+
+function handle_admin_confirm_refund(PDO $pdo, array $data, array $actor): void {
+    $mgr = require_manager_or_admin($pdo);
+    $role = strtolower((string)($mgr['role'] ?? ''));
+    $code = sanitize_string($data['code'] ?? '', 40);
+    $transferRef = sanitize_string((string)($data['refund_transfer_ref'] ?? $data['transferRef'] ?? $data['transfer_ref'] ?? ''), 100);
+
+    if ($code === '') {
+        json_error('Thiếu mã đơn đặt sân.', 400, 'ERR_MISSING_CODE');
+    }
+    if (mb_strlen($transferRef, 'UTF-8') < 2) {
+        json_error('Vui lòng nhập mã giao dịch chuyển khoản / số phiếu chi xác nhận đã hoàn.', 400, 'ERR_REFUND_REF_REQUIRED');
+    }
+
+    $pdo->beginTransaction();
+    try {
+        $stmt = $pdo->prepare("SELECT * FROM bookings WHERE code = ? LIMIT 1 FOR UPDATE");
+        $stmt->execute([$code]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            $pdo->rollBack();
+            json_error('Không tìm thấy đơn đặt sân.', 404, 'ERR_BOOKING_NOT_FOUND');
+        }
+        if ((string)($row['refund_status'] ?? 'none') !== 'pending') {
+            $pdo->rollBack();
+            json_error('Yêu cầu hoàn cọc này đã được xác nhận trước đó hoặc không ở trạng thái chờ hoàn.', 409, 'ERR_REFUND_NOT_PENDING');
+        }
+
+        $refundAmt = max(0, (int)($row['refund_amount'] ?? 0));
+        $limitVnd = get_manager_refund_limit_vnd($pdo);
+        if ($role === 'manager' && $refundAmt >= $limitVnd) {
+            $pdo->rollBack();
+            json_error('Đơn hoàn cọc từ ' . number_format($limitVnd, 0, ',', '.') . 'đ trở lên vượt hạn mức Quản lý — chỉ Chủ sân (Admin) được xác nhận.', 403, 'ERR_REFUND_LIMIT_EXCEEDED');
+        }
+
+        $curPayStatus = (string)($row['payment_status'] ?? '');
+        $isPartial50 = ((string)($row['cancel_policy_applied'] ?? '') === 'forfeit_50')
+            || (mb_stripos($curPayStatus, '50%') !== false);
+        $newPayStatus = $isPartial50 ? 'Đã hoàn cọc 50%' : 'Đã hoàn cọc 100%';
+        $doneAt = date('Y-m-d H:i:s');
+        $doneBy = !empty($mgr['id']) ? (int)$mgr['id'] : null;
+
+        $upd = $pdo->prepare("UPDATE bookings SET refund_status = 'done', payment_status = ?, refund_done_at = ?, refund_done_by = ?, refund_transfer_ref = ? WHERE id = ? AND refund_status = 'pending'");
+        $upd->execute([$newPayStatus, $doneAt, $doneBy, $transferRef, (int)$row['id']]);
+        if ($upd->rowCount() !== 1) {
+            $pdo->rollBack();
+            json_error('Yêu cầu hoàn cọc này vừa được xử lý trước đó.', 409, 'ERR_REFUND_NOT_PENDING');
+        }
+
+        $maskedAcc = mask_refund_account_no($row['refund_account_no'] ?? null);
+        $bankName = (string)($row['refund_bank_name'] ?? 'Tiền mặt tại quầy');
+        $auditNew = "{$newPayStatus} | Số tiền: " . number_format($refundAmt) . "đ | Mã GD: {$transferRef} | NH: {$bankName}" . ($maskedAcc !== '' ? " ({$maskedAcc})" : '');
+        write_audit_log($pdo, 'REFUND_DONE', $code, $curPayStatus . ' (pending)', $auditNew, $mgr);
+
+        $pdo->commit();
+
+        if (function_exists('send_telegram_notification')) {
+            $tgMsg = "✅ <b>ĐÃ HOÀN CỌC CHO KHÁCH</b>\n"
+                   . "• Mã đơn: <code>" . tg_escape($code) . "</code>\n"
+                   . "• Khách: <b>" . tg_escape($row['customer_name'] ?? '') . "</b>\n"
+                   . "• Số tiền: <b>" . number_format($refundAmt) . " đ</b> ({$newPayStatus})\n"
+                   . "• Kênh: " . tg_escape($bankName) . ($maskedAcc !== '' ? " (<code>" . tg_escape($maskedAcc) . "</code>)" : '') . "\n"
+                   . "• Mã GD: <code>" . tg_escape($transferRef) . "</code>\n"
+                   . "• Người xác nhận: " . tg_escape($mgr['full_name'] ?? $mgr['username'] ?? 'Quản lý');
+            send_telegram_notification($tgMsg, 'cancel', $pdo);
+        }
+
+        json_response([
+            'success' => true,
+            'message' => "Đã xác nhận hoàn cọc " . number_format($refundAmt, 0, ',', '.') . "đ cho đơn {$code} ({$newPayStatus}).",
+            'data'    => [
+                'code'              => $code,
+                'refundStatus'      => 'done',
+                'paymentStatus'     => $newPayStatus,
+                'refundAmount'      => $refundAmt,
+                'refundTransferRef' => $transferRef,
+                'refundDoneAt'      => $doneAt,
+            ]
+        ]);
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        error_log("[CONFIRM_REFUND ERROR] " . $e->getMessage());
+        json_error('Lỗi hệ thống khi xác nhận hoàn cọc.', 500, 'ERR_CONFIRM_REFUND_FAILED');
+    }
+}
+
+function handle_admin_update_refund_request(PDO $pdo, array $data, array $actor): void {
+    $admin = require_admin($pdo);
+    $code = sanitize_string($data['code'] ?? '', 40);
+    if ($code === '') {
+        json_error('Thiếu mã đơn đặt sân.', 400, 'ERR_MISSING_CODE');
+    }
+    $payout = normalize_and_validate_refund_payout($data);
+    if (empty($payout['ok'])) {
+        json_error($payout['message'] ?? 'Thông tin ngân hàng nhận hoàn cọc không hợp lệ.', 400, $payout['ref_code'] ?? 'ERR_INVALID_REFUND_ACCOUNT');
+    }
+
+    $pdo->beginTransaction();
+    try {
+        $stmt = $pdo->prepare("SELECT * FROM bookings WHERE code = ? LIMIT 1 FOR UPDATE");
+        $stmt->execute([$code]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            $pdo->rollBack();
+            json_error('Không tìm thấy đơn đặt sân.', 404, 'ERR_BOOKING_NOT_FOUND');
+        }
+        if ((string)($row['refund_status'] ?? 'none') !== 'pending') {
+            $pdo->rollBack();
+            json_error('Chỉ được sửa thông tin nhận hoàn khi đơn đang ở trạng thái chờ hoàn.', 409, 'ERR_REFUND_NOT_PENDING');
+        }
+
+        $oldMasked = mask_refund_account_no($row['refund_account_no'] ?? null);
+        $oldDesc = (string)($row['refund_bank_name'] ?? '') . ($oldMasked !== '' ? " ({$oldMasked})" : '');
+        $newMasked = mask_refund_account_no($payout['account_no']);
+        $newDesc = (string)$payout['bank_name'] . ($newMasked !== '' ? " ({$newMasked})" : '');
+
+        $upd = $pdo->prepare("UPDATE bookings SET refund_bank_name = ?, refund_account_no = ?, refund_account_name = ? WHERE id = ? AND refund_status = 'pending'");
+        $upd->execute([$payout['bank_name'], $payout['account_no'], $payout['account_name'], (int)$row['id']]);
+        write_audit_log($pdo, 'REFUND_UPDATE', $code, $oldDesc, $newDesc, $admin);
+        $pdo->commit();
+
+        json_response([
+            'success' => true,
+            'message' => "Đã cập nhật thông tin nhận hoàn cọc cho đơn {$code}.",
+            'data'    => [
+                'code'                => $code,
+                'refundBankName'      => $payout['bank_name'],
+                'refundAccountMasked' => $newMasked,
+                'refundAccountName'   => $payout['account_name'],
+            ]
+        ]);
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        error_log("[UPDATE_REFUND_REQUEST ERROR] " . $e->getMessage());
+        json_error('Lỗi hệ thống khi cập nhật yêu cầu hoàn cọc.', 500, 'ERR_UPDATE_REFUND_FAILED');
+    }
+}
+
+function handle_admin_cancel_refund_request(PDO $pdo, array $data, array $actor): void {
+    $admin = require_admin($pdo);
+    $code = sanitize_string($data['code'] ?? '', 40);
+    $reason = sanitize_string((string)($data['reason'] ?? ''), 255);
+    if ($code === '') {
+        json_error('Thiếu mã đơn đặt sân.', 400, 'ERR_MISSING_CODE');
+    }
+    if (mb_strlen(trim($reason), 'UTF-8') < 5) {
+        json_error('Vui lòng nhập lý do hủy yêu cầu hoàn cọc (tối thiểu 5 ký tự).', 400, 'ERR_REASON_REQUIRED');
+    }
+
+    $pdo->beginTransaction();
+    try {
+        $stmt = $pdo->prepare("SELECT * FROM bookings WHERE code = ? LIMIT 1 FOR UPDATE");
+        $stmt->execute([$code]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            $pdo->rollBack();
+            json_error('Không tìm thấy đơn đặt sân.', 404, 'ERR_BOOKING_NOT_FOUND');
+        }
+        if ((string)($row['refund_status'] ?? 'none') !== 'pending') {
+            $pdo->rollBack();
+            json_error('Chỉ được hủy yêu cầu hoàn cọc khi đơn đang ở trạng thái chờ hoàn.', 409, 'ERR_REFUND_NOT_PENDING');
+        }
+
+        $oldAmt = max(0, (int)($row['refund_amount'] ?? 0));
+        $oldMasked = mask_refund_account_no($row['refund_account_no'] ?? null);
+        $oldVal = (string)($row['payment_status'] ?? '') . " | " . number_format($oldAmt) . "đ" . ($oldMasked !== '' ? " ({$oldMasked})" : '');
+        $noteAdd = " [Admin hủy yêu cầu hoàn cọc: {$reason}]";
+
+        $upd = $pdo->prepare("UPDATE bookings SET refund_status = 'none', refund_amount = 0, payment_status = 'Đã hủy', note = CONCAT(IFNULL(note,''), ?) WHERE id = ? AND refund_status = 'pending'");
+        $upd->execute([$noteAdd, (int)$row['id']]);
+        write_audit_log($pdo, 'REFUND_CANCEL', $code, $oldVal, "Đã hủy yêu cầu hoàn cọc | Lý do: {$reason}", $admin);
+        $pdo->commit();
+
+        json_response([
+            'success' => true,
+            'message' => "Đã hủy yêu cầu hoàn cọc của đơn {$code}.",
+            'data'    => ['code' => $code, 'refundStatus' => 'none', 'paymentStatus' => 'Đã hủy']
+        ]);
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        error_log("[CANCEL_REFUND_REQUEST ERROR] " . $e->getMessage());
+        json_error('Lỗi hệ thống khi hủy yêu cầu hoàn cọc.', 500, 'ERR_CANCEL_REFUND_FAILED');
+    }
+}

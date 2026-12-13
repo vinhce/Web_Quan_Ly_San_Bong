@@ -56,6 +56,10 @@ final class AdminLogRegistry
         'CONFIRM_DEPOSIT'               => ['label' => 'Xác nhận đặt cọc', 'category' => 'TD', 'data_group' => 'Tiền & đặt cọc'],
         'APPROVE_DEPOSIT'               => ['label' => 'Duyệt đặt cọc', 'category' => 'TD', 'data_group' => 'Tiền & đặt cọc'],
         'REJECT_DEPOSIT'                => ['label' => 'Từ chối đặt cọc', 'category' => 'XH', 'data_group' => 'Tiền & đặt cọc'],
+        'REFUND_DONE'                   => ['label' => 'Xác nhận đã hoàn cọc', 'category' => 'XH', 'data_group' => 'Tiền & đặt cọc'],
+        'REFUND_UPDATE'                 => ['label' => 'Sửa thông tin hoàn cọc', 'category' => 'CN', 'data_group' => 'Tiền & đặt cọc'],
+        'REFUND_CANCEL'                 => ['label' => 'Hủy yêu cầu hoàn cọc', 'category' => 'XH', 'data_group' => 'Tiền & đặt cọc'],
+        'REFUND_OVERDUE_REMIND'         => ['label' => 'Nhắc hoàn cọc quá 24h', 'category' => 'TT', 'data_group' => 'Tiền & đặt cọc'],
         'EXPENSE_ADD'                   => ['label' => 'Thêm khoản chi', 'category' => 'XH', 'data_group' => 'Tiền & đặt cọc'],
         'EXPENSE_UPDATE'                => ['label' => 'Cập nhật khoản chi', 'category' => 'CN', 'data_group' => 'Tiền & đặt cọc'],
         'EXPENSE_DELETE'                => ['label' => 'Xóa khoản chi', 'category' => 'XH', 'data_group' => 'Tiền & đặt cọc'],
@@ -155,6 +159,7 @@ final class AdminLogRegistry
         'AUDIT_REVIEW'                  => ['label' => 'Hậu kiểm nhật ký quản trị', 'category' => 'TD', 'data_group' => 'Nhân sự & Bảo mật'],
         'EXPORT_CSV'                    => ['label' => 'Xuất dữ liệu CSV', 'category' => 'CB', 'data_group' => 'Nhân sự & Bảo mật'],
         'SENSITIVE_DATA_ACCESS'         => ['label' => 'Truy cập dữ liệu nhạy cảm', 'category' => 'CB', 'data_group' => 'Nhân sự & Bảo mật'],
+        'REFUND_ACCOUNT_VIEW'           => ['label' => 'Truy cập STK hoàn cọc', 'category' => 'CB', 'data_group' => 'Nhân sự & Bảo mật'],
     ];
 
     public const FIELDS = [
@@ -179,6 +184,10 @@ final class AdminLogRegistry
         'waitlist_hold_minutes'            => ['label' => 'Thời gian giữ chỗ chờ', 'format' => 'minutes'],
         'refund_full_hours'                => ['label' => 'Mốc hoàn cọc 100%', 'format' => 'hours'],
         'refund_partial_hours'             => ['label' => 'Mốc hoàn cọc một phần', 'format' => 'hours'],
+        'manager_refund_limit_vnd'         => ['label' => 'Hạn mức hoàn cọc Manager', 'format' => 'currency'],
+        'refund_transfer_ref'              => ['label' => 'Mã giao dịch hoàn cọc', 'format' => 'text'],
+        'refund_status'                    => ['label' => 'Trạng thái hoàn cọc', 'format' => 'text'],
+        'refund_bank_name'                 => ['label' => 'Ngân hàng hoàn cọc', 'format' => 'text'],
         'auto_cancel_enabled'              => ['label' => 'Tự động hủy đơn quá hạn', 'format' => 'boolean'],
         'reminder_enabled'                 => ['label' => 'Bật nhắc lịch', 'format' => 'boolean'],
         'reminder_hours_before'            => ['label' => 'Nhắc trước trận', 'format' => 'hours'],
@@ -780,6 +789,7 @@ final class AdminLogRegistry
                 mb_stripos($oldStr, 'Đã cọc') !== false
                 || mb_stripos($oldStr, 'Đã thanh toán') !== false
                 || mb_stripos($newStr, 'Đã hoàn cọc') !== false
+                || mb_stripos($newStr, 'Chờ hoàn cọc') !== false
                 || mb_stripos($newStr, 'Tịch thu cọc') !== false
                 || mb_stripos($newStr, 'Bảo lưu cọc') !== false
                 || mb_stripos($newStr, 'Phạt 50% cọc') !== false

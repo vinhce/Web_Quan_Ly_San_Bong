@@ -602,3 +602,322 @@ async function resolveBankTransaction(txId, status = 'resolved') {
   }
 }
 window.resolveBankTransaction = resolveBankTransaction;
+
+let currentRefundFilter = 'pending';
+let cachedPendingRefunds = [];
+
+async function renderPendingRefunds(filter = null) {
+  const tbody = document.getElementById('admin-pending-refunds-tbody');
+  if (!tbody) return;
+
+  if (filter) currentRefundFilter = filter;
+  ['pending', 'done', 'all'].forEach(f => {
+    const btn = document.getElementById(`refund-filter-${f}`);
+    if (!btn) return;
+    btn.className = (f === currentRefundFilter)
+      ? 'px-3 py-1.5 rounded-lg font-bold bg-[#16A34A] text-white cursor-pointer'
+      : 'px-3 py-1.5 rounded-lg font-semibold bg-slate-100 text-[#475569] hover:bg-slate-200 cursor-pointer';
+  });
+
+  let rows = [];
+  let summary = { pendingCount: 0, pendingAmount: 0, overdue24hCount: 0, managerRefundLimitVnd: 500000, actorRole: 'staff' };
+  let loadErr = '';
+
+  try {
+    const r = await adminFetchJson(`../api/admin.php?action=pending_refunds&status=${encodeURIComponent(currentRefundFilter)}`);
+    if (r.ok && Array.isArray(r.data)) {
+      rows = r.data;
+      if (r.summary && typeof r.summary === 'object') {
+        summary = Object.assign(summary, r.summary);
+      }
+    } else if (!r.ok) {
+      loadErr = r.message || 'Không thể tải danh sách chờ hoàn cọc.';
+    }
+  } catch (e) {
+    loadErr = 'Lỗi kết nối khi tải danh sách chờ hoàn cọc.';
+  }
+
+  cachedPendingRefunds = rows;
+  const fmt = window.SanBongApp?.formatVND || (n => Number(n || 0).toLocaleString('vi-VN') + 'đ');
+
+  const countBadge = document.getElementById('refund-pending-count-badge');
+  if (countBadge) {
+    countBadge.textContent = `${summary.pendingCount} Chờ hoàn (${fmt(summary.pendingAmount)})`;
+  }
+  const overdueBadge = document.getElementById('refund-overdue-count-badge');
+  if (overdueBadge) {
+    overdueBadge.classList.toggle('hidden', !(summary.overdue24hCount > 0));
+    overdueBadge.textContent = `${summary.overdue24hCount} Quá 24h`;
+  }
+  const hintEl = document.getElementById('refund-role-hint');
+  if (hintEl) {
+    if (isOwnerAdmin()) {
+      hintEl.textContent = `Chủ sân (Admin): Toàn quyền xem STK, VietQR, xác nhận Đã hoàn (mọi mức tiền), sửa hoặc hủy yêu cầu. Hạn mức Manager hiện tại: ${fmt(summary.managerRefundLimitVnd)}.`;
+    } else if (isManagerOrAdmin()) {
+      hintEl.textContent = `Quản lý (Manager): Xem STK đầy đủ & xác nhận Đã hoàn cho đơn dưới ${fmt(summary.managerRefundLimitVnd)}. Đơn từ ${fmt(summary.managerRefundLimitVnd)} trở lên cần Admin xác nhận.`;
+    } else {
+      hintEl.textContent = 'Nhân viên (Staff): Chỉ xem danh sách chờ hoàn (số tài khoản được che bảo mật), không có quyền xem STK đầy đủ hoặc bấm Đã hoàn.';
+    }
+  }
+
+  if (loadErr) {
+    tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-red-600 font-semibold">${escapeSearchHTML(loadErr)}</td></tr>`;
+    return;
+  }
+
+  if (rows.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-[#64748B]">Không có yêu cầu hoàn cọc nào ở mục này.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = rows.map(item => {
+    const safeCode = escapeSearchHTML(item.code || '');
+    const safeCodeJs = escapeJsAttr(item.code || '');
+    const isPending = item.refundStatus === 'pending';
+    const bankLine = item.isCashRefund
+      ? `<span class="font-semibold text-emerald-700">💵 Tiền mặt tại quầy</span>`
+      : `<div class="font-semibold text-[#0F172A]">${escapeSearchHTML(item.refundBankName || '---')}</div>
+         <div class="font-mono text-[11px] text-[#475569]">${escapeSearchHTML(item.refundAccountMasked || '****')}${item.refundAccountName ? ' · ' + escapeSearchHTML(item.refundAccountName) : ''}</div>`;
+
+    const waitBadge = isPending
+      ? (item.isOverdue24h
+          ? `<span class="inline-block mt-0.5 px-2 py-0.5 rounded bg-red-100 text-red-700 text-[10px] font-bold">Quá ${item.hoursWaiting}h (&gt;24h)</span>`
+          : `<span class="inline-block mt-0.5 px-2 py-0.5 rounded bg-amber-50 text-amber-800 text-[10px] font-semibold">Chờ ${item.hoursWaiting}h</span>`)
+      : `<span class="inline-block mt-0.5 px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-semibold">Đã xong</span>`;
+
+    const statusBadge = isPending
+      ? `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 whitespace-nowrap">${escapeSearchHTML(item.paymentStatus || 'Chờ hoàn cọc')}</span>`
+      : `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 whitespace-nowrap">${escapeSearchHTML(item.paymentStatus || 'Đã hoàn cọc')}</span>
+         ${item.refundTransferRef ? `<div class="text-[10px] font-mono text-[#64748B] mt-0.5">GD: ${escapeSearchHTML(item.refundTransferRef)}</div>` : ''}`;
+
+    let actionsHtml = '';
+    if (!isManagerOrAdmin()) {
+      actionsHtml = `<span class="text-[11px] text-[#64748B] italic">Chỉ xem</span>`;
+    } else if (isPending) {
+      if (item.canConfirm) {
+        actionsHtml += `<button type="button" onclick="openRefundProcessModal('${safeCodeJs}')" class="btn-sm btn-primary font-bold cursor-pointer">Xem STK &amp; Đã hoàn</button> `;
+      } else {
+        actionsHtml += `<button type="button" onclick="openRefundProcessModal('${safeCodeJs}')" class="btn-sm btn-secondary font-semibold cursor-pointer">Xem STK (Cần Admin duyệt)</button> `;
+      }
+      if (item.canEditOrCancel) {
+        actionsHtml += `<button type="button" onclick="openRefundEditModal('${safeCodeJs}')" class="btn-sm btn-secondary font-semibold cursor-pointer">Sửa</button> `;
+        actionsHtml += `<button type="button" onclick="cancelRefundRequestAdmin('${safeCodeJs}')" class="btn-sm btn-danger-outline font-semibold cursor-pointer">Hủy YC</button>`;
+      }
+    } else {
+      actionsHtml = `<button type="button" onclick="openRefundProcessModal('${safeCodeJs}')" class="btn-sm btn-secondary font-semibold cursor-pointer">Chi tiết</button>`;
+    }
+
+    return `
+      <tr class="hover:bg-slate-50 transition-colors">
+        <td class="py-3 px-3 whitespace-nowrap text-[#475569]">
+          <div class="font-semibold">${escapeSearchHTML(item.refundRequestedAt || '---')}</div>
+          ${waitBadge}
+        </td>
+        <td class="py-3 px-3">
+          <div class="font-mono font-bold text-[#0F172A]">#${safeCode}</div>
+          <div class="text-[11px] text-[#64748B]">${escapeSearchHTML(item.pitchName || '')} · ${escapeSearchHTML(item.bookingDate || '')}</div>
+        </td>
+        <td class="py-3 px-3">
+          <div class="font-semibold text-[#0F172A]">${escapeSearchHTML(item.customerName || '')}</div>
+          <div class="text-[11px] font-mono text-[#64748B]">${escapeSearchHTML(item.phone || '')}</div>
+        </td>
+        <td class="py-3 px-3 text-right font-extrabold text-[#D97706] whitespace-nowrap">${fmt(item.refundAmount)}</td>
+        <td class="py-3 px-3">${bankLine}</td>
+        <td class="py-3 px-3">${statusBadge}</td>
+        <td class="py-3 px-3 text-right whitespace-nowrap space-x-1">${actionsHtml}</td>
+      </tr>
+    `;
+  }).join('');
+}
+window.renderPendingRefunds = renderPendingRefunds;
+
+function closeRefundProcessModal() {
+  const modal = document.getElementById('refund-process-modal');
+  if (modal) {
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+  }
+}
+window.closeRefundProcessModal = closeRefundProcessModal;
+
+async function openRefundProcessModal(code) {
+  if (!isManagerOrAdmin()) {
+    if (window.SanBongApp?.showToast) window.SanBongApp.showToast('Staff không có quyền xem STK đầy đủ hoặc xác nhận hoàn cọc!', 'error');
+    return;
+  }
+  const r = await adminFetchJson('../api/admin.php?action=refund_reveal_account', {
+    method: 'POST',
+    body: JSON.stringify({ code })
+  });
+  if (!r.ok || !r.data) {
+    if (window.SanBongApp?.showToast) window.SanBongApp.showToast(r.message || 'Không thể tải thông tin hoàn cọc.', 'error');
+    return;
+  }
+  const d = r.data;
+  const fmt = window.SanBongApp?.formatVND || (n => Number(n || 0).toLocaleString('vi-VN') + 'đ');
+  document.getElementById('refund-proc-code').value = d.code || code;
+  const subEl = document.getElementById('refund-process-subtitle');
+  if (subEl) subEl.textContent = `Đơn #${d.code} · ${d.customerName || ''} (${d.phone || ''})`;
+
+  const qrWrap = document.getElementById('refund-proc-vietqr-wrap');
+  const qrImg = document.getElementById('refund-proc-vietqr-img');
+  const memoEl = document.getElementById('refund-proc-memo-note');
+  if (qrWrap && qrImg) {
+    if (d.vietqrUrl && !d.isCashRefund) {
+      qrImg.src = d.vietqrUrl;
+      if (memoEl) memoEl.textContent = `Nội dung CK: ${d.transferContent || ('HOAN COC ' + d.code)}`;
+      qrWrap.classList.remove('hidden');
+    } else {
+      qrWrap.classList.add('hidden');
+      qrImg.removeAttribute('src');
+    }
+  }
+
+  const infoEl = document.getElementById('refund-proc-info');
+  if (infoEl) {
+    infoEl.innerHTML = d.isCashRefund
+      ? `<div>• Số tiền hoàn: <strong class="text-[#DC2626] text-sm">${fmt(d.refundAmount)}</strong></div>
+         <div>• Phương thức: <strong>Nhận lại tiền mặt tại quầy</strong></div>`
+      : `<div>• Số tiền hoàn: <strong class="text-[#DC2626] text-sm">${fmt(d.refundAmount)}</strong></div>
+         <div>• Ngân hàng: <strong>${escapeSearchHTML(d.refundBankName || '')}</strong></div>
+         <div>• Số tài khoản: <strong class="font-mono text-sm text-[#0F172A]">${escapeSearchHTML(d.refundAccountNo || '')}</strong></div>
+         <div>• Chủ tài khoản: <strong>${escapeSearchHTML(d.refundAccountName || '')}</strong></div>
+         <div>• Nội dung CK: <strong class="font-mono">${escapeSearchHTML(d.transferContent || ('HOAN COC ' + d.code))}</strong></div>`;
+  }
+
+  const isPending = d.refundStatus === 'pending';
+  const warnEl = document.getElementById('refund-proc-limit-warn');
+  const refWrap = document.getElementById('refund-proc-ref-wrap');
+  const refInput = document.getElementById('refund-proc-transfer-ref');
+  const submitBtn = document.getElementById('btn-confirm-refund-submit');
+
+  if (warnEl) {
+    if (isPending && !d.canConfirm && d.overManagerLimit) {
+      warnEl.textContent = `⚠️ Đơn hoàn ${fmt(d.refundAmount)} đạt/vượt hạn mức Quản lý (${fmt(d.managerRefundLimitVnd)}). Chỉ Chủ sân (Admin) mới được bấm Xác nhận Đã hoàn.`;
+      warnEl.classList.remove('hidden');
+    } else {
+      warnEl.classList.add('hidden');
+    }
+  }
+  if (refWrap) refWrap.classList.toggle('hidden', !isPending || !d.canConfirm);
+  if (refInput) refInput.value = '';
+  if (submitBtn) submitBtn.classList.toggle('hidden', !isPending || !d.canConfirm);
+
+  const modal = document.getElementById('refund-process-modal');
+  if (modal) {
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+  }
+}
+window.openRefundProcessModal = openRefundProcessModal;
+
+async function submitConfirmRefund(e) {
+  if (e && e.preventDefault) e.preventDefault();
+  const code = (document.getElementById('refund-proc-code')?.value || '').trim();
+  const ref = (document.getElementById('refund-proc-transfer-ref')?.value || '').trim();
+  const btn = document.getElementById('btn-confirm-refund-submit');
+  if (!code || !ref) return;
+  if (btn) btn.disabled = true;
+
+  const r = await adminFetchJson('../api/admin.php?action=confirm_refund', {
+    method: 'POST',
+    body: JSON.stringify({ code, refund_transfer_ref: ref })
+  });
+  if (btn) btn.disabled = false;
+  if (!r.ok) {
+    if (window.SanBongApp?.showToast) window.SanBongApp.showToast(r.message || 'Không thể xác nhận hoàn cọc!', 'error', 4000);
+    return;
+  }
+  closeRefundProcessModal();
+  if (window.SanBongApp?.showToast) window.SanBongApp.showToast(r.message || '✓ Đã xác nhận hoàn cọc!', 'success', 3500);
+  await renderPendingRefunds();
+  if (isOwnerAdmin() && typeof loadAdminLogs === 'function') loadAdminLogs(1);
+}
+window.submitConfirmRefund = submitConfirmRefund;
+
+function closeRefundEditModal() {
+  const modal = document.getElementById('refund-edit-modal');
+  if (modal) {
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+  }
+}
+window.closeRefundEditModal = closeRefundEditModal;
+
+function toggleRefundEditMethod() {
+  const isCash = (document.getElementById('refund-edit-method')?.value === 'cash');
+  const wrap = document.getElementById('refund-edit-bank-fields');
+  if (wrap) wrap.classList.toggle('hidden', isCash);
+}
+window.toggleRefundEditMethod = toggleRefundEditMethod;
+
+function openRefundEditModal(code) {
+  if (!isOwnerAdmin()) return;
+  const row = cachedPendingRefunds.find(x => x.code === code);
+  document.getElementById('refund-edit-code').value = code;
+  const methodEl = document.getElementById('refund-edit-method');
+  if (methodEl) methodEl.value = (row && row.isCashRefund) ? 'cash' : 'bank';
+  document.getElementById('refund-edit-bank').value = (row && !row.isCashRefund) ? (row.refundBankName || '') : '';
+  document.getElementById('refund-edit-acc-no').value = '';
+  document.getElementById('refund-edit-acc-name').value = (row && !row.isCashRefund) ? (row.refundAccountName || '') : '';
+  toggleRefundEditMethod();
+  const modal = document.getElementById('refund-edit-modal');
+  if (modal) {
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+  }
+}
+window.openRefundEditModal = openRefundEditModal;
+
+async function submitEditRefundRequest(e) {
+  if (e && e.preventDefault) e.preventDefault();
+  const code = (document.getElementById('refund-edit-code')?.value || '').trim();
+  const method = document.getElementById('refund-edit-method')?.value || 'bank';
+  const payload = { code, refund_method: method };
+  if (method === 'cash') {
+    payload.refund_bank_name = 'Tiền mặt tại quầy';
+  } else {
+    payload.refund_bank_name = (document.getElementById('refund-edit-bank')?.value || '').trim();
+    payload.refund_account_no = (document.getElementById('refund-edit-acc-no')?.value || '').replace(/\s+/g, '').trim();
+    payload.refund_account_name = (document.getElementById('refund-edit-acc-name')?.value || '').trim();
+  }
+  const r = await adminFetchJson('../api/admin.php?action=update_refund_request', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+  if (!r.ok) {
+    if (window.SanBongApp?.showToast) window.SanBongApp.showToast(r.message || 'Không thể cập nhật thông tin hoàn cọc.', 'error');
+    return;
+  }
+  closeRefundEditModal();
+  if (window.SanBongApp?.showToast) window.SanBongApp.showToast(r.message || 'Đã cập nhật thông tin hoàn cọc.', 'success');
+  await renderPendingRefunds();
+}
+window.submitEditRefundRequest = submitEditRefundRequest;
+
+async function cancelRefundRequestAdmin(code) {
+  if (!isOwnerAdmin()) return;
+  const reason = await adminPrompt(
+    'Hủy yêu cầu hoàn cọc (Admin)',
+    `Nhập lý do hủy yêu cầu hoàn cọc cho đơn #${code} (tối thiểu 5 ký tự):`,
+    '',
+    'VD: Khách đổi sang bảo lưu lịch đá...'
+  );
+  if (reason === null) return;
+  const cleanReason = String(reason).trim();
+  if (cleanReason.length < 5) {
+    if (window.SanBongApp?.showToast) window.SanBongApp.showToast('Lý do hủy phải có ít nhất 5 ký tự.', 'warning');
+    return;
+  }
+  const r = await adminFetchJson('../api/admin.php?action=cancel_refund_request', {
+    method: 'POST',
+    body: JSON.stringify({ code, reason: cleanReason })
+  });
+  if (!r.ok) {
+    if (window.SanBongApp?.showToast) window.SanBongApp.showToast(r.message || 'Không thể hủy yêu cầu hoàn cọc.', 'error');
+    return;
+  }
+  if (window.SanBongApp?.showToast) window.SanBongApp.showToast(r.message || 'Đã hủy yêu cầu hoàn cọc.', 'success');
+  await renderPendingRefunds();
+}
+window.cancelRefundRequestAdmin = cancelRefundRequestAdmin;

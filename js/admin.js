@@ -13,7 +13,7 @@ let currentPortalRole = (typeof window !== 'undefined' && window.sb_current_user
 const PORTAL_ALLOWED_TABS = {
   admin: ['overview', 'timeline', 'quick-booking', 'pitches', 'pricing', 'customers', 'payments', 'shifts', 'reports', 'settings', 'logs'],
   manager: ['overview', 'timeline', 'quick-booking', 'pitches', 'customers', 'payments', 'shifts', 'reports'],
-  staff: ['overview', 'timeline', 'quick-booking', 'pitches', 'customers', 'shifts'],
+  staff: ['overview', 'timeline', 'quick-booking', 'pitches', 'customers', 'payments', 'shifts'],
   user: ['overview', 'timeline', 'quick-booking', 'pitches', 'customers', 'shifts']
 };
 
@@ -556,9 +556,12 @@ function switchAdminTab(moduleKey) {
   if (moduleKey === 'customers') {
     renderAdminCustomers();
   }
-  if (moduleKey === 'payments' && isManagerOrAdmin()) {
-    renderAdminPayments();
-    if (typeof loadBankTransactions === 'function') loadBankTransactions();
+  if (moduleKey === 'payments') {
+    if (typeof renderPendingRefunds === 'function') renderPendingRefunds();
+    if (isManagerOrAdmin()) {
+      renderAdminPayments();
+      if (typeof loadBankTransactions === 'function') loadBankTransactions();
+    }
   }
   if (moduleKey === 'shifts') {
     if (typeof loadShiftHandovers === 'function') loadShiftHandovers();

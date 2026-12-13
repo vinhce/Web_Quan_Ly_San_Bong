@@ -54,6 +54,7 @@
       matchmakingRequireApproval: boolVal(s.matchmakingRequireApproval ?? s.matchmaking_require_approval, false),
       refundFullHours: Math.max(1, Math.min(168, Number(s.refundFullHours ?? s.refund_full_hours ?? cfg.refundFullHours ?? 24))),
       refundPartialHours: Math.max(0, Math.min(48, Number(s.refundPartialHours ?? s.refund_partial_hours ?? cfg.refundPartialHours ?? 4))),
+      managerRefundLimitVnd: Math.max(0, Number(s.managerRefundLimitVnd ?? s.manager_refund_limit_vnd ?? cfg.managerRefundLimitVnd ?? 500000)),
       autoCancelEnabled: boolVal(autoRaw, cfg.autoCancelEnabled !== false),
       reminderEnabled: boolVal(s.reminderEnabled ?? s.reminder_enabled, false),
       reminderHoursBefore: Math.max(1, Math.min(24, Number(s.reminderHoursBefore ?? s.reminder_hours_before ?? 2))),
@@ -95,6 +96,7 @@
   setVal('cfg-hold-minutes', cfg.holdMinutes ?? 15);
   setVal('cfg-refund-full-hours', cfg.refundFullHours ?? 24);
   setVal('cfg-refund-partial-hours', cfg.refundPartialHours ?? 4);
+  setVal('cfg-manager-refund-limit', cfg.managerRefundLimitVnd ?? 500000);
   setChk('cfg-auto-cancel-enabled', cfg.autoCancelEnabled !== false);
 
   setVal('cfg-waitlist-hold-minutes', cfg.waitlistHoldMinutes ?? 15);
@@ -558,5 +560,37 @@ window.runAutoReleaseNow = runAutoReleaseNow;
 window.renderAdminCustomers = renderAdminCustomers;
 window.renderAdminReports = renderAdminReports;
 window.loadAdminSettings = loadAdminSettings;
+
+async function saveManagerRefundLimit(e) {
+  if (e && e.preventDefault) e.preventDefault();
+  if (!isOwnerAdmin()) {
+    if (window.SanBongApp?.showToast) window.SanBongApp.showToast('Chỉ Chủ sân (Admin) mới có quyền cấu hình hạn mức hoàn cọc!', 'error');
+    return;
+  }
+  const input = document.getElementById('cfg-manager-refund-limit');
+  const limitVal = Math.max(0, parseInt(input?.value || '0', 10) || 0);
+  const btn = document.getElementById('btn-save-refund-limit');
+  if (btn) btn.disabled = true;
+
+  const r = await adminFetchJson('../api/admin.php?action=settings', {
+    method: 'POST',
+    body: JSON.stringify({ managerRefundLimitVnd: limitVal })
+  });
+  if (btn) btn.disabled = false;
+  if (!r.ok) {
+    if (window.SanBongApp?.showToast) window.SanBongApp.showToast(r.message || 'Không thể lưu hạn mức hoàn cọc.', 'error');
+    return;
+  }
+  if (window.SanBongApp?.showToast) {
+    window.SanBongApp.showToast(
+      r.has_changed === false
+        ? 'Hạn mức hoàn cọc không thay đổi.'
+        : `Đã cập nhật hạn mức Manager xác nhận hoàn cọc: ${limitVal.toLocaleString('vi-VN')}đ`,
+      'success'
+    );
+  }
+  if (typeof renderPendingRefunds === 'function') renderPendingRefunds();
+}
+window.saveManagerRefundLimit = saveManagerRefundLimit;
 window.saveAdminSettings = saveAdminSettings;
 

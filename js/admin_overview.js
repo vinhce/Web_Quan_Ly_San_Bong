@@ -410,8 +410,11 @@ function getOverviewPaymentLabelHtml(b, st) {
     if (payLower.includes('bảo lưu')) {
       return '<span class="text-amber-700 font-bold">Bảo lưu cọc</span>';
     }
+    if (payLower.includes('chờ hoàn')) {
+      return '<span class="text-amber-700 font-bold">Chờ hoàn cọc</span>';
+    }
     if (payLower.includes('hoàn')) {
-      return '<span class="text-slate-500 font-semibold">Đã hoàn cọc</span>';
+      return '<span class="text-emerald-700 font-semibold">Đã hoàn cọc</span>';
     }
     return '<span class="text-slate-500 font-semibold">Đã hủy đơn</span>';
   }

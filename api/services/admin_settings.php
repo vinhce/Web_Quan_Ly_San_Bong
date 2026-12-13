@@ -43,6 +43,9 @@ function handle_admin_settings_or_audit(PDO $pdo, string $action, string $method
             $waitlistHoldMinutes = max(5, min(120, (int)($data['waitlistHoldMinutes'] ?? $data['waitlist_hold_minutes'] ?? ($oldSettings['waitlist_hold_minutes'] ?? 15))));
             $refundFullHours     = max(1, min(168, (int)($data['refundFullHours'] ?? $data['refund_full_hours'] ?? ($oldSettings['refund_full_hours'] ?? 24))));
             $refundPartialHours  = max(0, min($refundFullHours, (int)($data['refundPartialHours'] ?? $data['refund_partial_hours'] ?? ($oldSettings['refund_partial_hours'] ?? 4))));
+            $managerRefundLimitVnd = (array_key_exists('managerRefundLimitVnd', $data) || array_key_exists('manager_refund_limit_vnd', $data))
+                ? max(0, min(100000000, (int)($data['managerRefundLimitVnd'] ?? $data['manager_refund_limit_vnd'])))
+                : max(0, (int)($oldSettings['manager_refund_limit_vnd'] ?? 500000));
 
             $autoCancelEnabled   = $toFlag($data['autoCancelEnabled'] ?? $data['auto_cancel_enabled'] ?? ($oldSettings['auto_cancel_enabled'] ?? '1'));
             $reminderEnabled     = $toFlag($data['reminderEnabled'] ?? $data['reminder_enabled'] ?? ($oldSettings['reminder_enabled'] ?? '1'));
@@ -114,6 +117,7 @@ function handle_admin_settings_or_audit(PDO $pdo, string $action, string $method
                 'matchmaking_require_approval'     => $matchRequireAppv,
                 'refund_full_hours'                => (string)$refundFullHours,
                 'refund_partial_hours'             => (string)$refundPartialHours,
+                'manager_refund_limit_vnd'         => (string)$managerRefundLimitVnd,
                 'auto_cancel_enabled'              => $autoCancelEnabled,
                 'reminder_enabled'                 => $reminderEnabled,
                 'reminder_hours_before'            => (string)$reminderHours,

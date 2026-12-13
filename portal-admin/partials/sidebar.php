@@ -49,13 +49,11 @@
           <span>6. Khách & Hội viên</span>
         </button>
 
-        <?php if (!isset($isManagerOrAdmin) || $isManagerOrAdmin): ?>
         <button onclick="switchAdminTab('payments')" id="nav-payments" class="w-full h-10 px-3 rounded-lg flex items-center gap-3 text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC] transition-all">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg>
-          <span class="flex-1 text-left">7. Duyệt cọc VietQR</span>
+          <span class="flex-1 text-left"><?php echo (!isset($isManagerOrAdmin) || $isManagerOrAdmin) ? '7. Duyệt cọc & Hoàn cọc' : '7. Chờ hoàn cọc'; ?></span>
           <span id="admin-payments-badge" class="px-1.5 py-0.5 rounded-full bg-[#FEF3C7] text-[#D97706] text-[10px] font-bold"></span>
         </button>
-        <?php endif; ?>
 
         <button onclick="switchAdminTab('shifts')" id="nav-shifts" class="w-full h-10 px-3 rounded-lg flex items-center gap-3 text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC] transition-all">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>

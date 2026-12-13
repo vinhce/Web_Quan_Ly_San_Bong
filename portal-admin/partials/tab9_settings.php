@@ -63,6 +63,26 @@
           </div>
         </div>
 
+        <!-- Cấu hình hạn mức duyệt hoàn cọc cho Quản lý (Manager) -->
+        <div class="ui-card p-6 space-y-4">
+          <div class="flex flex-wrap items-start justify-between gap-3 border-b border-[#E2E8F0] pb-4">
+            <div class="flex items-start gap-3">
+              <div class="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0 font-bold">₫</div>
+              <div>
+                <h3 class="font-heading font-bold text-base text-[#0F172A]">Hạn mức Quản lý (Manager) được xác nhận hoàn cọc</h3>
+                <p class="text-xs text-[#64748B]">Manager chỉ được bấm "Đã hoàn" cho các đơn có số tiền hoàn nhỏ hơn mức này. Đơn từ mức này trở lên bắt buộc Chủ sân (Admin) xác nhận.</p>
+              </div>
+            </div>
+          </div>
+          <form id="admin-refund-limit-form" onsubmit="saveManagerRefundLimit(event)" class="flex flex-col sm:flex-row sm:items-end gap-3 text-xs">
+            <div class="flex-1 max-w-sm">
+              <label for="cfg-manager-refund-limit" class="block font-bold text-[#475569] mb-1">Hạn mức tối đa cho Manager (VNĐ)</label>
+              <input type="number" id="cfg-manager-refund-limit" min="0" max="100000000" step="50000" value="500000" required class="input-field w-full font-mono font-bold bg-white">
+            </div>
+            <button type="submit" id="btn-save-refund-limit" class="btn-base btn-primary text-xs font-bold px-5 min-h-[40px] cursor-pointer">Lưu hạn mức hoàn cọc</button>
+          </form>
+        </div>
+
         <!-- Modal Đổi mật khẩu Nhân viên -->
         <div id="staff-reset-pw-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm items-center justify-center p-4" onclick="if(event.target===this) closeResetStaffPwModal()">
           <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden my-auto">
