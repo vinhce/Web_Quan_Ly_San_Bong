@@ -17,6 +17,17 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'POST') !== 'POST') {
     exit;
 }
 
+if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 65536) {
+    header('Content-Type: application/json; charset=utf-8');
+    http_response_code(413);
+    echo json_encode([
+        'success'  => false,
+        'message'  => 'Payload too large (max 64KB).',
+        'ref_code' => 'ERR_PAYLOAD_TOO_LARGE'
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 $rawPayload = file_get_contents('php://input');
 if (is_string($rawPayload) && strlen($rawPayload) > 65536) {
     header('Content-Type: application/json; charset=utf-8');

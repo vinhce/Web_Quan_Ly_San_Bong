@@ -740,6 +740,25 @@ function handle_admin_manage_booking(PDO $pdo, array $data, string $method, arra
         ]);
     }
 
+    if ($subAction === 'qa_set_test_expiry') {
+        require_admin($pdo);
+        $noteStr = (string)($oldBooking['note'] ?? '');
+        $custStr = (string)($oldBooking['customer_name'] ?? '');
+        if (strpos($noteStr, '[TEST]') === false || stripos($custStr, 'Test QA') === false) {
+            json_error('Chỉ áp dụng cho đơn kiểm thử [TEST] của Test QA.', 403, 'ERR_QA_TEST_ONLY');
+        }
+        $offsetSec = max(-7200, min(7200, (int)($data['offset_seconds'] ?? -60)));
+        $stmt = $pdo->prepare("UPDATE bookings SET expires_at = DATE_ADD(NOW(), INTERVAL ? SECOND) WHERE code = ?");
+        $stmt->execute([$offsetSec, $code]);
+        $expStmt = $pdo->prepare("SELECT expires_at FROM bookings WHERE code = ? LIMIT 1");
+        $expStmt->execute([$code]);
+        json_response([
+            'success'    => true,
+            'code'       => $code,
+            'expires_at' => $expStmt->fetchColumn(),
+        ]);
+    }
+
     if ($subAction === 'pay_remaining') {
         $payMethod = sanitize_string($data['pay_method'] ?? 'Tiền mặt tại quầy', 60);
         $pdo->beginTransaction();
