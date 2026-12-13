@@ -780,7 +780,7 @@ function handle_admin_manage_booking(PDO $pdo, array $data, string $method, arra
             $stmt = $pdo->prepare("UPDATE bookings SET status = 'completed', payment_status = 'Đã thanh toán 100%', paid_amount = total_price, cash_paid_amount = ?, transfer_paid_amount = ?, remaining_amount = 0, note = CONCAT(IFNULL(note,''), ?) WHERE code = ?");
             $stmt->execute([$existingCash, $existingTransfer, $appendNote, $code]);
 
-            award_booking_loyalty_points($pdo, $lockedBooking);
+            award_booking_loyalty_points($pdo, $lockedBooking, 'Tích điểm tất toán đơn');
             write_audit_log($pdo, 'COLLECT_PAYMENT', $code, (string)$remAmount, "Đã thu đủ 100% qua {$payMethod} (Số tiền: {$remAmount}đ)", $actor);
             $pdo->commit();
 
@@ -832,7 +832,7 @@ function handle_admin_manage_booking(PDO $pdo, array $data, string $method, arra
             }
             $stmt = $pdo->prepare("UPDATE bookings SET status = 'completed', remaining_amount = GREATEST(0, total_price - paid_amount) WHERE code = ?");
             $stmt->execute([$code]);
-            award_booking_loyalty_points($pdo, $lockedBooking);
+            award_booking_loyalty_points($pdo, $lockedBooking, 'Tích điểm tất toán đơn');
             write_audit_log($pdo, 'COMPLETE_BOOKING', $code, $curStatus, 'completed', $actor);
             $pdo->commit();
             json_response(['success' => true, 'message' => "Đã chuyển đơn {$code} sang trạng thái hoàn tất."]);

@@ -176,7 +176,7 @@ function check_turnstile_health(): array {
     ];
 }
 
-function award_booking_loyalty_points(?PDO $pdo, array $bookingRow): void {
+function award_booking_loyalty_points(?PDO $pdo, array $bookingRow, string $reason = 'Tích điểm đặt sân'): void {
     if (!$pdo) {
         return;
     }
@@ -185,51 +185,80 @@ function award_booking_loyalty_points(?PDO $pdo, array $bookingRow): void {
         return;
     }
 
+    $startedTx = false;
     try {
-        $stmt = $pdo->prepare("SELECT b.*, u.role AS user_role FROM bookings b LEFT JOIN users u ON u.id = b.user_id WHERE b.id = ? LIMIT 1");
+        if (!$pdo->inTransaction()) {
+            $pdo->beginTransaction();
+            $startedTx = true;
+        }
+
+        $stmt = $pdo->prepare("SELECT b.*, u.role AS user_role FROM bookings b LEFT JOIN users u ON u.id = b.user_id WHERE b.id = ? LIMIT 1 FOR UPDATE");
         $stmt->execute([$bookingId]);
         $fresh = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!$fresh) {
+            if ($startedTx && $pdo->inTransaction()) { $pdo->rollBack(); }
             return;
         }
 
         $userId = (int)($fresh['user_id'] ?? 0);
         $userRole = strtolower(trim((string)($fresh['user_role'] ?? '')));
         if ($userId <= 0 || $userRole === 'walkin') {
+            if ($startedTx && $pdo->inTransaction()) { $pdo->rollBack(); }
             return;
         }
         if (in_array((string)($fresh['status'] ?? ''), ['Đã hủy', 'Khách chưa đến'], true)) {
+            if ($startedTx && $pdo->inTransaction()) { $pdo->rollBack(); }
             return;
         }
 
         $payStatus = (string)($fresh['payment_status'] ?? '');
         $paidAmount = max(0, (int)($fresh['paid_amount'] ?? 0));
-        $isPaidOrDeposited = ($paidAmount > 0) || in_array($payStatus, ['Đã cọc 30%', 'Đã cọc 50%', 'Đã thanh toán đủ', 'Đã thanh toán 100%'], true);
-        if (!$isPaidOrDeposited) {
+        $totalPrice = max(0, (int)($fresh['total_price'] ?? 0));
+        $isPaidOrDeposited = ($paidAmount > 0) || in_array($payStatus, ['Đã cọc 30%', 'Đã cọc 50%', 'Đã cọc 60%', 'Đã thanh toán đủ', 'Đã thanh toán 100%'], true);
+        if (!$isPaidOrDeposited || $paidAmount <= 0) {
+            if ($startedTx && $pdo->inTransaction()) { $pdo->rollBack(); }
             return;
         }
 
+        $eligiblePaid = ($totalPrice > 0) ? min($paidAmount, $totalPrice) : $paidAmount;
         $settings = get_system_settings_map($pdo);
         $pointsPer10k = max(1, (int)($settings['loyalty_points_per_10k'] ?? 1));
-        $pointsEarned = max(1, (int)floor($paidAmount / 10000) * $pointsPer10k);
+        $targetPts = ($eligiblePaid >= 10000)
+            ? ((int)floor($eligiblePaid / 10000) * $pointsPer10k)
+            : ($eligiblePaid > 0 ? 1 : 0);
+
+        $sumStmt = $pdo->prepare("SELECT COALESCE(SUM(delta), 0) FROM points_log WHERE booking_id = ? AND user_id = ? AND delta > 0 AND reason IN ('Tích điểm đặt sân', 'Tích điểm tất toán đơn', 'Tích điểm hoàn tất ca đá')");
+        $sumStmt->execute([$bookingId, $userId]);
+        $alreadyPts = max(0, (int)$sumStmt->fetchColumn());
+
+        $deltaPts = max(0, $targetPts - $alreadyPts);
+        if ($deltaPts <= 0) {
+            if ($startedTx && $pdo->inTransaction()) { $pdo->commit(); }
+            return;
+        }
+
+        $effectiveReason = ($alreadyPts > 0 && $reason === 'Tích điểm đặt sân') ? 'Tích điểm tất toán đơn' : $reason;
+        $logStmt = $pdo->prepare("INSERT IGNORE INTO points_log (user_id, booking_id, delta, reason, created_at) VALUES (?, ?, ?, ?, NOW())");
+        $logStmt->execute([$userId, $bookingId, $deltaPts, $effectiveReason]);
+        if ($logStmt->rowCount() > 0 && db_table_has_column($pdo, 'users', 'points')) {
+            $pdo->prepare("UPDATE users SET points = IFNULL(points, 0) + ? WHERE id = ?")->execute([$deltaPts, $userId]);
+        }
 
         if (db_table_has_column($pdo, 'bookings', 'points_awarded')) {
-            if ((int)($fresh['points_awarded'] ?? 0) === 1) {
-                return;
-            }
-            $upd = $pdo->prepare("UPDATE bookings SET points_awarded = 1 WHERE id = ? AND (points_awarded = 0 OR points_awarded IS NULL)");
-            $upd->execute([$bookingId]);
-            if ($upd->rowCount() <= 0) {
-                return;
+            if (db_table_has_column($pdo, 'bookings', 'points_awarded_amount')) {
+                $pdo->prepare("UPDATE bookings SET points_awarded = 1, points_awarded_amount = ? WHERE id = ?")->execute([$eligiblePaid, $bookingId]);
+            } else {
+                $pdo->prepare("UPDATE bookings SET points_awarded = 1 WHERE id = ?")->execute([$bookingId]);
             }
         }
 
-        $logStmt = $pdo->prepare("INSERT IGNORE INTO points_log (user_id, booking_id, delta, reason, created_at) VALUES (?, ?, ?, 'Tích điểm đặt sân', NOW())");
-        $logStmt->execute([$userId, $bookingId, $pointsEarned]);
-        if ($logStmt->rowCount() > 0 && db_table_has_column($pdo, 'users', 'points')) {
-            $pdo->prepare("UPDATE users SET points = IFNULL(points, 0) + ? WHERE id = ?")->execute([$pointsEarned, $userId]);
+        if ($startedTx && $pdo->inTransaction()) {
+            $pdo->commit();
         }
     } catch (Throwable $e) {
+        if ($startedTx && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
         error_log("[AWARD POINTS WARN] " . $e->getMessage());
     }
 }
