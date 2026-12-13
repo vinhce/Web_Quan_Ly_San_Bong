@@ -408,7 +408,9 @@ function handle_admin_manage_booking(PDO $pdo, array $data, string $method, arra
             $diffLabel = ($adjustPrice && $diffPrice !== 0) ? (' ' . ($diffPrice > 0 ? '+' : '') . number_format($diffPrice, 0, ',', '.') . 'đ') : ($adjustPrice ? '' : ' Giữ nguyên giá');
             $noteAdd = " [Đổi sang sân {$targetPitch['name']} ({$newPitchId}){$diffLabel}" . ($reason ? ": {$reason}" : "") . "]";
 
-            $stmt = $pdo->prepare("UPDATE bookings SET pitch_id = ?, original_price = ?, total_price = ?, remaining_amount = ?, status = ?, payment_status = ?, note = CONCAT(IFNULL(note,''), ?) WHERE code = ?");
+            $hasMaintClear = db_table_has_column($pdo, 'bookings', 'maintenance_affected');
+            $maintClearSql = $hasMaintClear ? ', maintenance_affected = 0, maintenance_reason = NULL' : '';
+            $stmt = $pdo->prepare("UPDATE bookings SET pitch_id = ?, original_price = ?, total_price = ?, remaining_amount = ?, status = ?, payment_status = ?{$maintClearSql}, note = CONCAT(IFNULL(note,''), ?) WHERE code = ?");
             $stmt->execute([$newPitchId, $newOriginal, $newTotal, $newRemaining, $syncedState['status'], $syncedState['payment_status'], $noteAdd, $code]);
             $pdo->commit();
         } catch (Throwable $trEx) {
@@ -592,7 +594,7 @@ function handle_admin_manage_booking(PDO $pdo, array $data, string $method, arra
             $oldStateStr = ($lockedBooking['status'] ?? '') . ' (' . ($lockedBooking['payment_status'] ?? '') . ')';
 
             $sysSettings = get_system_settings_map($pdo);
-            $eval = evaluate_cancellation_policy($lockedBooking, $sysSettings);
+            $eval = evaluate_cancellation_policy($lockedBooking, $sysSettings, $pdo);
             $policyRecommended = $eval['policy'];
             $hoursBeforeMatch  = $eval['hours_before_match'];
             $paidBase          = $eval['paid_base'];
@@ -607,6 +609,10 @@ function handle_admin_manage_booking(PDO $pdo, array $data, string $method, arra
                 $appliedPolicy = 'noshow_forfeit';
                 $payStatus     = 'Tịch thu cọc 30%';
                 $refundAmount  = 0;
+            } elseif ($requestedPolicy === 'maintenance') {
+                $appliedPolicy = 'maintenance';
+                $payStatus     = 'Chờ hoàn cọc 100%';
+                $refundAmount  = $paidBase;
             } elseif ($requestedPolicy === 'refund_100') {
                 $appliedPolicy = 'refund_100';
                 $payStatus     = 'Chờ hoàn cọc 100%';
@@ -640,6 +646,7 @@ function handle_admin_manage_booking(PDO $pdo, array $data, string $method, arra
             $policyNoteMap = [
                 'unpaid_free_cancel'   => 'Chưa thanh toán cọc',
                 'unpaid_noshow_cancel' => 'Quá giờ chưa cọc',
+                'maintenance'          => 'Sân bảo trì - Hoàn 100%',
                 'refund_100'           => 'Chờ hoàn cọc 100%',
                 'forfeit_50'           => 'Chờ hoàn cọc 50%',
                 'forfeit_100'          => 'Không hoàn cọc',
@@ -1310,5 +1317,233 @@ function handle_admin_cancel_refund_request(PDO $pdo, array $data, array $actor)
         }
         error_log("[CANCEL_REFUND_REQUEST ERROR] " . $e->getMessage());
         json_error('Lỗi hệ thống khi hủy yêu cầu hoàn cọc.', 500, 'ERR_CANCEL_REFUND_FAILED');
+    }
+}
+
+function process_maintenance_activation(PDO $pdo, string $pitchId, string $startDate, string $endDate, string $startTime, string $endTime, string $reason, array $actor): array {
+    $autoCancelledCodes = [];
+    $affectedBookings = [];
+    try {
+        $mStart = parse_time_to_minutes($startTime) ?? (5 * 60 + 30);
+        $mEnd   = parse_time_to_minutes($endTime) ?? (23 * 60);
+        $conflictIds = get_conflicting_pitch_ids($pitchId);
+        $ph = sql_in_placeholders($conflictIds);
+        $hasMaintCols = db_table_has_column($pdo, 'bookings', 'maintenance_affected');
+
+        $stmt = $pdo->prepare("
+            SELECT b.*, p.name AS pitch_name
+            FROM bookings b
+            LEFT JOIN pitches p ON p.id = b.pitch_id
+            WHERE b.pitch_id IN ({$ph})
+              AND b.booking_date BETWEEN ? AND ?
+              AND b.status NOT IN ('Đã hủy', 'Khách chưa đến', 'Hoàn thành')
+              AND b.payment_status NOT IN ('Đã hủy', 'Tịch thu cọc 30%', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc')
+            ORDER BY b.booking_date ASC, b.slot_time ASC
+        ");
+        $stmt->execute(array_merge($conflictIds, [$startDate, $endDate]));
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        foreach ($rows as $row) {
+            $slotRange = parse_slot_time_range((string)($row['slot_time'] ?? ''));
+            if ($slotRange !== null && $mEnd > $mStart && !time_ranges_overlap($slotRange['startMin'], $slotRange['endMin'], $mStart, $mEnd)) {
+                continue;
+            }
+            $paidAmt = max(0, (int)($row['paid_amount'] ?? 0));
+            $paySt   = (string)($row['payment_status'] ?? '');
+            $payMeth = (string)($row['payment_method'] ?? '');
+            $isPaid  = $paidAmt > 0
+                || (mb_stripos($paySt, 'Đã cọc') !== false)
+                || in_array($paySt, ['Đã thanh toán đủ', 'Đã thanh toán 100%', 'deposited', 'completed', 'paid'], true);
+            $isWalkinUnpaidHold = (mb_stripos($payMeth, 'Khách quen') !== false || mb_stripos($payMeth, 'Chưa cọc') !== false);
+
+            if (!$isPaid && !$isWalkinUnpaidHold && in_array($paySt, ['Chờ duyệt cọc', 'Chờ cọc 30%'], true)) {
+                $pdo->prepare("UPDATE bookings SET status = 'Đã hủy', payment_status = 'Đã hủy', remaining_amount = 0, refund_amount = 0, cancel_policy_applied = 'maintenance_auto_cancel', note = CONCAT(IFNULL(note, ''), ?) WHERE id = ? AND status NOT IN ('Đã hủy', 'Khách chưa đến')")
+                    ->execute([" [Tự động hủy do sân bảo trì: {$reason}]", (int)$row['id']]);
+                if (function_exists('restore_booking_resources_on_cancel')) {
+                    restore_booking_resources_on_cancel($pdo, $row, false);
+                }
+                write_audit_log($pdo, 'MAINTENANCE_AUTO_CANCEL_HOLD', (string)$row['code'], "{$row['status']} ({$paySt})", "Đã hủy tự động giữ chỗ chưa cọc do bảo trì {$pitchId}: {$reason}", $actor);
+                $autoCancelledCodes[] = (string)$row['code'];
+            } else {
+                if ($hasMaintCols) {
+                    $pdo->prepare("UPDATE bookings SET maintenance_affected = 1, maintenance_reason = ? WHERE id = ?")
+                        ->execute([mb_substr($reason, 0, 250), (int)$row['id']]);
+                }
+                if (function_exists('send_customer_notification_deferred')) {
+                    send_customer_notification_deferred($pdo, 'maintenance_affected', [
+                        'booking_id'    => (int)$row['id'],
+                        'booking_code'  => (string)$row['code'],
+                        'code'          => (string)$row['code'],
+                        'customer_name' => (string)($row['customer_name'] ?? ''),
+                        'phone'         => (string)($row['phone'] ?? ''),
+                        'pitch_name'    => (string)($row['pitch_name'] ?? $row['pitch_id']),
+                        'date'          => date('d/m/Y', strtotime((string)$row['booking_date'])),
+                        'slot_time'     => (string)($row['slot_time'] ?? ''),
+                        'reason'        => $reason,
+                    ]);
+                }
+                $affectedBookings[] = [
+                    'id'                => (int)$row['id'],
+                    'code'              => (string)$row['code'],
+                    'pitchId'           => (string)$row['pitch_id'],
+                    'pitchName'         => (string)($row['pitch_name'] ?? $row['pitch_id']),
+                    'customerName'      => (string)($row['customer_name'] ?? ''),
+                    'phone'             => (string)($row['phone'] ?? ''),
+                    'bookingDate'       => (string)$row['booking_date'],
+                    'slotId'            => (string)$row['slot_id'],
+                    'slotTime'          => (string)($row['slot_time'] ?? ''),
+                    'status'            => (string)$row['status'],
+                    'paymentStatus'     => $paySt,
+                    'totalPrice'        => (int)($row['total_price'] ?? 0),
+                    'paidAmount'        => $paidAmt,
+                    'maintenanceReason' => $reason,
+                ];
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('[PROCESS MAINTENANCE ACTIVATION WARN] ' . $e->getMessage());
+    }
+    return [
+        'autoCancelledCodes' => $autoCancelledCodes,
+        'affectedBookings'   => $affectedBookings,
+    ];
+}
+
+function clear_maintenance_flags_for_pitch(PDO $pdo, string $pitchId): void {
+    try {
+        if (!db_table_has_column($pdo, 'bookings', 'maintenance_affected')) {
+            return;
+        }
+        $conflictIds = get_conflicting_pitch_ids($pitchId);
+        $ph = sql_in_placeholders($conflictIds);
+        $stmt = $pdo->prepare("SELECT id, pitch_id, booking_date, slot_id, slot_time, weeks_count FROM bookings WHERE pitch_id IN ({$ph}) AND maintenance_affected = 1 AND status NOT IN ('Đã hủy', 'Khách chưa đến', 'Hoàn thành')");
+        $stmt->execute($conflictIds);
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $stillInMaint = false;
+            foreach (booking_occurrence_dates($row) as $occDate) {
+                if (is_pitch_in_maintenance($pdo, (string)$row['pitch_id'], $occDate, (string)($row['slot_time'] ?? ''), (string)($row['slot_id'] ?? ''))) {
+                    $stillInMaint = true;
+                    break;
+                }
+            }
+            if (!$stillInMaint) {
+                $pdo->prepare("UPDATE bookings SET maintenance_affected = 0, maintenance_reason = NULL WHERE id = ?")->execute([(int)$row['id']]);
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('[CLEAR MAINTENANCE FLAGS WARN] ' . $e->getMessage());
+    }
+}
+
+function handle_admin_reschedule_booking(PDO $pdo, array $data, array $actor): void {
+    $code      = strtoupper(sanitize_string($data['code'] ?? '', 40));
+    $newDate   = sanitize_string($data['new_date'] ?? $data['date'] ?? '', 15);
+    $newSlotId = sanitize_string($data['new_slot_id'] ?? $data['slot_id'] ?? '', 20);
+    $newPitch  = sanitize_string($data['new_pitch_id'] ?? $data['pitch_id'] ?? '', 20);
+    $reason    = sanitize_string($data['reason'] ?? 'Dời lịch do bảo trì sân', 150);
+
+    if ($code === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $newDate) || $newSlotId === '') {
+        json_error('Thiếu mã đơn, ngày mới hoặc khung giờ mới hợp lệ.', 400, 'ERR_INVALID_PARAMS');
+    }
+    if ($newDate < date('Y-m-d')) {
+        json_error('Không thể dời lịch về ngày trong quá khứ.', 400, 'ERR_PAST_DATE');
+    }
+
+    try {
+        $pdo->beginTransaction();
+        $bStmt = $pdo->prepare("SELECT * FROM bookings WHERE code = ? LIMIT 1 FOR UPDATE");
+        $bStmt->execute([$code]);
+        $booking = $bStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$booking) {
+            $pdo->rollBack();
+            json_error('Không tìm thấy đơn đặt sân.', 404, 'ERR_BOOKING_NOT_FOUND');
+        }
+        if (in_array((string)$booking['status'], ['Đã hủy', 'Khách chưa đến', 'Hoàn thành', 'completed'], true)) {
+            $pdo->rollBack();
+            json_error('Không thể dời lịch đơn ở trạng thái hiện tại.', 400, 'ERR_INVALID_BOOKING_STATUS');
+        }
+
+        $targetPitchId = $newPitch !== '' ? $newPitch : (string)$booking['pitch_id'];
+        $pStmt = $pdo->prepare("SELECT id, name, type, status FROM pitches WHERE id = ? LIMIT 1 FOR UPDATE");
+        $pStmt->execute([$targetPitchId]);
+        $pitch = $pStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$pitch || in_array($pitch['status'], ['Bảo trì', 'Ẩn'], true)) {
+            $pdo->rollBack();
+            json_error('Sân đích không tồn tại hoặc đang bảo trì/tạm ẩn.', 400, 'ERR_PITCH_UNAVAILABLE');
+        }
+
+        $sStmt = $pdo->prepare("SELECT id, slot_time, start_time FROM time_slots WHERE id = ? LIMIT 1");
+        $sStmt->execute([$newSlotId]);
+        $slot = $sStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$slot) {
+            $pdo->rollBack();
+            json_error('Khung giờ mới không hợp lệ.', 400, 'ERR_INVALID_SLOT');
+        }
+
+        if ($newDate === date('Y-m-d')) {
+            $sStart = substr(trim((string)($slot['start_time'] ?? explode('-', (string)$slot['slot_time'])[0])), 0, 5);
+            if ($sStart !== '' && $sStart <= date('H:i')) {
+                $pdo->rollBack();
+                json_error('Khung giờ mới hôm nay đã qua.', 400, 'ERR_SLOT_IN_PAST');
+            }
+        }
+
+        $weeksCount = max(1, (int)($booking['weeks_count'] ?? 1));
+        $baseTs = strtotime($newDate);
+        for ($k = 0; $k < $weeksCount; $k++) {
+            $checkDate = date('Y-m-d', strtotime("+{$k} week", $baseTs));
+            $conflict = find_booking_conflict($pdo, $targetPitchId, $checkDate, $newSlotId, $code);
+            if ($conflict) {
+                $pdo->rollBack();
+                json_error("Khung giờ {$slot['slot_time']} ngày {$checkDate} tại {$pitch['name']} đã có đơn #{$conflict['code']}.", 409, 'ERR_DOUBLE_BOOKING');
+            }
+            if (is_pitch_in_maintenance($pdo, $targetPitchId, $checkDate, (string)$slot['slot_time'], $newSlotId)) {
+                $pdo->rollBack();
+                json_error("Sân {$pitch['name']} đang có lịch bảo trì vào ngày {$checkDate} khung giờ {$slot['slot_time']}.", 400, 'ERR_PITCH_MAINTENANCE');
+            }
+        }
+
+        $oldInfo = "{$booking['pitch_id']} | {$booking['booking_date']} ({$booking['slot_time']})";
+        $newInfo = "{$targetPitchId} | {$newDate} ({$slot['slot_time']})";
+        $hasMaintCols = db_table_has_column($pdo, 'bookings', 'maintenance_affected');
+        $maintSql = $hasMaintCols ? ', maintenance_affected = 0, maintenance_reason = NULL' : '';
+        $noteAdd = " [Dời lịch từ {$oldInfo} sang {$newInfo}: {$reason}]";
+
+        $upd = $pdo->prepare("UPDATE bookings SET pitch_id = ?, booking_date = ?, slot_id = ?, slot_time = ?{$maintSql}, note = CONCAT(IFNULL(note, ''), ?) WHERE id = ?");
+        $upd->execute([$targetPitchId, $newDate, $newSlotId, $slot['slot_time'], $noteAdd, (int)$booking['id']]);
+        $pdo->commit();
+
+        write_audit_log($pdo, 'RESCHEDULE_BOOKING', $code, $oldInfo, "{$newInfo} | Bảo lưu cọc (" . number_format((int)$booking['paid_amount'], 0, ',', '.') . "đ) | {$reason}", $actor);
+        if (function_exists('send_customer_notification_deferred')) {
+            send_customer_notification_deferred($pdo, 'reschedule_booking', [
+                'booking_id'    => (int)$booking['id'],
+                'booking_code'  => $code,
+                'code'          => $code,
+                'customer_name' => (string)($booking['customer_name'] ?? ''),
+                'phone'         => (string)($booking['phone'] ?? ''),
+                'pitch_name'    => (string)$pitch['name'],
+                'date'          => date('d/m/Y', strtotime($newDate)),
+                'slot_time'     => (string)$slot['slot_time'],
+            ]);
+        }
+
+        json_response([
+            'success' => true,
+            'message' => "Đã dời lịch đơn {$code} sang ngày {$newDate} ({$slot['slot_time']}) tại {$pitch['name']} và bảo lưu cọc.",
+            'data'    => [
+                'code'        => $code,
+                'pitchId'     => $targetPitchId,
+                'pitchName'   => $pitch['name'],
+                'bookingDate' => $newDate,
+                'slotId'      => $newSlotId,
+                'slotTime'    => $slot['slot_time'],
+            ]
+        ]);
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        error_log('[RESCHEDULE_BOOKING ERROR] ' . $e->getMessage());
+        json_error('Lỗi hệ thống khi dời lịch đơn đặt sân.', 500, 'ERR_RESCHEDULE_FAILED');
     }
 }

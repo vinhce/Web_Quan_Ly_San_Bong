@@ -437,20 +437,32 @@ function handle_admin_maintenance_vouchers(string $action, string $method, PDO $
             $id = (int)$pdo->lastInsertId();
         }
 
-        $affected = in_array($status, ['scheduled', 'in_progress'], true)
-            ? find_maintenance_affected_bookings($pdo, $pitchId, $startDate, $endDate, $startTime, $endTime)
-            : [];
+        $maintResult = ['autoCancelledCodes' => [], 'affectedBookings' => []];
+        if (in_array($status, ['scheduled', 'in_progress'], true)) {
+            if (function_exists('process_maintenance_activation')) {
+                $maintResult = process_maintenance_activation($pdo, $pitchId, $startDate, $endDate, $startTime, $endTime, $reason, $mgr);
+            } else {
+                $maintResult['affectedBookings'] = find_maintenance_affected_bookings($pdo, $pitchId, $startDate, $endDate, $startTime, $endTime);
+            }
+        } elseif (in_array($status, ['completed', 'cancelled'], true) && function_exists('clear_maintenance_flags_for_pitch')) {
+            clear_maintenance_flags_for_pitch($pdo, $pitchId);
+        }
+        $affected = $maintResult['affectedBookings'] ?? [];
+        $autoCancelled = $maintResult['autoCancelledCodes'] ?? [];
 
         write_audit_log($pdo, 'MAINTENANCE_ADD', $pitchId, null, "Lịch bảo trì #{$id} ({$pitchName}) {$startDate}..{$endDate}: {$reason}", $mgr);
         $msg = "Đã lưu lịch bảo trì sân {$pitchName}!";
+        if (count($autoCancelled) > 0) {
+            $msg .= " Đã tự động hủy " . count($autoCancelled) . " đơn giữ chỗ chưa cọc.";
+        }
         if (count($affected) > 0) {
-            $msg .= " Phát hiện " . count($affected) . " đơn đặt trùng giờ cần liên hệ đổi sân.";
+            $msg .= " Phát hiện " . count($affected) . " đơn đã đặt trùng giờ cần xử lý.";
         }
 
         json_response([
             'success' => true,
             'message' => $msg,
-            'data'    => ['id' => $id, 'affectedBookings' => $affected]
+            'data'    => ['id' => $id, 'affectedBookings' => $affected, 'autoCancelledCodes' => $autoCancelled]
         ]);
         return true;
     }
@@ -476,6 +488,20 @@ function handle_admin_maintenance_vouchers(string $action, string $method, PDO $
 
         $stmt = $pdo->prepare("UPDATE pitch_maintenance SET status = ? WHERE id = ?");
         $stmt->execute([$status, $id]);
+        if (in_array($status, ['completed', 'cancelled'], true) && function_exists('clear_maintenance_flags_for_pitch')) {
+            clear_maintenance_flags_for_pitch($pdo, (string)$mRow['pitch_id']);
+        } elseif (in_array($status, ['scheduled', 'in_progress'], true) && function_exists('process_maintenance_activation')) {
+            process_maintenance_activation(
+                $pdo,
+                (string)$mRow['pitch_id'],
+                (string)$mRow['start_date'],
+                (string)$mRow['end_date'],
+                (string)($mRow['start_time'] ?? '05:30'),
+                (string)($mRow['end_time'] ?? '23:00'),
+                (string)($mRow['reason'] ?? 'Bảo trì sân'),
+                $mgr
+            );
+        }
         write_audit_log($pdo, 'MAINTENANCE_UPDATE', $mRow['pitch_id'], $mRow['status'], "{$status} (Lịch #{$id})", $mgr);
         json_response(['success' => true, 'message' => "Đã cập nhật trạng thái bảo trì thành {$status}!"]);
         return true;

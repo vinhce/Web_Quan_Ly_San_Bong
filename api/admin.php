@@ -44,7 +44,8 @@ $postOnlyActions = [
     'test_telegram', 'run_match_reminders', 'run_recurring_cron',
     'moderate_matchmaking', 'backup_database_now', 'update_member', 'adjust_customer_points',
     'audit_review',
-    'refund_reveal_account', 'confirm_refund', 'update_refund_request', 'cancel_refund_request'
+    'refund_reveal_account', 'confirm_refund', 'update_refund_request', 'cancel_refund_request',
+    'reschedule_booking'
 ];
 if (in_array($action, $postOnlyActions, true) && strtoupper($method) !== 'POST') {
     json_error('Hành động thay đổi dữ liệu bắt buộc dùng phương thức POST.', 405, 'ERR_METHOD_NOT_ALLOWED');
@@ -89,6 +90,9 @@ function admin_map_booking(array $b): array {
     $b['weeksCount']          = max(1, (int)($b['weeks_count'] ?? $b['weeksCount'] ?? 1));
     $b['bookingMode']         = $b['booking_mode'] ?? $b['bookingMode'] ?? 'single';
     $b['recurringScheduleId'] = !empty($b['recurring_schedule_id']) ? (int)$b['recurring_schedule_id'] : null;
+    $b['depositRate']         = (int)($b['deposit_rate'] ?? $b['depositRate'] ?? 30);
+    $b['maintenanceAffected'] = !empty($b['maintenance_affected']) || !empty($b['maintenanceAffected']);
+    $b['maintenanceReason']   = $b['maintenance_reason'] ?? $b['maintenanceReason'] ?? null;
     $b['expiresAt']           = $b['expires_at'] ?? $b['expiresAt'] ?? null;
     $b['createdAt']           = $b['created_at'] ?? $b['createdAt'] ?? '';
     return $b;
@@ -621,11 +625,96 @@ try {
         $stmt = $pdo->prepare("UPDATE pitches SET status = ? WHERE id = ?");
         $stmt->execute([$status, $pitchId]);
 
+        $maintResult = ['autoCancelledCodes' => [], 'affectedBookings' => []];
+        if ($status === 'Bảo trì' && function_exists('process_maintenance_activation')) {
+            $maintResult = process_maintenance_activation(
+                $pdo,
+                $pitchId,
+                date('Y-m-d'),
+                date('Y-m-d', strtotime('+90 days')),
+                '05:30',
+                '23:00',
+                $reason !== '' ? $reason : 'Sân chuyển trạng thái Bảo trì',
+                $actor
+            );
+        } elseif ($status === 'Hoạt động' && function_exists('clear_maintenance_flags_for_pitch')) {
+            clear_maintenance_flags_for_pitch($pdo, $pitchId);
+        }
+
         json_response([
             'success'     => true,
             'has_changed' => true,
-            'message'     => "Đã chuyển trạng thái sân {$pitchId} sang: {$status}" . ($reason !== '' ? " (Lý do: {$reason})" : '')
+            'message'     => "Đã chuyển trạng thái sân {$pitchId} sang: {$status}" . ($reason !== '' ? " (Lý do: {$reason})" : ''),
+            'data'        => [
+                'pitchId'            => $pitchId,
+                'status'             => $status,
+                'autoCancelledCodes' => $maintResult['autoCancelledCodes'] ?? [],
+                'affectedBookings'   => $maintResult['affectedBookings'] ?? [],
+            ]
         ]);
+    }
+
+    if ($action === 'maintenance_affected_bookings') {
+        $mgr = require_manager_or_admin($pdo);
+        $pitchId = sanitize_string($_GET['pitch_id'] ?? $data['pitch_id'] ?? '', 20);
+        $hasMaintCol = db_table_has_column($pdo, 'bookings', 'maintenance_affected');
+        $affected = [];
+        if ($hasMaintCol) {
+            $sql = "
+                SELECT b.id, b.code, b.customer_name, b.phone, b.pitch_id, p.name AS pitch_name, p.type AS pitch_type,
+                       b.booking_date, b.slot_id, b.slot_time, b.status, b.payment_status,
+                       b.total_price, b.deposit_amount, b.paid_amount, b.weeks_count, b.maintenance_reason
+                FROM bookings b
+                LEFT JOIN pitches p ON p.id = b.pitch_id
+                WHERE b.maintenance_affected = 1
+                  AND b.status NOT IN ('Đã hủy', 'Khách chưa đến', 'Hoàn thành')
+            ";
+            $params = [];
+            if ($pitchId !== '') {
+                $conflictIds = get_conflicting_pitch_ids($pitchId);
+                $ph = sql_in_placeholders($conflictIds);
+                $sql .= " AND b.pitch_id IN ({$ph})";
+                $params = $conflictIds;
+            }
+            $sql .= " ORDER BY b.booking_date ASC, b.slot_time ASC LIMIT 100";
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute($params);
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $affected[] = [
+                    'id'                => (int)$row['id'],
+                    'code'              => $row['code'],
+                    'pitchId'           => $row['pitch_id'],
+                    'pitchName'         => $row['pitch_name'] ?? $row['pitch_id'],
+                    'pitchType'         => (int)($row['pitch_type'] ?? 5),
+                    'customerName'      => $row['customer_name'],
+                    'phone'             => $row['phone'],
+                    'bookingDate'       => $row['booking_date'],
+                    'slotId'            => $row['slot_id'],
+                    'slotTime'          => $row['slot_time'],
+                    'status'            => $row['status'],
+                    'paymentStatus'     => $row['payment_status'],
+                    'totalPrice'        => (int)($row['total_price'] ?? 0),
+                    'paidAmount'        => (int)($row['paid_amount'] ?? 0),
+                    'weeksCount'        => (int)($row['weeks_count'] ?? 1),
+                    'maintenanceReason' => $row['maintenance_reason'] ?? 'Sân đang bảo trì',
+                ];
+            }
+        }
+        $pStmt = $pdo->query("SELECT id, name, type, status FROM pitches WHERE status = 'Hoạt động' ORDER BY type ASC, id ASC");
+        $availPitches = $pStmt ? $pStmt->fetchAll(PDO::FETCH_ASSOC) : [];
+        json_response([
+            'success' => true,
+            'data'    => [
+                'affectedBookings' => $affected,
+                'availablePitches' => $availPitches,
+            ]
+        ]);
+    }
+
+    if ($action === 'reschedule_booking') {
+        $mgr = require_manager_or_admin($pdo);
+        handle_admin_reschedule_booking($pdo, $data, $mgr);
+        exit;
     }
 
     if ($action === 'pending_deposits') {
