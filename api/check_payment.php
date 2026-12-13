@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/sepay_helper.php';
 require_once __DIR__ . '/notification_helper.php';
+require_once __DIR__ . '/services/booking_conflict_helper.php';
 require_once __DIR__ . '/services/cancellation_helper.php';
 
 secure_session_start();
@@ -190,6 +191,20 @@ try {
                         ]);
                     }
 
+                    if (function_exists('get_booking_maintenance_detail') && get_booking_maintenance_detail($pdo, $booking) !== null) {
+                        $pdo->rollBack();
+                        json_response([
+                            'success'             => true,
+                            'paid'                => false,
+                            'maintenanceAffected' => true,
+                            'code'                => $freshBooking['code'],
+                            'payment_status'      => $freshPayStatus,
+                            'paidAmount'          => $currentPaid,
+                            'expectedAmount'      => $freshDeposit,
+                            'message'             => 'Sân bóng đang bảo trì, giao dịch sẽ được đưa vào hàng đợi hoàn 100%.'
+                        ]);
+                    }
+
                     $alreadyConfirmed = in_array($freshPayStatus, ['Đã cọc 30%', 'Đã cọc 60%', 'Đã cọc', 'Đã thanh toán đủ', 'Đã thanh toán 100%'], true)
                         || (stripos($freshPayStatus, 'Đã cọc') !== false)
                         || ($freshDeposit > 0 && $currentPaid >= $freshDeposit);
@@ -250,8 +265,7 @@ try {
                         $targetAmount = $receivedAmount > 0 ? $receivedAmount : $expectedAmount;
                         $newPaid = max($currentPaid, $targetAmount);
                         $remainingAmount = max(0, (int)($freshBooking['total_price'] ?? 0) - $newPaid);
-                        $isMonthlyBooking = (!empty($freshBooking['weeks_count']) && (int)$freshBooking['weeks_count'] > 1) || (!empty($freshBooking['booking_mode']) && in_array($freshBooking['booking_mode'], ['monthly', 'quarterly'], true));
-                        $depLabel = $isMonthlyBooking ? 'Đã cọc 60%' : 'Đã cọc 30%';
+                        $depLabel = function_exists('booking_deposit_label') ? booking_deposit_label($freshBooking) : 'Đã cọc 30%';
                         $newPaymentStatus = ($remainingAmount <= 0) ? 'Đã thanh toán đủ' : $depLabel;
                         $newStatus = in_array($freshStatus, ['Chờ duyệt cọc', 'Giữ chỗ'], true) ? 'Đã xác nhận' : $freshStatus;
                         $updateStmt = $pdo->prepare("UPDATE bookings SET status = ?, payment_status = ?, payment_method = 'VietQR SePay (Tự động)', paid_amount = ?, transfer_paid_amount = GREATEST(COALESCE(transfer_paid_amount, 0), ?), remaining_amount = GREATEST(0, total_price - ?) WHERE id = ?");

@@ -414,6 +414,18 @@ function send_customer_notification(PDO $pdo, string $eventType, array $payload)
                 'Đơn {code} ngày {date} ({slot_time}) đã được điều chuyển sang {pitch_name}.',
                 $payload
             );
+        } elseif ($eventType === 'maintenance_affected') {
+            $title = $title !== '' ? $title : "Thông báo bảo trì sân đơn #{$bookingCode}";
+            $content = render_notification_template(
+                'Sân {pitch_name} ngày {date} ({slot_time}) có lịch bảo trì ({reason}). Đơn {code} của bạn được hỗ trợ đổi sân, dời lịch hoặc hoàn 100% tiền đã thanh toán.',
+                $payload
+            );
+        } elseif ($eventType === 'reschedule_booking') {
+            $title = $title !== '' ? $title : "Thông báo dời lịch đơn #{$bookingCode}";
+            $content = render_notification_template(
+                'Đơn {code} đã được dời lịch sang ngày {date} khung giờ {slot_time} tại {pitch_name} và bảo lưu toàn bộ tiền cọc.',
+                $payload
+            );
         } else {
             $title = $title !== '' ? $title : "Thông báo từ Sân Bóng Pro";
             $content = render_notification_template('Đơn {code} tại {pitch_name} lúc {slot_time} ngày {date}.', $payload);
@@ -578,6 +590,46 @@ function check_and_send_match_reminders(PDO $pdo) {
     }
 
     return ['success' => true, 'reminded_count' => $remindedCount, 'hours_before' => $hoursBefore];
+}
+
+function _sb_flush_deferred_customer_notify_queue(): void {
+    $queue = $GLOBALS['_sb_deferred_customer_notify_queue'] ?? [];
+    if (empty($queue) || !is_array($queue)) {
+        return;
+    }
+    $GLOBALS['_sb_deferred_customer_notify_queue'] = [];
+    if (function_exists('fastcgi_finish_request')) {
+        @fastcgi_finish_request();
+    }
+    foreach ($queue as $item) {
+        try {
+            if (!empty($item['pdo']) && $item['pdo'] instanceof PDO) {
+                send_customer_notification($item['pdo'], (string)$item['eventType'], (array)$item['payload']);
+            }
+        } catch (Throwable $e) {
+            error_log('[DEFERRED CUSTOMER NOTIFY WARN] ' . $e->getMessage());
+        }
+    }
+}
+
+function send_customer_notification_deferred(PDO $pdo, string $eventType, array $payload): bool {
+    if (PHP_SAPI !== 'cli') {
+        if (!isset($GLOBALS['_sb_deferred_customer_notify_queue']) || !is_array($GLOBALS['_sb_deferred_customer_notify_queue'])) {
+            $GLOBALS['_sb_deferred_customer_notify_queue'] = [];
+        }
+        $GLOBALS['_sb_deferred_customer_notify_queue'][] = [
+            'pdo'       => $pdo,
+            'eventType' => $eventType,
+            'payload'   => $payload,
+        ];
+        if (empty($GLOBALS['_sb_deferred_customer_notify_registered'])) {
+            $GLOBALS['_sb_deferred_customer_notify_registered'] = true;
+            register_shutdown_function('_sb_flush_deferred_customer_notify_queue');
+        }
+        return true;
+    }
+    send_customer_notification($pdo, $eventType, $payload);
+    return true;
 }
 
 function check_and_remind_overdue_pending_refunds(?PDO $pdo, bool $dryRun = false): array {

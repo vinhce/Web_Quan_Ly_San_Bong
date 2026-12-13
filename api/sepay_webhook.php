@@ -3,34 +3,33 @@
 require_once __DIR__ . '/security_helper.php';
 require_once __DIR__ . '/sepay_helper.php';
 require_once __DIR__ . '/notification_helper.php';
+require_once __DIR__ . '/services/booking_conflict_helper.php';
+require_once __DIR__ . '/services/cancellation_helper.php';
 
-$pdo = getDBConnection(false);
+if (($_SERVER['REQUEST_METHOD'] ?? 'POST') !== 'POST') {
+    header('Content-Type: application/json; charset=utf-8');
+    http_response_code(405);
+    echo json_encode([
+        'success'  => false,
+        'message'  => 'Method not allowed. Webhook only accepts POST.',
+        'ref_code' => 'ERR_METHOD_NOT_ALLOWED'
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
 
 $rawPayload = file_get_contents('php://input');
-$payload = json_decode($rawPayload, true);
-if (!is_array($payload) || empty($payload)) {
-    $payload = !empty($_POST) ? $_POST : [];
+if (is_string($rawPayload) && strlen($rawPayload) > 65536) {
+    header('Content-Type: application/json; charset=utf-8');
+    http_response_code(413);
+    echo json_encode([
+        'success'  => false,
+        'message'  => 'Payload too large (max 64KB).',
+        'ref_code' => 'ERR_PAYLOAD_TOO_LARGE'
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
 }
 
-$content        = trim((string)($payload['content'] ?? $payload['transaction_content'] ?? $payload['description'] ?? ''));
-$explicitCode   = trim((string)($payload['code'] ?? ''));
-$transferAmount = (int)round((float)($payload['transferAmount'] ?? $payload['amount_in'] ?? 0));
-$referenceCode  = trim((string)($payload['referenceCode'] ?? $payload['reference_number'] ?? ''));
-$gateway        = sanitize_string((string)($payload['gateway'] ?? $payload['bank_brand_name'] ?? 'SePay'), 50) ?: 'SePay';
-$transferType   = strtolower(trim((string)($payload['transferType'] ?? $payload['transfer_type'] ?? 'in')));
-
-$foundCode = '';
-$searchTarget = trim($content . ' ' . $explicitCode);
-if ($searchTarget !== '' && preg_match('/(ASF[FSE][\s\-]?[0-9]{4,10}|ASF[\s\-]?[0-9]{4,10}|DH[\s\-]?[0-9]{4,10}|SB-?[0-9]{8}-?[A-Z0-9]{4}|SB[\s\-]?[0-9]{4,12})/i', $searchTarget, $matches)) {
-    $rawCode = strtoupper(trim($matches[1]));
-    if (preg_match('/^SB-[0-9]{8}-[A-Z0-9]{4}$/', $rawCode)) {
-        $foundCode = $rawCode;
-    } else {
-        $foundCode = preg_replace('/[\s\-]+/', '', $rawCode);
-    }
-} elseif ($explicitCode !== '' && preg_match('/^[A-Z0-9\-]{4,20}$/i', $explicitCode)) {
-    $foundCode = strtoupper($explicitCode);
-}
+$pdo = getDBConnection(false);
 
 $headers = function_exists('getallheaders') ? getallheaders() : [];
 $authHeader = $_SERVER['HTTP_AUTHORIZATION']
@@ -38,9 +37,7 @@ $authHeader = $_SERVER['HTTP_AUTHORIZATION']
     ?? $headers['Authorization']
     ?? $headers['authorization']
     ?? '';
-
 $maskedAuthHeader = !empty($authHeader) ? '[MASKED_AUTH_HEADER]' : '';
-
 $sigHeader = $_SERVER['HTTP_X_SEPAY_SIGNATURE']
     ?? $_SERVER['HTTP_X_SIGNATURE']
     ?? $headers['X-Sepay-Signature']
@@ -49,16 +46,94 @@ $sigHeader = $_SERVER['HTTP_X_SEPAY_SIGNATURE']
     ?? $headers['x-signature']
     ?? '';
 
-$authResult             = resolve_sepay_webhook_auth((string)$rawPayload, (string)$authHeader, (string)$sigHeader, $payload, $referenceCode);
+$payload = json_decode((string)$rawPayload, true);
+if (!is_array($payload)) {
+    $payload = !empty($_POST) ? $_POST : null;
+}
+
+$prelimRef = is_array($payload) ? trim((string)($payload['referenceCode'] ?? $payload['reference_number'] ?? '')) : '';
+$authResult             = resolve_sepay_webhook_auth((string)$rawPayload, (string)$authHeader, (string)$sigHeader, is_array($payload) ? $payload : [], $prelimRef);
 $isAuthorizedWebhook    = (bool)$authResult['authorized'];
 $hmacFailed             = (bool)$authResult['hmac_failed'];
 $authKeyProvidedInvalid = (bool)$authResult['invalid_key'];
 $webhookSource          = (string)$authResult['source'];
-$providedKey            = (string)$authResult['provided_key'];
+
+if ($hmacFailed || $authKeyProvidedInvalid) {
+    @file_put_contents(__DIR__ . '/../logs/webhook_debug.log', json_encode([
+        'time'        => date('Y-m-d H:i:s'),
+        'status'      => $hmacFailed ? 'HMAC_MISMATCH' : 'FORBIDDEN_INVALID_KEY',
+        'remote_ip'   => get_client_ip(),
+        'auth_header' => $maskedAuthHeader
+    ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) . "\n---\n", FILE_APPEND);
+    header('Content-Type: application/json; charset=utf-8');
+    http_response_code(403);
+    echo json_encode([
+        'success'  => false,
+        'message'  => 'Forbidden: invalid webhook credentials',
+        'ref_code' => 'ERR_WEBHOOK_FORBIDDEN'
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+if (!is_array($payload) || empty($payload)) {
+    if (!$isAuthorizedWebhook) {
+        header('Content-Type: application/json; charset=utf-8');
+        http_response_code(401);
+        echo json_encode([
+            'success'  => false,
+            'message'  => 'Unauthorized webhook',
+            'ref_code' => 'ERR_WEBHOOK_UNAUTHORIZED'
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    header('Content-Type: application/json; charset=utf-8');
+    http_response_code(400);
+    echo json_encode([
+        'success'  => false,
+        'message'  => 'Invalid JSON payload.',
+        'ref_code' => 'ERR_INVALID_JSON'
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+$rawAmount = $payload['transferAmount'] ?? $payload['amount_in'] ?? null;
+$contentRaw = $payload['content'] ?? $payload['transaction_content'] ?? $payload['description'] ?? null;
+$explicitCode = trim((string)($payload['code'] ?? ''));
+
+$content        = trim((string)($contentRaw ?? ''));
+$referenceCode  = trim((string)($payload['referenceCode'] ?? $payload['reference_number'] ?? ''));
+$gateway        = sanitize_string((string)($payload['gateway'] ?? $payload['bank_brand_name'] ?? 'SePay'), 50) ?: 'SePay';
+$transferType   = strtolower(trim((string)($payload['transferType'] ?? $payload['transfer_type'] ?? 'in')));
+$accountNumber  = preg_replace('/\s+/', '', trim((string)($payload['accountNumber'] ?? $payload['account_number'] ?? '')));
+$subAccount     = trim((string)($payload['subAccount'] ?? $payload['sub_account'] ?? ''));
+$accumulated    = (string)($payload['accumulated'] ?? '');
+
+$codeExtract = extract_sepay_booking_codes($content, $explicitCode);
+$foundCode   = $codeExtract['primary'];
+$isAmbiguousCodes = !empty($codeExtract['ambiguous']);
+
+$transferAmount = 0;
+$amountValid = false;
+if ($rawAmount !== null && $rawAmount !== '') {
+    if (is_int($rawAmount)) {
+        $amountValid = ($rawAmount > 0 && $rawAmount <= 500000000);
+        $transferAmount = $rawAmount;
+    } elseif (is_string($rawAmount) && preg_match('/^[0-9]+$/', trim($rawAmount))) {
+        $numStr = ltrim(trim($rawAmount), '0');
+        if ($numStr !== '' && strlen($numStr) <= 9) {
+            $val = (int)$numStr;
+            if ($val > 0 && $val <= 500000000) {
+                $amountValid = true;
+                $transferAmount = $val;
+            }
+        }
+    }
+}
+
 $allowCrosscheck = (getenv('SEPAY_ALLOW_API_CROSSCHECK') === 'true' || ($_ENV['SEPAY_ALLOW_API_CROSSCHECK'] ?? '') === 'true');
 $matchedRealTx = null;
 
-if (!$hmacFailed && !$authKeyProvidedInvalid && !$isAuthorizedWebhook && !empty($foundCode) && $transferAmount > 0 && $allowCrosscheck) {
+if (!$isAuthorizedWebhook && !empty($foundCode) && !$isAmbiguousCodes && $amountValid && $allowCrosscheck) {
     if (check_rate_limit($pdo, 'sepay_crosscheck', 20, 60)) {
         $sepayCheck = fetch_sepay_transactions(20);
         if (!empty($sepayCheck['success']) && !empty($sepayCheck['transactions'])) {
@@ -71,8 +146,8 @@ if (!$hmacFailed && !$authKeyProvidedInvalid && !$isAuthorizedWebhook && !empty(
                     continue;
                 }
                 $txContent = strtoupper($tx['transaction_content'] ?? $tx['content'] ?? '');
-                $txClean = str_replace(['-', ' ', '.', ':'], '', $txContent);
-                if ((strpos($txContent, $foundCode) !== false || strpos($txClean, $cleanFound) !== false) && $txAmount === $transferAmount) {
+                $txExtracted = extract_sepay_booking_codes($txContent);
+                if (!empty($txExtracted['primary']) && $txExtracted['primary'] === $cleanFound && $txAmount === $transferAmount) {
                     $isAuthorizedWebhook = true;
                     $matchedRealTx = $tx;
                     $webhookSource = (string)($tx['_sepay_env'] ?? 'shared');
@@ -86,11 +161,11 @@ if (!$hmacFailed && !$authKeyProvidedInvalid && !$isAuthorizedWebhook && !empty(
     }
 }
 
-if ($hmacFailed || !$isAuthorizedWebhook) {
+if (!$isAuthorizedWebhook) {
     $unauthLog = [
         'time'        => date('Y-m-d H:i:s'),
-        'status'      => $hmacFailed ? 'HMAC_MISMATCH' : 'UNAUTHORIZED',
-        'remote_ip'   => $_SERVER['REMOTE_ADDR'] ?? '',
+        'status'      => 'UNAUTHORIZED',
+        'remote_ip'   => get_client_ip(),
         'user_agent'  => $_SERVER['HTTP_USER_AGENT'] ?? '',
         'auth_header' => $maskedAuthHeader
     ];
@@ -109,7 +184,7 @@ $appDebug = (strtolower(trim($_ENV['APP_DEBUG'] ?? getenv('APP_DEBUG') ?: '')) =
 if ($appDebug) {
     $logEntry = [
         'time'           => date('Y-m-d H:i:s'),
-        'remote_ip'      => $_SERVER['REMOTE_ADDR'] ?? '',
+        'remote_ip'      => get_client_ip(),
         'user_agent'     => $_SERVER['HTTP_USER_AGENT'] ?? '',
         'auth_header'    => $maskedAuthHeader,
         'raw_payload'    => $rawPayload,
@@ -130,14 +205,14 @@ if ($transferType === 'out') {
     exit;
 }
 
-if ($transferAmount <= 0) {
+if ($contentRaw === null || !$amountValid) {
     header('Content-Type: application/json; charset=utf-8');
-    http_response_code(200);
+    http_response_code(400);
     echo json_encode([
-        'success' => true,
-        'ignored' => true,
-        'env'     => $webhookSource,
-        'message' => 'Số tiền giao dịch không hợp lệ (<= 0)'
+        'success'  => false,
+        'env'      => $webhookSource,
+        'ref_code' => 'ERR_INVALID_WEBHOOK_FIELDS',
+        'message'  => 'Thiếu nội dung chuyển khoản hoặc số tiền giao dịch không hợp lệ (phải là số nguyên dương <= 500.000.000).'
     ], JSON_UNESCAPED_UNICODE);
     exit;
 }
@@ -153,16 +228,30 @@ if ($matchedRealTx) {
         $referenceCode = $realRef;
     }
 }
-$txDateRaw = trim((string)($payload['transactionDate'] ?? $payload['transaction_date'] ?? date('Y-m-d H:i:s')));
-$txDateTs  = strtotime($txDateRaw);
-$txDateDb  = $txDateTs ? date('Y-m-d H:i:s', $txDateTs) : date('Y-m-d H:i:s');
+
+$txDateRaw = trim((string)($payload['transactionDate'] ?? $payload['transaction_date'] ?? ''));
+$txDateDb  = date('Y-m-d H:i:s');
+if ($txDateRaw !== '') {
+    try {
+        $tz = new DateTimeZone('Asia/Ho_Chi_Minh');
+        $dt = new DateTime($txDateRaw, $tz);
+        $dt->setTimezone($tz);
+        $txDateDb = $dt->format('Y-m-d H:i:s');
+    } catch (Throwable $dtEx) {
+        $ts = strtotime($txDateRaw);
+        if ($ts !== false) {
+            $txDateDb = date('Y-m-d H:i:s', $ts);
+        }
+    }
+}
+
 $txFingerprint = hash(
     'sha256',
     $sepayTxId !== ''
         ? "ID:{$sepayTxId}"
         : ($referenceCode !== ''
             ? "REF:{$referenceCode}|AMT:{$transferAmount}"
-            : "AMT:{$transferAmount}|CNT:{$content}|DT:{$txDateDb}")
+            : "AMT:{$transferAmount}|CNT:{$content}|DT:{$txDateDb}|GW:{$gateway}|ACC:{$accountNumber}|SUB:{$subAccount}|ACU:{$accumulated}|CD:{$explicitCode}")
 );
 
 $recordPaidLedger = function (string $code, int $amount, int $expected, string $ref, string $cnt, string $txId = '') use ($webhookSource): void {
@@ -258,41 +347,62 @@ try {
         exit;
     }
 
+    $configuredAcc = '';
+    try {
+        $sysSettings = get_system_settings_map($pdo);
+        $configuredAcc = preg_replace('/\s+/', '', (string)($sysSettings['bank_account'] ?? ''));
+    } catch (Throwable $sEx) {
+        $configuredAcc = '';
+    }
+    if ($configuredAcc === '') {
+        $cfgSepay = get_sepay_config();
+        $configuredAcc = preg_replace('/\s+/', '', (string)($cfgSepay['account_number'] ?? ''));
+    }
+    $accountMismatch = ($accountNumber !== '' && $configuredAcc !== '' && strcasecmp($accountNumber, $configuredAcc) !== 0);
+
     $booking = null;
-    if ($foundCode !== '') {
+    if (!$isAmbiguousCodes && !$accountMismatch && $foundCode !== '') {
         $cleanFoundCode = str_replace(['-', ' '], '', $foundCode);
         $bStmt = $pdo->prepare("SELECT * FROM bookings WHERE code = ? OR REPLACE(code, '-', '') = ? LIMIT 1 FOR UPDATE");
         $bStmt->execute([$foundCode, $cleanFoundCode]);
         $booking = $bStmt->fetch() ?: null;
     }
 
-    $matchStatus    = 'unmatched';
-    $matchedCode    = null;
-    $expectedAmount = 0;
-    $discrepancy    = $transferAmount;
-    $mismatchReason = null;
-    $resolvedAt     = null;
-    $auditAction    = 'WEBHOOK_UNMATCHED';
-    $oldAuditVal    = null;
-    $newAuditVal    = '';
+    $matchStatus       = 'unmatched';
+    $matchedCode       = null;
+    $originalBookCode  = ($foundCode !== '') ? $foundCode : null;
+    $expectedAmount    = 0;
+    $discrepancy       = $transferAmount;
+    $mismatchReason    = null;
+    $resolvedAt        = null;
+    $auditAction       = 'WEBHOOK_UNMATCHED';
+    $oldAuditVal       = null;
+    $newAuditVal       = '';
     $pendingPaidLedger = null;
 
-    if (!$booking) {
+    if ($accountMismatch) {
+        $mismatchReason = 'Sai số tài khoản thụ hưởng (nhận vào TK khác cấu hình)';
+        $newAuditVal = "Nhận " . number_format($transferAmount, 0, ',', '.') . "đ vào STK không khớp cấu hình";
+    } elseif ($isAmbiguousCodes) {
+        $mismatchReason = 'Nhiều mã đơn trong nội dung (' . implode(', ', array_slice($codeExtract['codes'], 0, 3)) . ') – cần kiểm tra thủ công';
+        $newAuditVal = "Nhận " . number_format($transferAmount, 0, ',', '.') . "đ có nhiều mã đơn – chờ kiểm tra thủ công";
+    } elseif (!$booking) {
         $mismatchReason = 'Sai nội dung chuyển khoản hoặc không tìm thấy mã đơn trong hệ thống';
-        $newAuditVal = "Nhận " . number_format($transferAmount) . "đ chưa khớp đơn (ND: " . sanitize_string($content, 120) . ")";
+        $newAuditVal = "Nhận " . number_format($transferAmount, 0, ',', '.') . "đ chưa khớp đơn (ND: " . sanitize_string($content, 120) . ")";
     } else {
         $bCode      = (string)$booking['code'];
+        $originalBookCode = $bCode;
         $bStatus    = (string)($booking['status'] ?? '');
         $pStatus    = (string)($booking['payment_status'] ?? '');
         $totalPrice = max(0, (int)($booking['total_price'] ?? 0));
         $targetDep  = max(0, (int)($booking['deposit_amount'] ?? 0));
         $alreadyPaid = max(0, (int)($booking['paid_amount'] ?? 0));
-        $oldAuditVal = "{$bStatus} ({$pStatus}) | Đã trả: " . number_format($alreadyPaid) . "đ";
+        $oldAuditVal = "{$bStatus} ({$pStatus}) | Đã trả: " . number_format($alreadyPaid, 0, ',', '.') . "đ";
 
         $isCancelledOrClosed = (
             $bStatus === 'Đã hủy' ||
             $bStatus === 'Khách chưa đến' ||
-            in_array($pStatus, ['Đã hủy', 'Đã hoàn cọc 100%', 'Tịch thu cọc 30%', 'Phạt 50% cọc', 'Bảo lưu cọc 30%'], true)
+            in_array($pStatus, ['Đã hủy', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%', 'Tịch thu cọc 30%', 'Phạt 50% cọc', 'Bảo lưu cọc 30%'], true)
         );
 
         $isExpiredHold = !empty($booking['expires_at'])
@@ -301,7 +411,48 @@ try {
             && in_array($bStatus, ['Chờ duyệt cọc', 'Giữ chỗ', 'Đã xác nhận'], true)
             && $alreadyPaid <= 0;
 
-        if ($isCancelledOrClosed || $isExpiredHold) {
+        $maintDetail = (!$isCancelledOrClosed && !$isExpiredHold && function_exists('get_booking_maintenance_detail'))
+            ? get_booking_maintenance_detail($pdo, $booking)
+            : null;
+
+        if ($maintDetail !== null) {
+            $newTotalPaid = $alreadyPaid + $transferAmount;
+            $maintReason = (string)($maintDetail['reason'] ?? 'Sân đang bảo trì');
+            $hasMaintCols = db_table_has_column($pdo, 'bookings', 'maintenance_affected');
+            $hasRefundCols = function_exists('refund_has_columns') && refund_has_columns($pdo);
+            $updMaintSql = "
+                UPDATE bookings
+                SET status = 'Đã hủy',
+                    payment_status = 'Chờ hoàn cọc 100%',
+                    paid_amount = ?,
+                    transfer_paid_amount = COALESCE(transfer_paid_amount, 0) + ?,
+                    remaining_amount = 0,
+                    refund_amount = ?,
+                    cancel_policy_applied = 'maintenance',
+                    " . ($hasRefundCols ? "refund_status = 'pending', refund_requested_at = NOW()," : "") . "
+                    " . ($hasMaintCols ? "maintenance_affected = 1, maintenance_reason = ?," : "") . "
+                    note = CONCAT(IFNULL(note, ''), ?)
+                WHERE id = ?
+            ";
+            $mNote = " [Webhook nhận " . number_format($transferAmount, 0, ',', '.') . "đ khi sân bảo trì ({$maintReason}) - Chờ hoàn 100%]";
+            $mParams = [$newTotalPaid, $transferAmount, $newTotalPaid];
+            if ($hasMaintCols) {
+                $mParams[] = mb_substr($maintReason, 0, 250);
+            }
+            $mParams[] = $mNote;
+            $mParams[] = (int)$booking['id'];
+            $pdo->prepare($updMaintSql)->execute($mParams);
+
+            restore_booking_resources_on_cancel($pdo, $booking, false);
+
+            $matchStatus    = 'unmatched';
+            $matchedCode    = null;
+            $expectedAmount = $targetDep;
+            $discrepancy    = $transferAmount;
+            $mismatchReason = "Sân đang bảo trì ({$maintReason}) – Không xác nhận đơn, chuyển Chờ hoàn cọc 100%";
+            $auditAction    = 'WEBHOOK_MAINTENANCE_REFUND';
+            $newAuditVal    = "Nhận " . number_format($transferAmount, 0, ',', '.') . "đ cho đơn #{$bCode} khi sân bảo trì -> Chờ hoàn cọc 100%";
+        } elseif ($isCancelledOrClosed || $isExpiredHold) {
             $matchStatus    = 'unmatched';
             $matchedCode    = null;
             $expectedAmount = 0;
@@ -310,7 +461,7 @@ try {
                 ? 'Đơn đã hết hạn giữ chỗ — cần Admin kiểm tra đối soát/hoàn tiền'
                 : 'Khách chuyển khoản cho đơn đã bị hủy/quá hạn — cần đối soát hoàn tiền';
             $auditAction    = 'WEBHOOK_UNMATCHED';
-            $newAuditVal    = "Nhận " . number_format($transferAmount) . ($isExpiredHold ? "đ cho đơn hết hạn giữ chỗ #{$bCode}" : "đ cho đơn đã hủy/quá hạn #{$bCode}");
+            $newAuditVal    = "Nhận " . number_format($transferAmount, 0, ',', '.') . ($isExpiredHold ? "đ cho đơn hết hạn giữ chỗ #{$bCode}" : "đ cho đơn đã hủy/quá hạn #{$bCode}");
         } elseif (!in_array($pStatus, ['Đã cọc 30%', 'Đã cọc 60%', 'Đã cọc', 'Đã thanh toán đủ', 'Đã thanh toán 100%'], true) && stripos($pStatus, 'Đã cọc') === false) {
             $expectedAmount  = $targetDep;
             $remainingNeeded = max(0, $targetDep - $alreadyPaid);
@@ -323,40 +474,50 @@ try {
                 $matchStatus    = 'underpaid';
                 $matchedCode    = $bCode;
                 $discrepancy    = $transferAmount - $remainingNeeded;
-                $mismatchReason = "Chuyển thiếu tiền cọc (Nhận " . number_format($newTotalPaid) . "đ / Cần " . number_format($targetDep) . "đ)";
+                $mismatchReason = "Chuyển thiếu tiền cọc (Nhận " . number_format($newTotalPaid, 0, ',', '.') . "đ / Cần " . number_format($targetDep, 0, ',', '.') . "đ)";
                 $auditAction    = 'WEBHOOK_UNDERPAID';
                 $newAuditVal    = $mismatchReason;
-            } elseif ($newTotalPaid === $targetDep) {
-                $isMonthlyBooking = (!empty($booking['weeks_count']) && (int)$booking['weeks_count'] > 1) || (!empty($booking['booking_mode']) && in_array($booking['booking_mode'], ['monthly', 'quarterly'], true));
-                $depLabel     = $isMonthlyBooking ? 'Đã cọc 60%' : 'Đã cọc 30%';
+            } elseif ($newTotalPaid === $targetDep || ($totalPrice > 0 && $newTotalPaid === $totalPrice)) {
+                $depLabel     = booking_deposit_label($booking);
                 $newPayStatus = ($totalPrice > 0 && $newTotalPaid >= $totalPrice) ? 'Đã thanh toán đủ' : $depLabel;
                 $newStatus    = in_array($bStatus, ['Chờ duyệt cọc', 'Giữ chỗ'], true) ? 'Đã xác nhận' : $bStatus;
                 $updB = $pdo->prepare("UPDATE bookings SET status = ?, payment_status = ?, payment_method = 'VietQR SePay (Webhook)', paid_amount = ?, transfer_paid_amount = COALESCE(transfer_paid_amount, 0) + ?, remaining_amount = GREATEST(0, total_price - ?) WHERE id = ?");
                 $updB->execute([$newStatus, $newPayStatus, $newTotalPaid, $transferAmount, $newTotalPaid, (int)$booking['id']]);
 
+                if ($alreadyPaid > 0) {
+                    $pdo->prepare("UPDATE bank_transactions SET match_status = 'resolved', resolved_at = NOW(), resolved_note = 'Tự động gộp đủ cọc từ giao dịch bù' WHERE (detected_booking_code = ? OR matched_booking_code = ?) AND match_status = 'underpaid'")
+                        ->execute([$bCode, $bCode]);
+                }
+
                 $matchStatus    = 'matched';
                 $matchedCode    = $bCode;
+                $expectedAmount = ($totalPrice > 0 && $newTotalPaid === $totalPrice) ? $totalPrice : $targetDep;
                 $discrepancy    = 0;
                 $mismatchReason = null;
                 $resolvedAt     = date('Y-m-d H:i:s');
                 $auditAction    = 'WEBHOOK_MATCH';
-                $newAuditVal    = "Khớp đủ cọc " . number_format($newTotalPaid) . "đ ({$newPayStatus})";
+                $newAuditVal    = "Khớp đủ " . number_format($newTotalPaid, 0, ',', '.') . "đ ({$newPayStatus})";
                 $pendingPaidLedger = [$bCode, $newTotalPaid, $targetDep, $referenceCode, $content, $sepayTxId];
                 award_booking_loyalty_points($pdo, $booking);
             } else {
-                $isMonthlyBooking = (!empty($booking['weeks_count']) && (int)$booking['weeks_count'] > 1) || (!empty($booking['booking_mode']) && in_array($booking['booking_mode'], ['monthly', 'quarterly'], true));
-                $depLabel     = $isMonthlyBooking ? 'Đã cọc 60%' : 'Đã cọc 30%';
+                $depLabel     = booking_deposit_label($booking);
                 $newPayStatus = ($totalPrice > 0 && $newTotalPaid >= $totalPrice) ? 'Đã thanh toán đủ' : $depLabel;
                 $newRem       = ($totalPrice > 0 && $newTotalPaid >= $totalPrice) ? 0 : max(0, $totalPrice - $newTotalPaid);
                 $updB = $pdo->prepare("UPDATE bookings SET status = IF(status IN ('Đang đá', 'completed', 'Hoàn thành'), status, 'Đã xác nhận'), payment_status = ?, payment_method = 'VietQR SePay (Webhook)', paid_amount = ?, transfer_paid_amount = COALESCE(transfer_paid_amount, 0) + ?, remaining_amount = ? WHERE id = ?");
                 $updB->execute([$newPayStatus, $newTotalPaid, $transferAmount, $newRem, (int)$booking['id']]);
 
+                if ($alreadyPaid > 0) {
+                    $pdo->prepare("UPDATE bank_transactions SET match_status = 'resolved', resolved_at = NOW(), resolved_note = 'Tự động gộp đủ cọc từ giao dịch bù' WHERE (detected_booking_code = ? OR matched_booking_code = ?) AND match_status = 'underpaid'")
+                        ->execute([$bCode, $bCode]);
+                }
+
+                $baseCompare    = ($totalPrice > 0 && $newTotalPaid > $totalPrice) ? $totalPrice : $targetDep;
                 $matchStatus    = 'overpaid';
                 $matchedCode    = $bCode;
-                $discrepancy    = $newTotalPaid - $targetDep;
-                $mismatchReason = "Chuyển thừa " . number_format($newTotalPaid - $targetDep) . "đ so với tiền cọc quy định";
+                $discrepancy    = $newTotalPaid - $baseCompare;
+                $mismatchReason = "Chuyển thừa " . number_format($discrepancy, 0, ',', '.') . "đ so với mức quy định";
                 $auditAction    = 'WEBHOOK_OVERPAID';
-                $newAuditVal    = "Nhận " . number_format($newTotalPaid) . "đ ({$newPayStatus}) - {$mismatchReason}";
+                $newAuditVal    = "Nhận " . number_format($newTotalPaid, 0, ',', '.') . "đ ({$newPayStatus}) - {$mismatchReason}";
                 $pendingPaidLedger = [$bCode, $newTotalPaid, $targetDep, $referenceCode, $content, $sepayTxId];
                 award_booking_loyalty_points($pdo, $booking);
             }
@@ -426,24 +587,49 @@ try {
         }
     }
 
-    $insTx = $pdo->prepare("INSERT INTO bank_transactions (sepay_tx_id, tx_fingerprint, gateway, reference_code, transaction_content, detected_booking_code, matched_booking_code, transfer_amount, expected_amount, discrepancy_amount, match_status, mismatch_reason, raw_payload, transaction_date, resolved_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-    $insTx->execute([
-        $sepayTxId !== '' ? substr($sepayTxId, 0, 80) : null,
-        $txFingerprint,
-        $gateway,
-        $referenceCode !== '' ? substr($referenceCode, 0, 100) : null,
-        $content !== '' ? $content : ($explicitCode !== '' ? $explicitCode : '[Không có nội dung CK]'),
-        $foundCode !== '' ? $foundCode : null,
-        $matchedCode,
-        $transferAmount,
-        $expectedAmount,
-        $discrepancy,
-        $matchStatus,
-        $mismatchReason,
-        $rawPayload !== '' ? $rawPayload : json_encode($payload, JSON_UNESCAPED_UNICODE),
-        $txDateDb,
-        $resolvedAt
-    ]);
+    $hasBankExtCols = db_table_has_column($pdo, 'bank_transactions', 'original_booking_code');
+    if ($hasBankExtCols) {
+        $insTx = $pdo->prepare("INSERT INTO bank_transactions (sepay_tx_id, tx_fingerprint, gateway, raw_gateway_env, account_number, reference_code, transaction_content, detected_booking_code, matched_booking_code, original_booking_code, transfer_amount, expected_amount, discrepancy_amount, match_status, mismatch_reason, raw_payload, transaction_date, resolved_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $insTx->execute([
+            $sepayTxId !== '' ? substr($sepayTxId, 0, 80) : null,
+            $txFingerprint,
+            $gateway,
+            $webhookSource,
+            $accountNumber !== '' ? substr($accountNumber, 0, 50) : null,
+            $referenceCode !== '' ? substr($referenceCode, 0, 100) : null,
+            $content !== '' ? $content : ($explicitCode !== '' ? $explicitCode : '[Không có nội dung CK]'),
+            $foundCode !== '' ? $foundCode : null,
+            $matchedCode,
+            $originalBookCode,
+            $transferAmount,
+            $expectedAmount,
+            $discrepancy,
+            $matchStatus,
+            $mismatchReason,
+            $rawPayload !== '' ? $rawPayload : json_encode($payload, JSON_UNESCAPED_UNICODE),
+            $txDateDb,
+            $resolvedAt
+        ]);
+    } else {
+        $insTx = $pdo->prepare("INSERT INTO bank_transactions (sepay_tx_id, tx_fingerprint, gateway, reference_code, transaction_content, detected_booking_code, matched_booking_code, transfer_amount, expected_amount, discrepancy_amount, match_status, mismatch_reason, raw_payload, transaction_date, resolved_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $insTx->execute([
+            $sepayTxId !== '' ? substr($sepayTxId, 0, 80) : null,
+            $txFingerprint,
+            $gateway,
+            $referenceCode !== '' ? substr($referenceCode, 0, 100) : null,
+            $content !== '' ? $content : ($explicitCode !== '' ? $explicitCode : '[Không có nội dung CK]'),
+            $foundCode !== '' ? $foundCode : null,
+            $matchedCode,
+            $transferAmount,
+            $expectedAmount,
+            $discrepancy,
+            $matchStatus,
+            $mismatchReason,
+            $rawPayload !== '' ? $rawPayload : json_encode($payload, JSON_UNESCAPED_UNICODE),
+            $txDateDb,
+            $resolvedAt
+        ]);
+    }
     $txRowId = (int)$pdo->lastInsertId();
 
     $pdo->commit();
@@ -488,7 +674,7 @@ try {
         send_telegram_notification($tgMsg, 'new_booking', $pdo);
 
         if ($booking) {
-            send_customer_notification($pdo, 'booking_confirm', [
+            send_customer_notification_deferred($pdo, 'booking_confirm', [
                 'booking_id'       => (int)$booking['id'],
                 'booking_code'     => $matchedCode,
                 'code'             => $matchedCode,

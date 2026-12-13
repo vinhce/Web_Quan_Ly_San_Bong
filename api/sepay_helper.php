@@ -79,14 +79,91 @@ function get_sepay_config() {
     ];
 }
 
-function generate_sepay_qr_url($amount, $orderCode) {
+function generate_sepay_qr_url($amount, $orderCode, ?PDO $pdo = null) {
     $cfg = get_sepay_config();
-    $bank = urlencode($cfg['bank_code']);
-    $acc = urlencode($cfg['account_number']);
+    $bankCode = $cfg['bank_code'];
+    $accNo    = $cfg['account_number'];
+    if ($pdo instanceof PDO && function_exists('get_system_settings_map')) {
+        try {
+            $sys = get_system_settings_map($pdo);
+            if (!empty($sys['bank_code'])) {
+                $bankCode = trim((string)$sys['bank_code']);
+            }
+            if (!empty($sys['bank_account'])) {
+                $accNo = preg_replace('/\s+/', '', (string)$sys['bank_account']);
+            }
+        } catch (Throwable $e) {
+            error_log('[SEPAY QR SETTINGS WARN] ' . $e->getMessage());
+        }
+    }
+    $bank = urlencode($bankCode);
+    $acc = urlencode($accNo);
     $amt = (int)$amount;
     $des = urlencode($orderCode);
 
     return "https://qr.sepay.vn/img?bank={$bank}&acc={$acc}&template=compact&amount={$amt}&des={$des}";
+}
+
+function booking_deposit_label(array $bookingRow, int $defaultRate = 30): string {
+    $rate = (int)($bookingRow['deposit_rate'] ?? 0);
+    if ($rate <= 0) {
+        $isMonthly = (!empty($bookingRow['weeks_count']) && (int)$bookingRow['weeks_count'] > 1)
+            || (!empty($bookingRow['booking_mode']) && in_array($bookingRow['booking_mode'], ['monthly', 'quarterly'], true));
+        $rate = $isMonthly ? 60 : max(1, min(100, $defaultRate));
+    }
+    return "Đã cọc {$rate}%";
+}
+
+function extract_sepay_booking_codes(string $content, string $explicitCode = ''): array {
+    $searchTarget = trim($content . ' ' . $explicitCode);
+    if ($searchTarget === '') {
+        return ['codes' => [], 'primary' => '', 'ambiguous' => false];
+    }
+
+    $asfCodes = [];
+    if (preg_match_all('/(?<![A-Z0-9])(ASF[FSE])[\s\-]*([0-9]{6})(?![0-9A-Z])/i', $searchTarget, $mAsf, PREG_SET_ORDER)) {
+        foreach ($mAsf as $m) {
+            $asfCodes[] = strtoupper($m[1] . $m[2]);
+        }
+    }
+    $asfUnique = array_values(array_unique($asfCodes));
+    if (!empty($asfUnique)) {
+        return [
+            'codes'     => $asfUnique,
+            'primary'   => $asfUnique[0],
+            'ambiguous' => count($asfUnique) > 1,
+        ];
+    }
+
+    $legacyCodes = [];
+    if (preg_match_all('/(?<![A-Z0-9])(DH[\s\-]?[0-9]{4,10}|SB-[0-9]{8}-[A-Z0-9]{4}|SB[\s\-]?[0-9]{4,12})(?![0-9A-Z])/i', $searchTarget, $mLegacy)) {
+        foreach ($mLegacy[1] as $raw) {
+            $upper = strtoupper(trim($raw));
+            if (preg_match('/^SB-[0-9]{8}-[A-Z0-9]{4}$/', $upper)) {
+                $legacyCodes[] = $upper;
+            } else {
+                $legacyCodes[] = preg_replace('/[\s\-]+/', '', $upper);
+            }
+        }
+    }
+    $legacyUnique = array_values(array_unique($legacyCodes));
+    if (!empty($legacyUnique)) {
+        return [
+            'codes'     => $legacyUnique,
+            'primary'   => $legacyUnique[0],
+            'ambiguous' => count($legacyUnique) > 1,
+        ];
+    }
+
+    if ($explicitCode !== '') {
+        $normExp = preg_replace('/[\s\-]+/', '', strtoupper(trim($explicitCode)));
+        if (preg_match('/^(?:ASF[FSE][0-9]{6}|DH[0-9]{4,10}|SB[0-9]{8}[A-Z0-9]{4}|SB[0-9]{4,12})$/', $normExp)) {
+            $val = preg_match('/^SB-[0-9]{8}-[A-Z0-9]{4}$/i', trim($explicitCode)) ? strtoupper(trim($explicitCode)) : $normExp;
+            return ['codes' => [$val], 'primary' => $val, 'ambiguous' => false];
+        }
+    }
+
+    return ['codes' => [], 'primary' => '', 'ambiguous' => false];
 }
 
 function _sepay_build_transactions_url(string $baseUrl, int $limit): string {
@@ -357,9 +434,8 @@ function verify_sepay_payment($bookingCode, $expectedAmount = 0) {
             $content = strtoupper($tx['transaction_content'] ?? $tx['content'] ?? '');
             $cleanContent = str_replace(['-', ' ', '.', ':'], '', $content);
 
-            $isMatch = preg_match('/(?:^|[^A-Z0-9])' . preg_quote(strtoupper((string)$bookingCode), '/') . '(?:$|[^A-Z0-9])/i', $content)
-                || preg_match('/(?:^|[^A-Z0-9])' . preg_quote($cleanCode, '/') . '(?:$|[^A-Z0-9])/i', $cleanContent)
-                || (strlen($cleanCode) >= 8 && strpos($cleanContent, $cleanCode) !== false);
+            $isMatch = preg_match('/(?<![A-Z0-9])' . preg_quote(strtoupper((string)$bookingCode), '/') . '(?![A-Z0-9])/i', $content)
+                || preg_match('/(?<![A-Z0-9])' . preg_quote($cleanCode, '/') . '(?![A-Z0-9])/i', $cleanContent);
             if ($isMatch && $amountIn >= $expectedAmount) {
                 return [
                     'success'        => true,
@@ -409,8 +485,7 @@ function verify_sepay_payment_for_booking($pdo, $bookingCode, $expectedAmount = 
                 $depAmt = max(0, (int)($bRow['deposit_amount'] ?? 0), (int)($result['transaction']['amount'] ?? 0));
                 $paidAmt = max((int)($bRow['paid_amount'] ?? 0), $depAmt);
                 $remAmt = max(0, (int)($bRow['total_price'] ?? 0) - $paidAmt);
-                $isMonthlyBooking = (!empty($bRow['weeks_count']) && (int)$bRow['weeks_count'] > 1) || (!empty($bRow['booking_mode']) && in_array($bRow['booking_mode'], ['monthly', 'quarterly'], true));
-                $depLabel = $isMonthlyBooking ? 'Đã cọc 60%' : 'Đã cọc 30%';
+                $depLabel = booking_deposit_label($bRow);
                 $newPayStatus = ($remAmt <= 0 && (int)($bRow['total_price'] ?? 0) > 0) ? 'Đã thanh toán đủ' : $depLabel;
                 $updateStmt = $pdo->prepare("UPDATE bookings SET status = 'Đã xác nhận', payment_status = ?, payment_method = 'VietQR SePay (Tự động)', paid_amount = ?, transfer_paid_amount = GREATEST(COALESCE(transfer_paid_amount, 0), ?), remaining_amount = ? WHERE id = ?");
                 $updateStmt->execute([$newPayStatus, $paidAmt, $paidAmt, $remAmt, (int)$bRow['id']]);
