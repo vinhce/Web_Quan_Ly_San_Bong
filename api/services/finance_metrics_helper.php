@@ -329,14 +329,16 @@ function finance_compute_shift_totals(PDO $pdo, int $staffId, string $startTime,
         $stmtWalkin->execute($walkinParams);
         $walkinCash = (int)$stmtWalkin->fetchColumn();
 
-        // Chỉ tính COLLECT_PAYMENT thu bằng Tiền mặt (tuyệt đối không match '%quầy%' vì dính 'Chuyển khoản tại quầy')
+        // Chỉ tính COLLECT_PAYMENT thu bằng Tiền mặt cho đơn chưa hủy/chưa hoàn (tuyệt đối không match '%quầy%' vì dính 'Chuyển khoản tại quầy')
         $stmtRemaining = $pdo->prepare("
-            SELECT old_value
-            FROM audit_logs
-            WHERE user_id = :staff_id
-              AND action = 'COLLECT_PAYMENT'
-              AND new_value LIKE '%Tiền mặt%'
-              AND created_at >= :start_time AND created_at <= :end_bound
+            SELECT a.old_value
+            FROM audit_logs a
+            LEFT JOIN bookings b ON b.code = a.booking_id
+            WHERE a.user_id = :staff_id
+              AND a.action = 'COLLECT_PAYMENT'
+              AND a.new_value LIKE '%Tiền mặt%'
+              AND a.created_at >= :start_time AND a.created_at <= :end_bound
+              AND (b.id IS NULL OR (b.status NOT IN ('Đã hủy', 'Khách chưa đến') AND b.payment_status NOT IN ('Đã hủy', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%')))
         ");
         $stmtRemaining->execute([':start_time' => $startTime, ':end_bound' => $endBound, ':staff_id' => $staffId]);
         $remCash = 0;

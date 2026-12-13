@@ -169,10 +169,11 @@ function report_compute_period_core(PDO $pdo, string $fromDate, string $toDate, 
         $isDepositConfirmed    = $eval['isDepositConfirmed'];
         $isCompleted           = $eval['isCompleted'];
 
-        // Kiểm tra lệch cọc so với 30% (hoặc 60% gói tháng) để liệt kê trong mục đối soát
+        // Kiểm tra lệch cọc theo deposit_rate lưu trên từng đơn (fallback 30% / 60% gói tháng)
         if ($isMatchCounted && $includeDetails && $orderPitchRecognized > 0) {
+            $rowDepRate = (int)($row['deposit_rate'] ?? 0);
             $isMonthly = ((int)($row['weeks_count'] ?? 1) > 1) || (mb_stripos($payStatus, '60%') !== false) || (mb_stripos($noteStr, 'Gói') !== false);
-            $expectedRate = $isMonthly ? 0.60 : 0.30;
+            $expectedRate = ($rowDepRate > 0) ? ($rowDepRate / 100.0) : ($isMonthly ? 0.60 : 0.30);
             $expectedDep  = (int)round($totPrice * $expectedRate);
             $expectedDepPitch = (int)round($orderPitchRecognized * $expectedRate);
             $diffTot = abs($depAmt - $expectedDep);
@@ -510,27 +511,42 @@ function handle_admin_finance_reports(string $action, string $method, PDO $pdo, 
     }
 
     // === ĐỐI SOÁT ĐỘC LẬP 3 NGUỒN ===
-    // (a) Giao dịch ngân hàng đã khớp (bank_transactions) vs tiền chuyển khoản trong báo cáo
+    // (a) Giao dịch ngân hàng đã khớp (bank_transactions) theo cùng trục ngày đá (booking_date) vs chuyển khoản báo cáo
     $bankTotal = 0;
     $bankTxCount = 0;
     $bankUnmatchedCount = 0;
+    $bankOverpaidCount = 0;
+    $bankOverpaidAmount = 0;
     $bankSourceAvailable = true;
     try {
-        $bkWhere = ["match_status IN ('matched', 'resolved')"];
+        $bkWhere = ["bt.match_status IN ('matched', 'overpaid', 'resolved')"];
         $bkParams = [];
-        if ($fromDate !== '') {
-            $bkWhere[] = "DATE(COALESCE(transaction_date, created_at)) >= ?";
-            $bkParams[] = $fromDate;
+        if ($fromDate !== '' || $toDate !== '') {
+            if ($fromDate !== '') {
+                $bkWhere[] = "COALESCE(b.booking_date, DATE(COALESCE(bt.transaction_date, bt.created_at))) >= ?";
+                $bkParams[] = $fromDate;
+            }
+            if ($toDate !== '') {
+                $bkWhere[] = "COALESCE(b.booking_date, DATE(COALESCE(bt.transaction_date, bt.created_at))) <= ?";
+                $bkParams[] = $toDate;
+            }
         }
-        if ($toDate !== '') {
-            $bkWhere[] = "DATE(COALESCE(transaction_date, created_at)) <= ?";
-            $bkParams[] = $toDate;
-        }
-        $bkStmt = $pdo->prepare("SELECT COALESCE(SUM(transfer_amount), 0) AS total_amt, COUNT(*) AS cnt FROM bank_transactions WHERE " . implode(' AND ', $bkWhere));
+        $bkWhere[] = "(b.id IS NULL OR (b.status NOT IN ('Đã hủy', 'Khách chưa đến') AND b.payment_status NOT IN ('Đã hủy', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%')))";
+        $bkStmt = $pdo->prepare("
+            SELECT COALESCE(SUM(bt.transfer_amount), 0) AS total_amt,
+                   COUNT(*) AS cnt,
+                   SUM(CASE WHEN bt.match_status = 'overpaid' THEN 1 ELSE 0 END) AS overpaid_cnt,
+                   COALESCE(SUM(CASE WHEN bt.match_status = 'overpaid' THEN GREATEST(0, bt.discrepancy_amount) ELSE 0 END), 0) AS overpaid_amt
+            FROM bank_transactions bt
+            LEFT JOIN bookings b ON b.code = bt.matched_booking_code
+            WHERE " . implode(' AND ', $bkWhere)
+        );
         $bkStmt->execute($bkParams);
         $bkRow = $bkStmt->fetch();
         $bankTotal = (int)($bkRow['total_amt'] ?? 0);
         $bankTxCount = (int)($bkRow['cnt'] ?? 0);
+        $bankOverpaidCount = (int)($bkRow['overpaid_cnt'] ?? 0);
+        $bankOverpaidAmount = (int)($bkRow['overpaid_amt'] ?? 0);
 
         $umWhere = ["match_status IN ('unmatched', 'underpaid', 'overpaid')"];
         $umParams = [];
@@ -559,6 +575,8 @@ function handle_admin_finance_reports(string $action, string $method, PDO $pdo, 
         'absDiff'        => abs($bankDiff),
         'txCount'        => $bankTxCount,
         'unmatchedCount' => $bankUnmatchedCount,
+        'overpaidCount'  => $bankOverpaidCount,
+        'overpaidAmount' => $bankOverpaidAmount,
         'available'      => $bankSourceAvailable,
         'isMatched'      => ($bankSourceAvailable && $bankDiff === 0)
     ];

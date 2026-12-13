@@ -80,6 +80,31 @@ function handle_admin_settings_or_audit(PDO $pdo, string $action, string $method
                 json_error('Số tài khoản và tên chủ tài khoản nhận cọc không được để trống.', 400, 'ERR_EMPTY_BANK_INFO');
             }
 
+            $bankChanged = (
+                $bankName !== (string)($oldSettings['bank_name'] ?? 'MBBank') ||
+                $bankCode !== (string)($oldSettings['bank_code'] ?? 'MB') ||
+                preg_replace('/\s+/', '', $accountNo) !== preg_replace('/\s+/', '', (string)($oldSettings['bank_account'] ?? '0352313548')) ||
+                $accountName !== strtoupper((string)($oldSettings['bank_holder'] ?? 'NGUYEN QUANG VINH'))
+            );
+            if ($bankChanged) {
+                $confirmPwd = (string)($data['confirm_password'] ?? $data['confirmPassword'] ?? '');
+                if ($confirmPwd === '') {
+                    json_error('Vui lòng nhập lại mật khẩu Admin để xác nhận thay đổi tài khoản ngân hàng nhận cọc.', 403, 'ERR_REAUTH_REQUIRED');
+                }
+                $uStmt = $pdo->prepare("SELECT password_hash, totp_secret, totp_enabled FROM users WHERE id = ? LIMIT 1");
+                $uStmt->execute([(int)($admin['id'] ?? 0)]);
+                $adminUser = $uStmt->fetch(PDO::FETCH_ASSOC);
+                if (!$adminUser || !password_verify($confirmPwd, (string)($adminUser['password_hash'] ?? ''))) {
+                    json_error('Mật khẩu xác nhận không đúng. Không thể thay đổi tài khoản ngân hàng.', 403, 'ERR_REAUTH_FAILED');
+                }
+                if (!empty($adminUser['totp_enabled']) && !empty($adminUser['totp_secret'])) {
+                    $totpCode = trim((string)($data['totp_code'] ?? $data['totpCode'] ?? ''));
+                    if ($totpCode === '' || !function_exists('verify_totp_code') || !verify_totp_code((string)$adminUser['totp_secret'], $totpCode)) {
+                        json_error('Tài khoản Admin đã bật 2FA. Vui lòng nhập mã TOTP hợp lệ để đổi tài khoản ngân hàng.', 403, 'ERR_TOTP_REQUIRED');
+                    }
+                }
+            }
+
             $tgEventsInput = is_array($data['telegramEvents'] ?? null) ? $data['telegramEvents'] : [];
             $tgEventKeys = ['new_booking', 'cancel', 'shift_diff', 'unmatched_tx', 'low_stock', 'waitlist', 'matchmaking', 'review'];
 

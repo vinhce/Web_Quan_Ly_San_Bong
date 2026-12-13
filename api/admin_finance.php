@@ -29,7 +29,8 @@ function handle_admin_pending_deposits(PDO $pdo, ?array $actor = null): void {
         FROM bookings b
         LEFT JOIN pitches p ON b.pitch_id = p.id
         WHERE b.payment_status IN ('Chờ duyệt cọc', 'Chờ cọc 30%')
-          AND b.status NOT IN ('Đã hủy')
+          AND b.status NOT IN ('Đã hủy', 'Khách chưa đến', 'Hoàn thành')
+          AND (b.payment_method IS NULL OR (b.payment_method NOT LIKE '%Khách quen%' AND b.payment_method NOT LIKE '%Chưa cọc%'))
         ORDER BY b.id DESC
         LIMIT 100
     ");
@@ -129,18 +130,94 @@ if ($action === 'pending_deposits') {
         $mgr = require_manager_or_admin($pdo);
 
         if ($method === 'GET') {
-            // UI Tab 7 gửi tham số `filter` (pending/resolved/all); giữ tương thích `status` cho client cũ
             $statusFilter = sanitize_string($_GET['status'] ?? $_GET['filter'] ?? 'pending', 20);
-            $whereSql = '';
+            $qFilter      = trim(sanitize_string($_GET['q'] ?? '', 80));
+            $fromFilter   = sanitize_string($_GET['from'] ?? '', 15);
+            $toFilter     = sanitize_string($_GET['to'] ?? '', 15);
+            $envFilter    = strtolower(sanitize_string($_GET['env'] ?? '', 20));
+            $exportType   = strtolower(sanitize_string($_GET['export'] ?? '', 10));
+            $page         = max(1, (int)($_GET['page'] ?? 1));
+            $limit        = max(10, min(200, (int)($_GET['limit'] ?? 50)));
+            $offset       = ($page - 1) * $limit;
+
+            $whereClauses = [];
             $params = [];
 
             if ($statusFilter === 'pending') {
-                $whereSql = "WHERE bt.match_status IN ('unmatched', 'underpaid', 'overpaid')";
+                $whereClauses[] = "bt.match_status IN ('unmatched', 'underpaid', 'overpaid')";
             } elseif ($statusFilter === 'resolved') {
-                $whereSql = "WHERE bt.match_status IN ('matched', 'resolved', 'ignored')";
+                $whereClauses[] = "bt.match_status IN ('matched', 'resolved', 'ignored')";
             } elseif (in_array($statusFilter, ['matched', 'underpaid', 'overpaid', 'unmatched', 'resolved', 'ignored'], true)) {
-                $whereSql = "WHERE bt.match_status = ?";
+                $whereClauses[] = "bt.match_status = ?";
                 $params[] = $statusFilter;
+            }
+
+            $hasOriginalCol = db_table_has_column($pdo, 'bank_transactions', 'original_booking_code');
+            $hasEnvCol      = db_table_has_column($pdo, 'bank_transactions', 'raw_gateway_env');
+
+            if ($qFilter !== '') {
+                $like = '%' . $qFilter . '%';
+                if ($hasOriginalCol) {
+                    $whereClauses[] = "(bt.transaction_content LIKE ? OR bt.reference_code LIKE ? OR bt.detected_booking_code LIKE ? OR bt.matched_booking_code LIKE ? OR bt.original_booking_code LIKE ?)";
+                    array_push($params, $like, $like, $like, $like, $like);
+                } else {
+                    $whereClauses[] = "(bt.transaction_content LIKE ? OR bt.reference_code LIKE ? OR bt.detected_booking_code LIKE ? OR bt.matched_booking_code LIKE ?)";
+                    array_push($params, $like, $like, $like, $like);
+                }
+            }
+            if ($fromFilter !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $fromFilter)) {
+                $whereClauses[] = "DATE(COALESCE(bt.transaction_date, bt.created_at)) >= ?";
+                $params[] = $fromFilter;
+            }
+            if ($toFilter !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $toFilter)) {
+                $whereClauses[] = "DATE(COALESCE(bt.transaction_date, bt.created_at)) <= ?";
+                $params[] = $toFilter;
+            }
+            if ($hasEnvCol && in_array($envFilter, ['live', 'sandbox', 'shared'], true)) {
+                $whereClauses[] = "bt.raw_gateway_env = ?";
+                $params[] = $envFilter;
+            }
+
+            $whereSql = !empty($whereClauses) ? ('WHERE ' . implode(' AND ', $whereClauses)) : '';
+
+            $cntStmt = $pdo->prepare("SELECT COUNT(*) FROM bank_transactions bt {$whereSql}");
+            $cntStmt->execute($params);
+            $totalRows = (int)$cntStmt->fetchColumn();
+
+            if ($exportType === 'csv') {
+                $expStmt = $pdo->prepare("
+                    SELECT bt.*, u.full_name AS resolved_by_name
+                    FROM bank_transactions bt
+                    LEFT JOIN users u ON bt.resolved_by = u.id
+                    {$whereSql}
+                    ORDER BY bt.id DESC
+                    LIMIT 2000
+                ");
+                $expStmt->execute($params);
+                $expRows = $expStmt->fetchAll(PDO::FETCH_ASSOC);
+
+                header('Content-Type: text/csv; charset=utf-8');
+                header('Content-Disposition: attachment; filename="sepay_transactions_' . date('Ymd_His') . '.csv"');
+                $out = fopen('php://output', 'w');
+                fwrite($out, "\xEF\xBB\xBF");
+                fputcsv($out, ['ID', 'Thời gian GD', 'Môi trường', 'Số tiền (VNĐ)', 'Nội dung CK', 'Mã phát hiện', 'Mã gốc', 'Mã đã khớp', 'Trạng thái', 'Lý do lệch', 'Người xử lý']);
+                foreach ($expRows as $er) {
+                    fputcsv($out, [
+                        $er['id'] ?? '',
+                        $er['transaction_date'] ?? $er['created_at'] ?? '',
+                        $er['raw_gateway_env'] ?? '',
+                        $er['transfer_amount'] ?? 0,
+                        $er['transaction_content'] ?? '',
+                        $er['detected_booking_code'] ?? '',
+                        $er['original_booking_code'] ?? '',
+                        $er['matched_booking_code'] ?? '',
+                        $er['match_status'] ?? '',
+                        $er['mismatch_reason'] ?? '',
+                        $er['resolved_by_name'] ?? ''
+                    ]);
+                }
+                fclose($out);
+                exit;
             }
 
             $txStmt = $pdo->prepare("
@@ -149,31 +226,58 @@ if ($action === 'pending_deposits') {
                 LEFT JOIN users u ON bt.resolved_by = u.id
                 {$whereSql}
                 ORDER BY bt.id DESC
-                LIMIT 200
+                LIMIT {$limit} OFFSET {$offset}
             ");
             $txStmt->execute($params);
             $transactions = $txStmt->fetchAll();
 
             $pendingTxCount = (int)$pdo->query("SELECT COUNT(*) FROM bank_transactions WHERE match_status IN ('unmatched', 'underpaid', 'overpaid')")->fetchColumn();
-            $pendingBookingCount = (int)$pdo->query("SELECT COUNT(*) FROM bookings WHERE payment_status IN ('Chờ duyệt cọc', 'Chờ cọc 30%') AND status NOT IN ('Đã hủy', 'Hoàn thành')")->fetchColumn();
+            $unmatchedCount = (int)$pdo->query("SELECT COUNT(*) FROM bank_transactions WHERE match_status = 'unmatched'")->fetchColumn();
+            $pendingBookingCount = (int)$pdo->query("
+                SELECT COUNT(*) FROM bookings
+                WHERE payment_status IN ('Chờ duyệt cọc', 'Chờ cọc 30%')
+                  AND status NOT IN ('Đã hủy', 'Khách chưa đến', 'Hoàn thành')
+                  AND (payment_method IS NULL OR (payment_method NOT LIKE '%Khách quen%' AND payment_method NOT LIKE '%Chưa cọc%'))
+            ")->fetchColumn();
+            $pendingRefundCount = 0;
+            if (db_table_has_column($pdo, 'bookings', 'refund_status')) {
+                $pendingRefundCount = (int)$pdo->query("SELECT COUNT(*) FROM bookings WHERE refund_status = 'pending' AND refund_amount > 0")->fetchColumn();
+            }
             $pendingCount = $pendingTxCount + $pendingBookingCount;
+            $needActionCount = $pendingTxCount + $pendingBookingCount + $pendingRefundCount;
 
             $candStmt = $pdo->query("
                 SELECT b.code, b.customer_name, b.phone, b.pitch_id, b.booking_date, b.slot_time,
                        b.total_price, b.deposit_amount, b.paid_amount, b.remaining_amount,
                        b.status, b.payment_status
                 FROM bookings b
-                WHERE b.status NOT IN ('Đã hủy', 'Khách chưa đến')
-                ORDER BY b.id DESC
-                LIMIT 100
+                ORDER BY (b.status NOT IN ('Đã hủy', 'Khách chưa đến')) DESC, b.id DESC
+                LIMIT 120
             ");
             $candidates = $candStmt ? $candStmt->fetchAll() : [];
 
+            $summary = [
+                'pendingCount'        => $pendingCount,
+                'pendingTxCount'      => $pendingTxCount,
+                'pendingBookingCount' => $pendingBookingCount,
+                'pendingRefundCount'  => $pendingRefundCount,
+                'unmatchedCount'      => $unmatchedCount,
+                'needActionCount'     => $needActionCount,
+            ];
+
             json_response([
                 'success' => true,
+                'summary' => $summary,
                 'data'    => [
                     'transactions'      => $transactions,
                     'pendingCount'      => $pendingCount,
+                    'summary'           => $summary,
+                    'pagination'        => [
+                        'page'       => $page,
+                        'limit'      => $limit,
+                        'total'      => $totalRows,
+                        'totalPages' => max(1, (int)ceil($totalRows / $limit)),
+                    ],
                     'candidateBookings' => $candidates
                 ]
             ]);
@@ -203,7 +307,7 @@ if ($action === 'pending_deposits') {
                     }
                     if (in_array($tx['match_status'] ?? '', ['matched', 'resolved', 'ignored'], true)) {
                         $pdo->rollBack();
-                        json_error('Giao dịch này đã được đối soát/xử lý trước đó.', 400, 'ERR_TX_ALREADY_RESOLVED');
+                        json_error('Giao dịch này đã được đối soát/xử lý trước đó.', 409, 'ERR_TX_ALREADY_RESOLVED');
                     }
 
                     $cleanCode = str_replace(['-', ' '], '', $bookingCode);
@@ -215,24 +319,40 @@ if ($action === 'pending_deposits') {
                         json_error("Không tìm thấy đơn đặt sân #{$bookingCode}.", 404, 'ERR_BOOKING_NOT_FOUND');
                     }
 
+                    if (function_exists('get_booking_maintenance_detail') && get_booking_maintenance_detail($pdo, $booking) !== null) {
+                        $pdo->rollBack();
+                        json_error("Không thể gán giao dịch vào đơn #{$booking['code']} vì sân đang bảo trì trong khung giờ này.", 409, 'ERR_PITCH_MAINTENANCE');
+                    }
+
                     $txAmt = max(0, (int)($tx['transfer_amount'] ?? 0));
+                    $totalPrice = max(0, (int)($booking['total_price'] ?? 0));
+                    $depositAmt = max(0, (int)($booking['deposit_amount'] ?? 0));
+                    $curPaidAmt = max(0, (int)($booking['paid_amount'] ?? 0));
+
+                    if ($totalPrice > 0 && $curPaidAmt >= $totalPrice) {
+                        $pdo->rollBack();
+                        json_error("Đơn #{$booking['code']} đã thanh toán đủ 100%, không thể gán thêm giao dịch.", 400, 'ERR_ALREADY_PAID_FULL');
+                    }
+
                     $prevMatched = (string)($tx['matched_booking_code'] ?? '');
                     if ($prevMatched !== '' && $prevMatched === $booking['code']) {
-                        $newPaid = max((int)($booking['paid_amount'] ?? 0), $txAmt);
+                        $newPaid = max($curPaidAmt, $txAmt);
                         $newTransferPaid = max((int)($booking['transfer_paid_amount'] ?? 0), $txAmt);
                     } else {
                         if ($prevMatched !== '' && $prevMatched !== $booking['code']) {
                             $revStmt = $pdo->prepare("UPDATE bookings SET paid_amount = GREATEST(0, COALESCE(paid_amount, 0) - ?), transfer_paid_amount = GREATEST(0, COALESCE(transfer_paid_amount, 0) - ?), remaining_amount = GREATEST(0, total_price - paid_amount) WHERE code = ?");
-                            // MySQL gán SET từ trái sang phải: paid_amount ở vế sau đã là giá trị mới => không trừ txAmt lần 2
                             $revStmt->execute([$txAmt, $txAmt, $prevMatched]);
                         }
-                        $newPaid = max(0, (int)($booking['paid_amount'] ?? 0)) + $txAmt;
+                        $newPaid = $curPaidAmt + $txAmt;
                         $newTransferPaid = max(0, (int)($booking['transfer_paid_amount'] ?? 0)) + $txAmt;
                     }
 
-                    $isMonthlyBooking = (!empty($booking['weeks_count']) && (int)$booking['weeks_count'] > 1) || (!empty($booking['booking_mode']) && in_array($booking['booking_mode'], ['monthly', 'quarterly'], true));
-                    $depLabel = $isMonthlyBooking ? 'Đã cọc 60%' : 'Đã cọc 30%';
-                    $totalPrice = max(0, (int)($booking['total_price'] ?? 0));
+                    if ($totalPrice > 0 && $newPaid > $totalPrice) {
+                        $pdo->rollBack();
+                        json_error("Tổng tiền sau khi gán (" . number_format($newPaid, 0, ',', '.') . "đ) vượt quá tổng đơn (" . number_format($totalPrice, 0, ',', '.') . "đ). Vui lòng xử lý tiền thừa qua mục Chốt/Hoàn tiền.", 400, 'ERR_AMOUNT_EXCEEDS_TOTAL');
+                    }
+
+                    $depLabel = function_exists('booking_deposit_label') ? booking_deposit_label($booking) : 'Đã cọc 30%';
                     if (in_array($targetPayStatus, ['Đã cọc 30%', 'Đã cọc 60%', 'Đã thanh toán 100%', 'Đã thanh toán đủ'], true)) {
                         $finalPayStatus = $targetPayStatus;
                     } else {
@@ -243,6 +363,10 @@ if ($action === 'pending_deposits') {
                     $finalStatus = $booking['status'] ?? 'Đã xác nhận';
                     $needsReactivation = in_array($finalStatus, ['Đã hủy', 'Khách chưa đến'], true);
                     if ($needsReactivation) {
+                        if ($depositAmt > 0 && $newPaid < $depositAmt) {
+                            $pdo->rollBack();
+                            json_error("Số tiền sau khi gán (" . number_format($newPaid, 0, ',', '.') . "đ) chưa đủ mức cọc tối thiểu (" . number_format($depositAmt, 0, ',', '.') . "đ) để khôi phục đơn đã hủy.", 400, 'ERR_INSUFFICIENT_DEPOSIT_REACTIVATE');
+                        }
                         $assignConflictIds = get_conflicting_pitch_ids((string)$booking['pitch_id']);
                         sort($assignConflictIds, SORT_STRING);
                         $assignPh = sql_in_placeholders($assignConflictIds);
