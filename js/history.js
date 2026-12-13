@@ -567,6 +567,25 @@ function renderHistory() {
     );
     const isUnpaidHold = isUnpaidDeposit;
     const isWarnPayBadge = isUnpaidDeposit || payStr.includes('Chờ') || payStr.includes('Phạt') || payStr.includes('Tịch thu') || payStr.includes('thiếu');
+    const refundStatusVal = String(b.refundStatus ?? b.refund_status ?? 'none').toLowerCase();
+    const refundAmtVal = Math.max(0, Number(b.refundAmount ?? b.refund_amount ?? 0));
+    const refundBankVal = String(b.refundBankName ?? b.refund_bank_name ?? '').trim();
+    const refundAccMaskedVal = String(b.refundAccountMasked ?? b.refund_account_masked ?? '').trim();
+    const refundAccNameVal = String(b.refundAccountName ?? b.refund_account_name ?? '').trim();
+    const refundRefVal = String(b.refundTransferRef ?? b.refund_transfer_ref ?? '').trim();
+    const isPendingRefundRow = (refundStatusVal === 'pending' || payStr.includes('Chờ hoàn cọc')) && refundAmtVal > 0;
+    const isDoneRefundRow = (refundStatusVal === 'done' || payStr.includes('Đã hoàn cọc')) && refundAmtVal > 0;
+    const refundInfoHtml = isPendingRefundRow
+      ? `<div class="mt-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 space-y-0.5">
+           <div class="font-bold">⏳ Chờ hoàn cọc: ${window.SanBongApp.formatVND(refundAmtVal)} <span class="font-normal text-amber-800">(Chủ sân duyệt &amp; hoàn trong 24h)</span></div>
+           <div class="text-amber-800">${refundBankVal === 'Tiền mặt tại quầy' ? '💵 Nhận lại tiền mặt tại quầy' : `🏦 ${esc(refundBankVal || 'Ngân hàng')} · STK: <span class="font-mono font-bold">${esc(refundAccMaskedVal || '****')}</span>${refundAccNameVal ? ' · ' + esc(refundAccNameVal) : ''}`}</div>
+         </div>`
+      : (isDoneRefundRow
+        ? `<div class="mt-2 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-900 space-y-0.5">
+             <div class="font-bold">✅ Đã hoàn cọc: ${window.SanBongApp.formatVND(refundAmtVal)}${refundRefVal ? ` · Mã GD: <span class="font-mono">${esc(refundRefVal)}</span>` : ''}</div>
+             ${refundBankVal ? `<div class="text-emerald-800">${refundBankVal === 'Tiền mặt tại quầy' ? '💵 Tiền mặt tại quầy' : `🏦 ${esc(refundBankVal)}${refundAccMaskedVal ? ' · STK: ' + esc(refundAccMaskedVal) : ''}`}</div>` : ''}
+           </div>`
+        : '');
     const paySummaryHtml = isTerminal
       ? `(Đã thu: <span class="${paidDisplayAmt > 0 ? 'text-[#16A34A]' : 'text-[#64748B]'} font-bold">${window.SanBongApp.formatVND(paidDisplayAmt)}</span>)`
       : `(Đã thu: <span class="${paidDisplayAmt > 0 ? 'text-[#16A34A]' : 'text-[#D97706]'} font-bold">${window.SanBongApp.formatVND(paidDisplayAmt)}</span> · Còn lại: <b class="${remainingDisplayAmt > 0 ? 'text-[#DC2626]' : 'text-[#16A34A]'}">${window.SanBongApp.formatVND(remainingDisplayAmt)}</b>)`;
@@ -629,6 +648,7 @@ function renderHistory() {
             </div>
             ${packageDetailsHtml}
             ${extraAddonsHtml}
+            ${refundInfoHtml}
             ${cleanNoteHtml}
           </div>
 
@@ -754,6 +774,203 @@ function closeTicketModal() {
   }
 }
 
+function closeCancelRefundModal() {
+  const modal = document.getElementById('cancel-refund-modal');
+  if (modal) {
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+  }
+}
+window.closeCancelRefundModal = closeCancelRefundModal;
+
+function toggleCancelRefundMethod() {
+  const bankRadio = document.getElementById('cancel-refund-method-bank');
+  const bankFields = document.getElementById('cancel-refund-bank-fields');
+  const isBank = !bankRadio || bankRadio.checked;
+  if (bankFields) {
+    bankFields.classList.toggle('hidden', !isBank);
+  }
+}
+window.toggleCancelRefundMethod = toggleCancelRefundMethod;
+
+function toggleCancelRefundCustomBank() {
+  const sel = document.getElementById('cancel-refund-bank');
+  const wrap = document.getElementById('cancel-refund-custom-bank-wrap');
+  if (wrap) {
+    wrap.classList.toggle('hidden', !(sel && sel.value === '__OTHER__'));
+  }
+}
+window.toggleCancelRefundCustomBank = toggleCancelRefundCustomBank;
+
+let pendingCancelContext = null;
+
+async function executeCancelRefundApi(bookingCode, expectedPolicy, expectedPayStatus, payoutPayload, reasonText) {
+  const db = window.SanBongApp?.SanBongDB;
+  const fmt = window.SanBongApp?.formatVND || (n => Number(n || 0).toLocaleString('vi-VN') + 'đ');
+  let serverHandled = false;
+  let finalPayStatus = expectedPayStatus;
+  let finalStatus = 'Đã hủy';
+  let serverMessage = '';
+  let refundAmount = null;
+  let responseData = {};
+
+  try {
+    if (window.SanBongApp?.ensureCsrfToken) {
+      await window.SanBongApp.ensureCsrfToken('../');
+    }
+    const headers = window.SanBongApp?.getAuthFetchHeaders
+      ? window.SanBongApp.getAuthFetchHeaders()
+      : { 'Content-Type': 'application/json' };
+    const cancelBaseUrl = window.SanBongApp?.getRelativePath
+      ? window.SanBongApp.getRelativePath('api/bookings.php')
+      : '../api/bookings.php';
+    const bodyPayload = Object.assign({
+      code: bookingCode,
+      policy: expectedPolicy,
+      reason: reasonText || 'Khách hàng chủ động hủy lịch trước thời hạn'
+    }, payoutPayload || {});
+    const res = await fetch(`${cancelBaseUrl}?action=early_cancel`, {
+      method: 'POST',
+      headers,
+      credentials: 'same-origin',
+      body: JSON.stringify(bodyPayload)
+    });
+    const tokenHeader = res.headers ? res.headers.get('X-CSRF-Token') : null;
+    if (tokenHeader && window.SanBongApp?.setCsrfToken) {
+      window.SanBongApp.setCsrfToken(tokenHeader);
+    }
+    const json = await res.json().catch(() => null);
+    if (json?.csrf_token && window.SanBongApp?.setCsrfToken) {
+      window.SanBongApp.setCsrfToken(json.csrf_token);
+    }
+    if (res.ok && json && json.success) {
+      serverHandled = true;
+      responseData = json.data || {};
+      finalStatus = responseData.status || 'Đã hủy';
+      finalPayStatus = responseData.paymentStatus || responseData.payment_status || expectedPayStatus;
+      refundAmount = responseData.refundAmount ?? responseData.refund_amount ?? null;
+      serverMessage = json.message || '';
+    } else if (res.status === 401) {
+      if (window.SanBongApp?.handleUnauthorizedSession) {
+        window.SanBongApp.handleUnauthorizedSession('history');
+      } else {
+        const getRel = window.SanBongApp?.getRelativePath || (p => '/' + p.replace(/^\//, ''));
+        try { sessionStorage.removeItem('sb_current_user'); sessionStorage.removeItem('sb_csrf_token'); localStorage.removeItem('sb_current_user'); } catch (e) {}
+        window.location.replace(getRel('login?redirect=history&expired=1'));
+      }
+      return { ok: false };
+    } else {
+      return { ok: false, message: (json && json.message) || 'Không thể hủy lịch lúc này. Vui lòng thử lại.' };
+    }
+  } catch (e) {
+    return { ok: false, message: 'Lỗi kết nối tới máy chủ. Không thể hủy lịch.' };
+  }
+
+  if (!serverHandled) return { ok: false };
+
+  if (db) {
+    const all = db.getAllBookings();
+    const target = all.find(b => b.code === bookingCode);
+    if (target) {
+      target.status = finalStatus;
+      target.paymentStatus = finalPayStatus;
+      target.remainingAmount = 0;
+      if (refundAmount !== null && refundAmount !== undefined) {
+        target.refundAmount = Number(refundAmount) || 0;
+      }
+      if (responseData.refund_status) target.refundStatus = responseData.refund_status;
+      if (responseData.refund_bank_name !== undefined) target.refundBankName = responseData.refund_bank_name;
+      if (responseData.refund_account_masked !== undefined) target.refundAccountMasked = responseData.refund_account_masked;
+      if (responseData.refund_account_name !== undefined) target.refundAccountName = responseData.refund_account_name;
+      const curNote = String(target.note || '');
+      if (!curNote.includes('Hủy trước hạn') && !curNote.includes('Đã hủy')) {
+        target.note = (curNote ? curNote + ' | ' : '') + `[Hủy trước hạn - ${finalPayStatus}]`;
+      }
+      try { localStorage.setItem('sb_bookings_v1', JSON.stringify(all)); } catch (err) {}
+    }
+  }
+
+  if (window.SanBongApp?.showToast) {
+    let toastMsg = serverMessage || `✓ Đã hủy đơn ${bookingCode} (${finalPayStatus}) và nhả sân trống.`;
+    if (refundAmount !== null && refundAmount !== undefined && !toastMsg.includes('đ')) {
+      toastMsg += ` Số tiền hoàn: ${fmt(refundAmount)}.`;
+    }
+    window.SanBongApp.showToast(toastMsg, (expectedPolicy === 'refund_100' || expectedPolicy === 'unpaid_free_cancel') ? 'success' : 'warning', 4500);
+  }
+  renderHistory();
+  return { ok: true };
+}
+
+async function submitCancelRefundForm(e) {
+  if (e && e.preventDefault) e.preventDefault();
+  if (!pendingCancelContext) return;
+  const ctx = pendingCancelContext;
+  const errEl = document.getElementById('cancel-refund-err');
+  const submitBtn = document.getElementById('btn-submit-cancel-refund');
+  const showErr = (msg) => {
+    if (errEl) {
+      errEl.textContent = msg;
+      errEl.classList.remove('hidden');
+    } else if (window.SanBongApp?.showToast) {
+      window.SanBongApp.showToast(msg, 'error');
+    }
+  };
+  if (errEl) {
+    errEl.classList.add('hidden');
+    errEl.textContent = '';
+  }
+
+  const payoutPayload = {};
+  if (ctx.expectedRefundAmount > 0) {
+    const isCash = Boolean(document.getElementById('cancel-refund-method-cash')?.checked);
+    if (isCash) {
+      payoutPayload.refund_method = 'cash';
+      payoutPayload.refund_bank_name = 'Tiền mặt tại quầy';
+    } else {
+      const bankSel = document.getElementById('cancel-refund-bank')?.value || '';
+      const bankName = (bankSel === '__OTHER__')
+        ? (document.getElementById('cancel-refund-custom-bank')?.value || '').trim()
+        : bankSel.trim();
+      const accNo = (document.getElementById('cancel-refund-acc-no')?.value || '').replace(/\s+/g, '').trim();
+      const accName = (document.getElementById('cancel-refund-acc-name')?.value || '').trim();
+      if (!bankName) {
+        showErr('Vui lòng chọn hoặc nhập tên ngân hàng nhận hoàn cọc.');
+        return;
+      }
+      if (!/^\d{6,20}$/.test(accNo)) {
+        showErr('Số tài khoản nhận hoàn cọc phải là chữ số từ 6 đến 20 ký tự.');
+        return;
+      }
+      if (accName.length < 2) {
+        showErr('Vui lòng nhập họ tên chủ tài khoản nhận hoàn cọc.');
+        return;
+      }
+      payoutPayload.refund_method = 'bank';
+      payoutPayload.refund_bank_name = bankName;
+      payoutPayload.refund_account_no = accNo;
+      payoutPayload.refund_account_name = accName.toUpperCase();
+    }
+  }
+
+  const reasonText = (document.getElementById('cancel-refund-reason')?.value || '').trim();
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Đang xử lý...';
+  }
+  const result = await executeCancelRefundApi(ctx.bookingCode, ctx.expectedPolicy, ctx.expectedPayStatus, payoutPayload, reasonText);
+  if (submitBtn) {
+    submitBtn.disabled = false;
+    submitBtn.textContent = ctx.expectedRefundAmount > 0 ? 'Xác nhận hủy & gửi yêu cầu hoàn' : 'Xác nhận hủy lịch';
+  }
+  if (result.ok) {
+    pendingCancelContext = null;
+    closeCancelRefundModal();
+  } else if (result.message) {
+    showErr(result.message);
+  }
+}
+window.submitCancelRefundForm = submitCancelRefundForm;
+
 function cancelBooking(bookingCode) {
   const db = window.SanBongApp?.SanBongDB;
   const booking = db ? db.getAllBookings().find(item => item.code === bookingCode) : null;
@@ -773,7 +990,8 @@ function cancelBooking(bookingCode) {
 
   const hoursLeft = computeHoursUntilKickoff(booking);
   let expectedPolicy = paidDisplayAmt <= 0 ? 'unpaid_free_cancel' : 'refund_100';
-  let expectedPayStatus = paidDisplayAmt <= 0 ? 'Đã hủy' : 'Đã hoàn cọc 100%';
+  let expectedPayStatus = paidDisplayAmt <= 0 ? 'Đã hủy' : 'Chờ hoàn cọc 100%';
+  let expectedRefundAmount = paidDisplayAmt <= 0 ? 0 : paidDisplayAmt;
   let policyDesc = paidDisplayAmt <= 0
     ? 'Hủy giữ chỗ miễn phí (đơn chưa thanh toán cọc)'
     : `Hoàn 100% tiền cọc (báo trước ≥ ${fullHours} giờ)`;
@@ -783,18 +1001,22 @@ function cancelBooking(bookingCode) {
     if (paidDisplayAmt <= 0) {
       expectedPolicy = 'unpaid_free_cancel';
       expectedPayStatus = 'Đã hủy';
+      expectedRefundAmount = 0;
       policyDesc = 'Hủy giữ chỗ miễn phí (đơn chưa thanh toán cọc)';
     } else if (hoursLeft >= fullHours) {
       expectedPolicy = 'refund_100';
-      expectedPayStatus = 'Đã hoàn cọc 100%';
+      expectedPayStatus = 'Chờ hoàn cọc 100%';
+      expectedRefundAmount = paidDisplayAmt;
       policyDesc = `Hoàn 100% tiền cọc (báo trước ≥ ${fullHours} giờ)`;
     } else if (hoursLeft >= partialHours) {
       expectedPolicy = 'forfeit_50';
-      expectedPayStatus = 'Phạt 50% cọc';
-      policyDesc = `Phạt 50% tiền cọc / Hoàn 50% (hủy trước ${partialHours}–${fullHours} giờ)`;
+      expectedPayStatus = 'Chờ hoàn cọc 50%';
+      expectedRefundAmount = Math.round(paidDisplayAmt * 0.5);
+      policyDesc = `Hoàn 50% tiền cọc / Phạt 50% (hủy trước ${partialHours}–${fullHours} giờ)`;
     } else {
       expectedPolicy = 'noshow_forfeit';
       expectedPayStatus = `Tịch thu cọc ${depRatePct}%`;
+      expectedRefundAmount = 0;
       policyDesc = `Không hoàn cọc / Tịch thu cọc ${depRatePct}% (hủy sát giờ dưới ${partialHours} giờ)`;
     }
     timeDesc = hoursLeft >= 0
@@ -803,98 +1025,52 @@ function cancelBooking(bookingCode) {
   }
 
   const fmt = window.SanBongApp?.formatVND || (n => Number(n || 0).toLocaleString('vi-VN') + 'đ');
+  const modal = document.getElementById('cancel-refund-modal');
+  if (modal) {
+    pendingCancelContext = { bookingCode, expectedPolicy, expectedPayStatus, expectedRefundAmount };
+    const codeLbl = document.getElementById('cancel-refund-code-label');
+    const hiddenCode = document.getElementById('cancel-refund-booking-code');
+    const timeEl = document.getElementById('cancel-refund-time-desc');
+    const policyEl = document.getElementById('cancel-refund-policy-desc');
+    const amtRow = document.getElementById('cancel-refund-amount-row');
+    const amtVal = document.getElementById('cancel-refund-amount-val');
+    const payoutSec = document.getElementById('cancel-refund-payout-section');
+    const errEl = document.getElementById('cancel-refund-err');
+    const reasonEl = document.getElementById('cancel-refund-reason');
+    const submitBtn = document.getElementById('btn-submit-cancel-refund');
+    const bankRadio = document.getElementById('cancel-refund-method-bank');
+    const accNoEl = document.getElementById('cancel-refund-acc-no');
+    const accNameEl = document.getElementById('cancel-refund-acc-name');
 
-  const doCancel = async () => {
-    let serverHandled = false;
-    let finalPayStatus = expectedPayStatus;
-    let finalStatus = 'Đã hủy';
-    let serverMessage = '';
-    let refundAmount = null;
-
-    try {
-      if (window.SanBongApp?.ensureCsrfToken) {
-        await window.SanBongApp.ensureCsrfToken('../');
-      }
-      const headers = window.SanBongApp?.getAuthFetchHeaders
-        ? window.SanBongApp.getAuthFetchHeaders()
-        : { 'Content-Type': 'application/json' };
-      const cancelBaseUrl = window.SanBongApp?.getRelativePath
-        ? window.SanBongApp.getRelativePath('api/bookings.php')
-        : '../api/bookings.php';
-      const res = await fetch(`${cancelBaseUrl}?action=early_cancel`, {
-        method: 'POST',
-        headers,
-        credentials: 'same-origin',
-        body: JSON.stringify({
-          code: bookingCode,
-          policy: expectedPolicy,
-          reason: 'Khách hàng chủ động hủy lịch trước thời hạn'
-        })
-      });
-      const tokenHeader = res.headers ? res.headers.get('X-CSRF-Token') : null;
-      if (tokenHeader && window.SanBongApp?.setCsrfToken) {
-        window.SanBongApp.setCsrfToken(tokenHeader);
-      }
-      const json = await res.json().catch(() => null);
-      if (json?.csrf_token && window.SanBongApp?.setCsrfToken) {
-        window.SanBongApp.setCsrfToken(json.csrf_token);
-      }
-      if (res.ok && json && json.success) {
-        serverHandled = true;
-        const d = json.data || {};
-        finalStatus = d.status || 'Đã hủy';
-        finalPayStatus = d.paymentStatus || d.payment_status || expectedPayStatus;
-        refundAmount = d.refundAmount ?? d.refund_amount ?? null;
-        serverMessage = json.message || '';
-      } else if (res.status === 401) {
-        if (window.SanBongApp?.handleUnauthorizedSession) {
-          window.SanBongApp.handleUnauthorizedSession('history');
-        } else {
-          const getRel = window.SanBongApp?.getRelativePath || (p => '/' + p.replace(/^\//, ''));
-          try { sessionStorage.removeItem('sb_current_user'); sessionStorage.removeItem('sb_csrf_token'); localStorage.removeItem('sb_current_user'); } catch (e) {}
-          window.location.replace(getRel('login?redirect=history&expired=1'));
-        }
-        return;
-      } else if (!res.ok || !json || !json.success) {
-        if (window.SanBongApp?.showToast) {
-          window.SanBongApp.showToast((json && json.message) || 'Không thể hủy lịch lúc này. Vui lòng thử lại.', 'error', 4500);
-        }
-        return;
-      }
-    } catch (e) {
-      if (window.SanBongApp?.showToast) {
-        window.SanBongApp.showToast('Lỗi kết nối tới máy chủ. Không thể hủy lịch.', 'error', 4500);
-      }
-      return;
+    if (codeLbl) codeLbl.textContent = `Mã đơn: #${bookingCode}`;
+    if (hiddenCode) hiddenCode.value = bookingCode;
+    if (timeEl) timeEl.textContent = timeDesc;
+    if (policyEl) policyEl.textContent = policyDesc;
+    if (amtRow) amtRow.classList.toggle('hidden', expectedRefundAmount <= 0);
+    if (amtVal) amtVal.textContent = fmt(expectedRefundAmount);
+    if (payoutSec) payoutSec.classList.toggle('hidden', expectedRefundAmount <= 0);
+    if (errEl) { errEl.classList.add('hidden'); errEl.textContent = ''; }
+    if (reasonEl) reasonEl.value = '';
+    if (bankRadio) bankRadio.checked = true;
+    toggleCancelRefundMethod();
+    toggleCancelRefundCustomBank();
+    if (accNoEl) accNoEl.value = '';
+    if (accNameEl) accNameEl.value = '';
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = expectedRefundAmount > 0 ? 'Xác nhận hủy & gửi yêu cầu hoàn' : 'Xác nhận hủy lịch';
     }
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    return;
+  }
 
-    if (!serverHandled) return;
-
-    if (db) {
-      const all = db.getAllBookings();
-      const target = all.find(b => b.code === bookingCode);
-      if (target) {
-        target.status = finalStatus;
-        target.paymentStatus = finalPayStatus;
-        target.remainingAmount = 0;
-        const curNote = String(target.note || '');
-        if (!curNote.includes('Hủy trước hạn') && !curNote.includes('Đã hủy')) {
-          target.note = (curNote ? curNote + ' | ' : '') + `[Hủy trước hạn - ${finalPayStatus}]`;
-        }
-        try { localStorage.setItem('sb_bookings_v1', JSON.stringify(all)); } catch (err) {}
-      }
+  const doFallback = async () => {
+    const res = await executeCancelRefundApi(bookingCode, expectedPolicy, expectedPayStatus, {}, '');
+    if (!res.ok && res.message && window.SanBongApp?.showToast) {
+      window.SanBongApp.showToast(res.message, 'error', 4500);
     }
-
-    if (window.SanBongApp?.showToast) {
-      let toastMsg = serverMessage || `✓ Đã hủy đơn ${bookingCode} (${finalPayStatus}) và nhả sân trống.`;
-      if (serverHandled && refundAmount !== null && refundAmount !== undefined && !toastMsg.includes('đ')) {
-        toastMsg += ` Số tiền hoàn: ${fmt(refundAmount)}.`;
-      }
-      window.SanBongApp.showToast(toastMsg, (expectedPolicy === 'refund_100' || expectedPolicy === 'unpaid_free_cancel') ? 'success' : 'warning', 4500);
-    }
-    renderHistory();
   };
-
   if (window.SanBongApp?.showModal) {
     window.SanBongApp.showModal({
       title: '🛑 Xác nhận hủy lịch đặt sân',
@@ -902,10 +1078,10 @@ function cancelBooking(bookingCode) {
       type: 'warning',
       confirmText: 'Xác nhận hủy lịch',
       cancelText: 'Giữ lịch đá',
-      onConfirm: doCancel
+      onConfirm: doFallback
     });
-  } else {
-    if (confirm(`Bạn có chắc chắn muốn hủy đơn đặt sân ${bookingCode}?\n• ${timeDesc}\n• Chính sách dự kiến: ${policyDesc}`)) doCancel();
+  } else if (confirm(`Bạn có chắc chắn muốn hủy đơn đặt sân ${bookingCode}?\n• ${timeDesc}\n• Chính sách dự kiến: ${policyDesc}`)) {
+    doFallback();
   }
 }
 
