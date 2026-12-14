@@ -1,6 +1,53 @@
-      <!-- TAB 10: QUẢN LÝ NHÂN SỰ & PHÂN QUYỀN -->
+      <!-- TAB 10: QUẢN LÝ NHÂN SỰ & CÀI ĐẶT HỆ THỐNG -->
       <!-- ========================================== -->
       <div id="tab-content-settings" class="space-y-6 hidden">
+        <!-- Cấu hình Hệ thống & Tài khoản VietQR nhận cọc -->
+        <div class="ui-card p-6 space-y-5">
+          <div class="flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-3 border-b border-[#E2E8F0] pb-4">
+            <div class="flex items-start gap-3">
+              <div class="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-100 text-[#16A34A] flex items-center justify-center shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
+              </div>
+              <div>
+                <h3 class="font-heading font-bold text-lg text-[#0F172A]">Cấu hình Hệ thống &amp; Tài khoản VietQR nhận cọc</h3>
+                <p class="text-xs text-[#64748B]">Thay đổi tài khoản ngân hàng VietQR bắt buộc xác nhận lại mật khẩu Chủ sân (Admin).</p>
+              </div>
+            </div>
+          </div>
+
+          <form id="admin-system-settings-form" onsubmit="saveAdminSettings(event)" class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3 text-xs">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              <div>
+                <label for="cfg-bank-name" class="block font-bold text-[#475569] mb-1">Ngân hàng VietQR</label>
+                <input type="text" id="cfg-bank-name" placeholder="VD: MBBank" class="input-field w-full font-semibold bg-white">
+              </div>
+              <div>
+                <label for="cfg-bank-code" class="block font-bold text-[#475569] mb-1">Mã ngân hàng (BIN/Code)</label>
+                <input type="text" id="cfg-bank-code" placeholder="VD: MB" class="input-field w-full font-mono font-bold bg-white uppercase">
+              </div>
+              <div>
+                <label for="cfg-bank-acc" class="block font-bold text-[#475569] mb-1">Số tài khoản nhận cọc</label>
+                <input type="text" id="cfg-bank-acc" placeholder="Số tài khoản ngân hàng" class="input-field w-full font-mono font-bold bg-white">
+              </div>
+              <div>
+                <label for="cfg-bank-holder" class="block font-bold text-[#475569] mb-1">Chủ tài khoản</label>
+                <input type="text" id="cfg-bank-holder" placeholder="NGUYEN QUANG VINH" class="input-field w-full font-semibold bg-white uppercase">
+              </div>
+              <div>
+                <label for="cfg-deposit-rate" class="block font-bold text-[#475569] mb-1">Tỷ lệ cọc (%)</label>
+                <input type="number" id="cfg-deposit-rate" min="10" max="100" value="30" class="input-field w-full font-mono font-bold bg-white">
+              </div>
+              <div>
+                <label for="cfg-hold-minutes" class="block font-bold text-[#475569] mb-1">Thời gian giữ chỗ (phút)</label>
+                <input type="number" id="cfg-hold-minutes" min="5" max="120" value="15" class="input-field w-full font-mono font-bold bg-white">
+              </div>
+            </div>
+            <div class="pt-2 flex justify-end">
+              <button type="submit" id="btn-save-settings" class="btn-base btn-primary text-xs font-bold px-5 cursor-pointer">Lưu cấu hình hệ thống &amp; VietQR</button>
+            </div>
+          </form>
+        </div>
+
         <div class="ui-card p-6 space-y-5">
           <div class="flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-3 border-b border-[#E2E8F0] pb-4">
             <div class="flex items-start gap-3">

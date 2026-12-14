@@ -382,14 +382,25 @@ function renderSlots(skipServerFetch = false) {
     }
 
     let clickAttr = '';
-    if (isPast || isPlaying || isMaint || isOverlappingSelected) {
-      clickAttr = '';
+    let isSoftDisabled = false;
+    if (isPast) {
+      isSoftDisabled = true;
+      clickAttr = `onclick="window.SanBongApp?.showToast ? window.SanBongApp.showToast('Khung giờ này đã qua, vui lòng chọn khung giờ khác.', 'warning', 3000) : null"`;
+    } else if (isPlaying) {
+      isSoftDisabled = true;
+      clickAttr = `onclick="window.SanBongApp?.showToast ? window.SanBongApp.showToast('Khung giờ này đang diễn ra.', 'warning', 3000) : null"`;
+    } else if (isMaint) {
+      isSoftDisabled = true;
+      clickAttr = `onclick="window.SanBongApp?.showToast ? window.SanBongApp.showToast('Sân đang bảo trì trong khung giờ này.', 'warning', 3000) : null"`;
+    } else if (isOverlappingSelected) {
+      isSoftDisabled = true;
+      clickAttr = `onclick="window.SanBongApp?.showToast ? window.SanBongApp.showToast('Khung giờ này trùng với ca đang chọn.', 'warning', 3000) : null"`;
     } else if (isBooked && isDeposited) {
       if (isOwner) {
         clickAttr = `onclick="window.SanBongApp?.showToast ? window.SanBongApp.showToast('Bạn đã đặt cọc thành công khung giờ này!', 'success', 3000) : null"`;
       } else {
-        // Đã có người cọc thành công: Khóa cứng, không mở modal danh sách chờ (không ấy được)
-        clickAttr = '';
+        isSoftDisabled = true;
+        clickAttr = `onclick="window.SanBongApp?.showToast ? window.SanBongApp.showToast('Khung giờ này đã có người đặt cọc.', 'error', 3000) : null"`;
       }
     } else if (isBooked) {
       // Chỉ khi chưa cọc (đang giữ chỗ) và ca chưa qua giờ thì mới mở danh sách chờ
@@ -397,9 +408,8 @@ function renderSlots(skipServerFetch = false) {
     } else {
       clickAttr = `onclick="selectSlot(this.getAttribute('data-slot-id'))"`;
     }
-    const isDisabledBtn = !clickAttr;
     return `
-      <button type="button" data-slot-id="${safeId}" data-slot-time="${safeTime}" ${clickAttr} ${isDisabledBtn ? 'disabled' : ''} class="slot-chip w-full p-3 rounded-xl text-center flex flex-col justify-between ${chipCls}" title="${chipTitle}">
+      <button type="button" data-slot-id="${safeId}" data-slot-time="${safeTime}" ${clickAttr} ${isSoftDisabled ? 'aria-disabled="true"' : ''} class="slot-chip w-full p-3 rounded-xl text-center flex flex-col justify-between ${chipCls}" title="${chipTitle}">
         <div class="text-xs sm:text-sm font-extrabold">${safeTime}</div>
         <div class="mt-1">${statusBadge}</div>
       </button>

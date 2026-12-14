@@ -309,8 +309,9 @@ function handleLogout() {
       ${(() => {
         const p = (typeof window !== 'undefined' && window.location && window.location.pathname) ? window.location.pathname.toLowerCase() : '';
         if (/(?:\/|^)(booking|checkout|success|login|forgot-password)(?:\.html|\/|$)/.test(p)) return '';
+        const hideOnMobile = /(?:\/|^)(fields|history)(?:\.html|\/|$)/.test(p);
         return `
-      <div id="sb-floating-contact" class="fixed right-3 sm:right-5 bottom-16 sm:bottom-6 z-40 flex flex-col gap-2.5 pointer-events-auto transition-opacity duration-200">
+      <div id="sb-floating-contact" class="${hideOnMobile ? 'hidden sm:flex' : 'flex'} fixed right-3 sm:right-5 bottom-16 sm:bottom-6 z-40 flex-col gap-2.5 pointer-events-auto transition-opacity duration-200">
         <a href="https://zalo.me/0352313548" target="_blank" rel="noopener noreferrer" class="zalo-floating-btn w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-[#0068FF] text-white flex items-center justify-center font-bold text-[11px] sm:text-xs" aria-label="Chat Zalo hỗ trợ 24/7" title="Chat Zalo hỗ trợ 24/7">
           <span class="zalo-pulse-ring" aria-hidden="true"></span>
           <span class="zalo-pulse-wave" aria-hidden="true"></span>

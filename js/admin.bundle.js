@@ -2994,22 +2994,6 @@ function renderBankTransactions(list, pendingCount = 0, pagination = null) {
       </tr>
     `;
   }).join('');
-
-  const pagEl = document.getElementById('bank-tx-pagination');
-  if (pagEl && pagination) {
-    const p = Number(pagination.page || 1);
-    const tp = Math.max(1, Number(pagination.totalPages || 1));
-    const total = Number(pagination.total || list.length);
-    pagEl.innerHTML = `
-      <span>Tổng <b>${total}</b> giao dịch · Trang ${p}/${tp}</span>
-      <div class="flex items-center gap-1.5">
-        <button type="button" ${p <= 1 ? 'disabled' : ''} onclick="loadBankTransactions(null, ${p - 1})" class="px-2.5 py-1 rounded border border-slate-200 bg-white disabled:opacity-40 cursor-pointer">← Trước</button>
-        <button type="button" ${p >= tp ? 'disabled' : ''} onclick="loadBankTransactions(null, ${p + 1})" class="px-2.5 py-1 rounded border border-slate-200 bg-white disabled:opacity-40 cursor-pointer">Sau →</button>
-      </div>
-    `;
-  } else if (pagEl) {
-    pagEl.innerHTML = '';
-  }
 }
 
 function openReconcileAssignModal(txId) {
@@ -3286,7 +3270,7 @@ async function renderPendingRefunds(filter = null) {
     return `
       <tr class="hover:bg-slate-50 transition-colors">
         <td class="py-3 px-3 whitespace-nowrap text-[#475569]">
-          <div class="font-semibold">${escapeSearchHTML(item.refundRequestedAt || '---')}</div>
+          <div class="font-semibold">${escapeSearchHTML(formatBankDateTimeVN(item.refundRequestedAt || ''))}</div>
           ${waitBadge}
         </td>
         <td class="py-3 px-3">
@@ -3304,22 +3288,6 @@ async function renderPendingRefunds(filter = null) {
       </tr>
     `;
   }).join('');
-
-  const pagEl = document.getElementById('bank-tx-pagination');
-  if (pagEl && pagination) {
-    const p = Number(pagination.page || 1);
-    const tp = Math.max(1, Number(pagination.totalPages || 1));
-    const total = Number(pagination.total || list.length);
-    pagEl.innerHTML = `
-      <span>Tổng <b>${total}</b> giao dịch · Trang ${p}/${tp}</span>
-      <div class="flex items-center gap-1.5">
-        <button type="button" ${p <= 1 ? 'disabled' : ''} onclick="loadBankTransactions(null, ${p - 1})" class="px-2.5 py-1 rounded border border-slate-200 bg-white disabled:opacity-40 cursor-pointer">← Trước</button>
-        <button type="button" ${p >= tp ? 'disabled' : ''} onclick="loadBankTransactions(null, ${p + 1})" class="px-2.5 py-1 rounded border border-slate-200 bg-white disabled:opacity-40 cursor-pointer">Sau →</button>
-      </div>
-    `;
-  } else if (pagEl) {
-    pagEl.innerHTML = '';
-  }
 }
 window.renderPendingRefunds = renderPendingRefunds;
 

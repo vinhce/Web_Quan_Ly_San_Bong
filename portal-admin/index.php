@@ -29,7 +29,7 @@ if (!in_array($_SESSION['user']['role'] ?? '', ['admin', 'manager', 'staff'], tr
     http_response_code(403);
     $homeHref = ($basePath !== '' ? $basePath . '/' : '/');
     $historyHref = ($basePath !== '' ? $basePath : '') . '/history';
-    $cssHref = ($basePath !== '' ? $basePath : '') . '/css/tailwind.generated.css?v=20261213_v160';
+    $cssHref = ($basePath !== '' ? $basePath : '') . '/css/tailwind.generated.css?v=20261214_v162';
     ?>
     <!DOCTYPE html>
     <html lang="vi">
@@ -111,8 +111,8 @@ $currentUserJson = json_encode($safeUserPayload, JSON_HEX_TAG | JSON_HEX_APOS | 
       }
     })();
   </script>
-  <link rel="stylesheet" href="<?php echo $basePath; ?>/css/tailwind.generated.css?v=20261213_v160">
-  <link rel="stylesheet" href="<?php echo $basePath; ?>/css/style.css?v=20261213_v160">
+  <link rel="stylesheet" href="<?php echo $basePath; ?>/css/tailwind.generated.css?v=20261214_v162">
+  <link rel="stylesheet" href="<?php echo $basePath; ?>/css/style.css?v=20261214_v162">
 <style>
     @keyframes qrLaserAnim {
       0% { top: 12%; opacity: 0.7; }
@@ -553,9 +553,9 @@ $currentUserJson = json_encode($safeUserPayload, JSON_HEX_TAG | JSON_HEX_APOS | 
   </div>
 
   <!-- SCRIPTS -->
-  <script src="<?php echo $basePath; ?>/js/core.bundle.js?v=20261213_v160"></script>
-  <script src="<?php echo $basePath; ?>/js/vendor/jsqr.min.js?v=20261127_v144"></script>
-  <script src="<?php echo $basePath; ?>/js/admin.bundle.js?v=20261213_v160"></script>
+  <script src="<?php echo $basePath; ?>/js/core.bundle.js?v=20261214_v162"></script>
+  <script src="<?php echo $basePath; ?>/js/vendor/jsqr.min.js?v=20261214_v162"></script>
+  <script src="<?php echo $basePath; ?>/js/admin.bundle.js?v=20261214_v162"></script>
 </body>
 </html>
 
