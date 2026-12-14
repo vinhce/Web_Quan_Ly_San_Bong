@@ -48,7 +48,7 @@
   #tab-content-shifts .shift-row-surplus:hover { background-color: rgba(254, 243, 199, 0.85); }
   #tab-content-shifts .shift-row-deficit { background-color: rgba(255, 241, 242, 0.85); }
   #tab-content-shifts .shift-row-deficit:hover { background-color: rgba(255, 228, 230, 0.85); }
-  #tab-content-shifts .shift-confirmer-name { max-width: 150px; }
+  #tab-content-shifts .shift-confirmer-name { max-width: 240px; }
   .shift-modal-table { min-width: 680px; }
   #shift-detail-modal.shift-modal-detail-z { z-index: 75; }
   #shift-confirm-modal.shift-modal-confirm-z { z-index: 80; }
@@ -151,7 +151,7 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label for="shift-cash-counted" class="block font-bold text-[#475569] mb-1">Nhân viên đếm (thực tế) *</label>
-              <input type="number" id="shift-cash-counted" min="0" step="1000" oninput="calculateShiftDiscrepancy()" placeholder="Nhập số tiền đếm được" class="input-field w-full bg-white font-mono font-bold text-sm text-[#0F172A]">
+              <input type="number" id="shift-cash-counted" min="0" step="1000" oninput="calculateShiftDiscrepancy()" placeholder="VD: 1500000" class="input-field w-full bg-white font-mono font-bold text-sm text-[#0F172A]">
             </div>
             <div>
               <span class="block font-bold text-[#475569] mb-1">Chênh lệch tiền mặt</span>
