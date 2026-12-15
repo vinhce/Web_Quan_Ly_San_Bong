@@ -365,25 +365,40 @@ function performAdminSearch() {
       try {
         const curNorm = normalizeSearchVN(document.getElementById('admin-global-search')?.value || '');
         if (!curNorm || reqSeq !== _adminSearchSeq) return;
-        const [ovRes, crmRes] = await Promise.all([
-          matchedBookings.length === 0 ? adminFetchJson('../api/admin.php?action=overview') : Promise.resolve(null),
-          adminFetchJson(`../api/admin_crm.php?action=crm_customers&q=${encodeURIComponent(rawQuery)}`)
+        const looksLikeCode = /^[A-Za-z0-9\-]{6,20}$/.test(rawQuery);
+        const [allBkRes, exactBkRes, crmRes] = await Promise.all([
+          matchedBookings.length === 0 ? adminFetchJson('../api/admin.php?action=all_bookings') : Promise.resolve(null),
+          (matchedBookings.length === 0 && looksLikeCode)
+            ? adminFetchJson(`../api/bookings.php?code=${encodeURIComponent(rawQuery.toUpperCase())}`)
+            : Promise.resolve(null),
+          adminFetchJson(`../api/admin.php?action=crm_customers&search=${encodeURIComponent(rawQuery)}`)
         ]);
         if (reqSeq !== _adminSearchSeq) return;
 
-        let remoteBookings = matchedBookings;
-        if (ovRes?.ok && Array.isArray(ovRes.data?.bookings)) {
-          const seen = new Set(matchedBookings.map(x => String(x.code || '')));
-          const extra = ovRes.data.bookings.filter(b => {
-            const c = String(b.code || '');
-            if (seen.has(c)) return false;
+        let remoteBookings = matchedBookings.slice();
+        const seen = new Set(remoteBookings.map(x => String(x.code || '').toUpperCase()));
+        if (exactBkRes?.ok && exactBkRes.data && exactBkRes.data.code) {
+          const exCode = String(exactBkRes.data.code).toUpperCase();
+          if (!seen.has(exCode)) {
+            seen.add(exCode);
+            remoteBookings.unshift(exactBkRes.data);
+          }
+        }
+        const remotePool = Array.isArray(allBkRes?.data)
+          ? allBkRes.data
+          : (Array.isArray(allBkRes?.data?.bookings) ? allBkRes.data.bookings : []);
+        if (remotePool.length > 0) {
+          const extra = remotePool.filter(b => {
+            const c = String(b.code || '').toUpperCase();
+            if (!c || seen.has(c)) return false;
             const code = normalizeSearchVN(c);
             const phone = String(b.phone || '').replace(/[\s\.\-]+/g, '').toLowerCase();
             const name = normalizeSearchVN(b.customerName || b.customer_name || '');
             const pitch = normalizeSearchVN(b.pitchName || b.pitch_name || '');
             return code.includes(curNorm) || (cleanPhoneQ.length >= 3 && phone.includes(cleanPhoneQ)) || name.includes(curNorm) || pitch.includes(curNorm);
           });
-          remoteBookings = matchedBookings.concat(extra);
+          extra.forEach(b => seen.add(String(b.code || '').toUpperCase()));
+          remoteBookings = remoteBookings.concat(extra);
         }
         const remoteCustomers = (crmRes?.ok && Array.isArray(crmRes.data)) ? crmRes.data : [];
         renderAdminSearchDropdown(rawQuery, matchedPending, remoteBookings, remoteCustomers, false);

@@ -287,6 +287,21 @@
             </div>
           </div>
 
+          <!-- CHỈ SỐ TIỀN ĐANG CHỜ HOÀN CỌC -->
+          <div id="rpt-pending-refund-banner" class="ui-card p-3.5 sm:p-4 bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <div class="w-9 h-9 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center font-extrabold text-sm shrink-0">₫</div>
+              <div>
+                <div class="text-xs font-bold text-amber-900">Tiền đang chờ hoàn cọc (đã loại khỏi doanh thu)</div>
+                <div class="text-[11px] text-amber-800">
+                  Trong kỳ: <strong id="rpt-pending-refund-amount">0đ</strong> (<span id="rpt-pending-refund-count">0 đơn</span>)
+                  · Toàn hệ thống đang chờ: <strong id="rpt-pending-refund-all-amount">0đ</strong> (<span id="rpt-pending-refund-all-count">0 đơn</span>)
+                </div>
+              </div>
+            </div>
+            <button type="button" onclick="switchAdminTab('payments')" class="btn-sm bg-amber-600 hover:bg-amber-700 text-white font-bold cursor-pointer">Mở danh sách chờ hoàn →</button>
+          </div>
+
           <!-- BIỂU ĐỒ DOANH THU THEO NGÀY -->
           <div class="ui-card p-4 bg-white border border-[#E2E8F0] space-y-3">
             <div class="flex items-center justify-between">

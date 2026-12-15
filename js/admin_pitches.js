@@ -36,13 +36,21 @@ async function toggleMaintenance(pitchId) {
   renderTimelineGantt();
   initQuickBookingForm();
   if (window.SanBongApp?.showToast) {
+    const autoCancelled = Array.isArray(r.data?.autoCancelledCodes) ? r.data.autoCancelledCodes.length : 0;
+    const affectedCnt = Array.isArray(r.data?.affectedBookings) ? r.data.affectedBookings.length : 0;
+    const extraMsg = newStatus === 'Bảo trì' && (autoCancelled > 0 || affectedCnt > 0)
+      ? ` (${autoCancelled} đơn giữ chỗ tự hủy, ${affectedCnt} đơn đã cọc cần xử lý)`
+      : '';
     window.SanBongApp.showToast(
       newStatus === 'Bảo trì'
-        ? `Đã chuyển sân ${pitch.name} sang bảo trì! (Lý do: ${reason})`
+        ? `Đã chuyển sân ${pitch.name} sang bảo trì!${extraMsg}`
         : `Đã mở lại sân ${pitch.name} hoạt động bình thường!`,
       'info',
-      3000
+      4000
     );
+  }
+  if (typeof loadMaintenanceAffectedBookings === 'function') {
+    loadMaintenanceAffectedBookings();
   }
 }
 window.toggleMaintenance = toggleMaintenance;
@@ -570,6 +578,149 @@ function renderAdminPitches() {
       </div>
     `;
   }).join('');
+  if (typeof loadMaintenanceAffectedBookings === 'function' && isManagerOrAdmin()) {
+    loadMaintenanceAffectedBookings();
+  }
 }
 window.renderAdminPitches = renderAdminPitches;
+
+let cachedMaintAffectedBookings = [];
+let cachedMaintAvailablePitches = [];
+
+async function loadMaintenanceAffectedBookings() {
+  const panel = document.getElementById('pitch-maint-affected-panel');
+  const tbody = document.getElementById('pitch-maint-affected-tbody');
+  if (!panel || !tbody || !isManagerOrAdmin()) return;
+
+  const r = await adminFetchJson('../api/admin.php?action=maintenance_affected_bookings');
+  if (!r.ok || !r.data) return;
+
+  const list = Array.isArray(r.data.affectedBookings) ? r.data.affectedBookings : [];
+  cachedMaintAffectedBookings = list;
+  cachedMaintAvailablePitches = Array.isArray(r.data.availablePitches) ? r.data.availablePitches : [];
+
+  if (list.length === 0) {
+    panel.classList.add('hidden');
+    tbody.innerHTML = '';
+    return;
+  }
+
+  const fmt = window.SanBongApp?.formatVND || (n => Number(n || 0).toLocaleString('vi-VN') + 'đ');
+  panel.classList.remove('hidden');
+  tbody.innerHTML = list.map(b => `
+    <tr class="hover:bg-amber-50/40">
+      <td class="py-2.5 px-3 font-mono font-bold text-[#0F172A]">${escapeSearchHTML(b.code)}</td>
+      <td class="py-2.5 px-3">
+        <div class="font-bold text-[#0F172A]">${escapeSearchHTML(b.customerName)}</div>
+        <div class="text-[11px] text-slate-500">${escapeSearchHTML(b.phone)}</div>
+      </td>
+      <td class="py-2.5 px-3">
+        <div class="font-semibold text-[#0F172A]">${escapeSearchHTML(b.pitchName)}</div>
+        <div class="text-[11px] text-slate-500">${escapeSearchHTML(b.bookingDate)} · ${escapeSearchHTML(b.slotTime)}</div>
+      </td>
+      <td class="py-2.5 px-3">
+        <div class="font-bold text-emerald-700">${fmt(b.paidAmount)}</div>
+        <div class="text-[11px] text-slate-500">${escapeSearchHTML(b.paymentStatus)}</div>
+      </td>
+      <td class="py-2.5 px-3 text-[11px] text-amber-800">${escapeSearchHTML(b.maintenanceReason || 'Sân bảo trì')}</td>
+      <td class="py-2.5 px-3 text-right">
+        <button type="button" onclick="openPitchMaintResolveModal('${escapeSearchHTML(b.code)}')" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold cursor-pointer">Xử lý</button>
+      </td>
+    </tr>
+  `).join('');
+}
+window.loadMaintenanceAffectedBookings = loadMaintenanceAffectedBookings;
+
+function togglePitchMaintResolveFields() {
+  const act = document.getElementById('pmr-action')?.value || 'transfer';
+  document.getElementById('pmr-transfer-fields')?.classList.toggle('hidden', act !== 'transfer');
+  document.getElementById('pmr-reschedule-fields')?.classList.toggle('hidden', act !== 'reschedule');
+  document.getElementById('pmr-refund-fields')?.classList.toggle('hidden', act !== 'refund');
+}
+window.togglePitchMaintResolveFields = togglePitchMaintResolveFields;
+
+function openPitchMaintResolveModal(code) {
+  const modal = document.getElementById('pitch-maint-resolve-modal');
+  const b = cachedMaintAffectedBookings.find(item => item.code === code);
+  if (!modal || !b) return;
+
+  const fmt = window.SanBongApp?.formatVND || (n => Number(n || 0).toLocaleString('vi-VN') + 'đ');
+  document.getElementById('pmr-code').value = b.code;
+  document.getElementById('pmr-subtitle').textContent = `${b.code} · ${b.pitchName} (${b.bookingDate} ${b.slotTime})`;
+  document.getElementById('pmr-booking-info').innerHTML = `
+    <div><b>Khách:</b> ${escapeSearchHTML(b.customerName)} (${escapeSearchHTML(b.phone)})</div>
+    <div><b>Đã thu:</b> ${fmt(b.paidAmount)} / ${fmt(b.totalPrice)} (${escapeSearchHTML(b.paymentStatus)})</div>
+  `;
+
+  const pitchSel = document.getElementById('pmr-target-pitch');
+  if (pitchSel) {
+    const sameType = cachedMaintAvailablePitches.filter(p => Number(p.type) === Number(b.pitchType) && p.id !== b.pitchId);
+    pitchSel.innerHTML = sameType.length > 0
+      ? sameType.map(p => `<option value="${escapeSearchHTML(p.id)}">${escapeSearchHTML(p.name)} (${escapeSearchHTML(p.id)})</option>`).join('')
+      : '<option value="">Không còn sân cùng loại đang hoạt động</option>';
+  }
+  const dateInp = document.getElementById('pmr-new-date');
+  if (dateInp) dateInp.value = b.bookingDate;
+  const slotSel = document.getElementById('pmr-new-slot');
+  if (slotSel && b.slotId) slotSel.value = b.slotId;
+
+  document.getElementById('pmr-action').value = 'transfer';
+  togglePitchMaintResolveFields();
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+}
+window.openPitchMaintResolveModal = openPitchMaintResolveModal;
+
+function closePitchMaintResolveModal() {
+  const modal = document.getElementById('pitch-maint-resolve-modal');
+  if (!modal) return;
+  modal.classList.add('hidden');
+  modal.classList.remove('flex');
+}
+window.closePitchMaintResolveModal = closePitchMaintResolveModal;
+
+async function submitPitchMaintResolve(e) {
+  e.preventDefault();
+  const code = document.getElementById('pmr-code')?.value || '';
+  const act = document.getElementById('pmr-action')?.value || 'transfer';
+  const reason = (document.getElementById('pmr-reason')?.value || 'Xử lý do sân bảo trì').trim();
+
+  let r;
+  if (act === 'transfer') {
+    const newPitchId = document.getElementById('pmr-target-pitch')?.value || '';
+    const adjustPrice = Boolean(document.getElementById('pmr-adjust-price')?.checked);
+    if (!newPitchId) {
+      if (window.SanBongApp?.showToast) window.SanBongApp.showToast('Không có sân đích cùng loại hợp lệ!', 'warning');
+      return;
+    }
+    r = await adminFetchJson('../api/admin.php?action=manage_booking', {
+      method: 'POST',
+      body: JSON.stringify({ sub_action: 'transfer_pitch', code, new_pitch_id: newPitchId, adjust_price: adjustPrice, reason })
+    });
+  } else if (act === 'reschedule') {
+    const newDate = document.getElementById('pmr-new-date')?.value || '';
+    const newSlotId = document.getElementById('pmr-new-slot')?.value || '';
+    r = await adminFetchJson('../api/admin.php?action=reschedule_booking', {
+      method: 'POST',
+      body: JSON.stringify({ code, new_date: newDate, new_slot_id: newSlotId, reason })
+    });
+  } else {
+    r = await adminFetchJson('../api/admin.php?action=manage_booking', {
+      method: 'POST',
+      body: JSON.stringify({ sub_action: 'early_cancel', code, policy: 'maintenance', reason })
+    });
+  }
+
+  if (!r || !r.ok) {
+    if (window.SanBongApp?.showToast) window.SanBongApp.showToast(r?.message || 'Không thể xử lý đơn bị ảnh hưởng!', 'error', 4000);
+    return;
+  }
+
+  closePitchMaintResolveModal();
+  if (window.SanBongApp?.showToast) window.SanBongApp.showToast(r.message || 'Đã xử lý đơn thành công!', 'success', 3500);
+  await loadMaintenanceAffectedBookings();
+  if (typeof renderTimelineGantt === 'function') renderTimelineGantt(true);
+  if (typeof renderPendingRefunds === 'function') renderPendingRefunds();
+}
+window.submitPitchMaintResolve = submitPitchMaintResolve;
 

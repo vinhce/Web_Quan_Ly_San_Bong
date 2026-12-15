@@ -65,28 +65,38 @@ function finance_evaluate_booking_row(array $row): array {
     $payMethod = trim((string)($row['payment_method'] ?? 'VietQR Chuyển khoản'));
     $noteStr   = (string)($row['note'] ?? '');
 
-    $totPrice = max(0, (int)($row['total_price'] ?? 0));
-    $depAmt   = max(0, (int)($row['deposit_amount'] ?? 0));
-    $paidAmt  = max(0, (int)($row['paid_amount'] ?? 0));
-    $remCol   = isset($row['remaining_amount']) ? max(0, (int)$row['remaining_amount']) : 0;
+    $totPrice  = max(0, (int)($row['total_price'] ?? 0));
+    $depAmt    = max(0, (int)($row['deposit_amount'] ?? 0));
+    $paidAmt   = max(0, (int)($row['paid_amount'] ?? 0));
+    $remCol    = isset($row['remaining_amount']) ? max(0, (int)$row['remaining_amount']) : 0;
+    $refundSt  = trim((string)($row['refund_status'] ?? 'none'));
+    $refundAmt = max(0, (int)($row['refund_amount'] ?? 0));
+
+    $isPendingRefund = ($refundSt === 'pending') || (mb_stripos($payStatus, 'Chờ hoàn cọc') !== false);
+    $isDoneRefund    = ($refundSt === 'done') || (mb_stripos($payStatus, 'Đã hoàn cọc') !== false);
 
     $forfeitStatuses = ['Tịch thu cọc 30%', 'Phạt 50% cọc', 'Bảo lưu cọc 30%'];
 
     $isCancelledOrForfeit = (
         $bStatus === 'Đã hủy'
         || $bStatus === 'Khách chưa đến'
-        || in_array($payStatus, ['Đã hủy', 'Đã hoàn cọc 100%', 'Tịch thu cọc 30%', 'Phạt 50% cọc', 'Bảo lưu cọc 30%'], true)
+        || $isPendingRefund
+        || $isDoneRefund
+        || in_array($payStatus, ['Đã hủy', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%', 'Tịch thu cọc 30%', 'Phạt 50% cọc', 'Bảo lưu cọc 30%'], true)
     );
 
-    // 1. Đơn đã hủy hoàn toàn hoặc đã hoàn cọc 100%
+    // 1. Đơn đã hủy hoàn toàn, đang chờ hoàn cọc hoặc đã hoàn cọc
     if (
         $payStatus === 'Đã hủy'
-        || $payStatus === 'Đã hoàn cọc 100%'
+        || $isPendingRefund
+        || $isDoneRefund
         || ($bStatus === 'Đã hủy' && !in_array($payStatus, $forfeitStatuses, true))
     ) {
         return [
             'excluded'              => true,
             'isCancelled'           => true,
+            'isPendingRefund'       => $isPendingRefund,
+            'pendingRefundAmount'   => $isPendingRefund ? $refundAmt : 0,
             'isCompleted'           => false,
             'isMatchCounted'        => false,
             'isDepositConfirmed'    => false,
@@ -304,14 +314,14 @@ function finance_compute_shift_totals(PDO $pdo, int $staffId, string $startTime,
             SELECT COALESCE(SUM(
                 CASE
                     WHEN paid_amount > 0 THEN LEAST(paid_amount, GREATEST(deposit_amount, 0))
-                    WHEN deposit_amount > 0 AND payment_status NOT IN ('Chờ duyệt cọc', 'Chờ cọc 30%', 'Đã hủy', 'Đã hoàn cọc 100%') THEN deposit_amount
+                    WHEN deposit_amount > 0 AND payment_status NOT IN ('Chờ duyệt cọc', 'Chờ cọc 30%', 'Đã hủy', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%') THEN deposit_amount
                     ELSE 0
                 END
             ), 0) AS total_walkin_cash
             FROM bookings
             WHERE created_at >= :start_time AND created_at <= :end_bound
               AND status != 'Đã hủy'
-              AND payment_status NOT IN ('Đã hủy', 'Đã hoàn cọc 100%')
+              AND payment_status NOT IN ('Đã hủy', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%')
               AND payment_method LIKE '%Tiền mặt%'
               AND payment_method NOT LIKE '%Chưa cọc%'
               AND {$staffCondition}
@@ -319,14 +329,16 @@ function finance_compute_shift_totals(PDO $pdo, int $staffId, string $startTime,
         $stmtWalkin->execute($walkinParams);
         $walkinCash = (int)$stmtWalkin->fetchColumn();
 
-        // Chỉ tính COLLECT_PAYMENT thu bằng Tiền mặt (tuyệt đối không match '%quầy%' vì dính 'Chuyển khoản tại quầy')
+        // Chỉ tính COLLECT_PAYMENT thu bằng Tiền mặt cho đơn chưa hủy/chưa hoàn (tuyệt đối không match '%quầy%' vì dính 'Chuyển khoản tại quầy')
         $stmtRemaining = $pdo->prepare("
-            SELECT old_value
-            FROM audit_logs
-            WHERE user_id = :staff_id
-              AND action = 'COLLECT_PAYMENT'
-              AND new_value LIKE '%Tiền mặt%'
-              AND created_at >= :start_time AND created_at <= :end_bound
+            SELECT a.old_value
+            FROM audit_logs a
+            LEFT JOIN bookings b ON b.code = a.booking_id
+            WHERE a.user_id = :staff_id
+              AND a.action = 'COLLECT_PAYMENT'
+              AND a.new_value LIKE '%Tiền mặt%'
+              AND a.created_at >= :start_time AND a.created_at <= :end_bound
+              AND (b.id IS NULL OR (b.status NOT IN ('Đã hủy', 'Khách chưa đến') AND b.payment_status NOT IN ('Đã hủy', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%')))
         ");
         $stmtRemaining->execute([':start_time' => $startTime, ':end_bound' => $endBound, ':staff_id' => $staffId]);
         $remCash = 0;

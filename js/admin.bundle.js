@@ -269,7 +269,7 @@ let currentPortalRole = (typeof window !== 'undefined' && window.sb_current_user
 const PORTAL_ALLOWED_TABS = {
   admin: ['overview', 'timeline', 'quick-booking', 'pitches', 'pricing', 'customers', 'payments', 'shifts', 'reports', 'settings', 'logs'],
   manager: ['overview', 'timeline', 'quick-booking', 'pitches', 'customers', 'payments', 'shifts', 'reports'],
-  staff: ['overview', 'timeline', 'quick-booking', 'pitches', 'customers', 'shifts'],
+  staff: ['overview', 'timeline', 'quick-booking', 'pitches', 'customers', 'payments', 'shifts'],
   user: ['overview', 'timeline', 'quick-booking', 'pitches', 'customers', 'shifts']
 };
 
@@ -741,8 +741,9 @@ function switchAdminTab(moduleKey) {
       if (btn) btn.className = 'w-full h-10 px-3 rounded-lg flex items-center gap-3 text-xs font-bold transition-all bg-[#DCFCE7] text-[#16A34A]';
       if (content) content.classList.remove('hidden');
     } else {
-      if (btn && allowed.includes(m)) {
-        btn.className = 'w-full h-10 px-3 rounded-lg flex items-center gap-3 text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC] transition-all';
+      if (btn) {
+        const keepHidden = btn.classList.contains('hidden') ? ' hidden' : '';
+        btn.className = 'w-full h-10 px-3 rounded-lg flex items-center gap-3 text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC] transition-all' + keepHidden;
       }
       if (content) content.classList.add('hidden');
     }
@@ -812,9 +813,12 @@ function switchAdminTab(moduleKey) {
   if (moduleKey === 'customers') {
     renderAdminCustomers();
   }
-  if (moduleKey === 'payments' && isManagerOrAdmin()) {
-    renderAdminPayments();
-    if (typeof loadBankTransactions === 'function') loadBankTransactions();
+  if (moduleKey === 'payments') {
+    if (typeof renderPendingRefunds === 'function') renderPendingRefunds();
+    if (isManagerOrAdmin()) {
+      renderAdminPayments();
+      if (typeof loadBankTransactions === 'function') loadBankTransactions();
+    }
   }
   if (moduleKey === 'shifts') {
     if (typeof loadShiftHandovers === 'function') loadShiftHandovers();
@@ -1401,8 +1405,11 @@ function getOverviewPaymentLabelHtml(b, st) {
     if (payLower.includes('bảo lưu')) {
       return '<span class="text-amber-700 font-bold">Bảo lưu cọc</span>';
     }
+    if (payLower.includes('chờ hoàn')) {
+      return '<span class="text-amber-700 font-bold">Chờ hoàn cọc</span>';
+    }
     if (payLower.includes('hoàn')) {
-      return '<span class="text-slate-500 font-semibold">Đã hoàn cọc</span>';
+      return '<span class="text-emerald-700 font-semibold">Đã hoàn cọc</span>';
     }
     return '<span class="text-slate-500 font-semibold">Đã hủy đơn</span>';
   }
@@ -1816,13 +1823,21 @@ async function toggleMaintenance(pitchId) {
   renderTimelineGantt();
   initQuickBookingForm();
   if (window.SanBongApp?.showToast) {
+    const autoCancelled = Array.isArray(r.data?.autoCancelledCodes) ? r.data.autoCancelledCodes.length : 0;
+    const affectedCnt = Array.isArray(r.data?.affectedBookings) ? r.data.affectedBookings.length : 0;
+    const extraMsg = newStatus === 'Bảo trì' && (autoCancelled > 0 || affectedCnt > 0)
+      ? ` (${autoCancelled} đơn giữ chỗ tự hủy, ${affectedCnt} đơn đã cọc cần xử lý)`
+      : '';
     window.SanBongApp.showToast(
       newStatus === 'Bảo trì'
-        ? `Đã chuyển sân ${pitch.name} sang bảo trì! (Lý do: ${reason})`
+        ? `Đã chuyển sân ${pitch.name} sang bảo trì!${extraMsg}`
         : `Đã mở lại sân ${pitch.name} hoạt động bình thường!`,
       'info',
-      3000
+      4000
     );
+  }
+  if (typeof loadMaintenanceAffectedBookings === 'function') {
+    loadMaintenanceAffectedBookings();
   }
 }
 window.toggleMaintenance = toggleMaintenance;
@@ -2350,8 +2365,151 @@ function renderAdminPitches() {
       </div>
     `;
   }).join('');
+  if (typeof loadMaintenanceAffectedBookings === 'function' && isManagerOrAdmin()) {
+    loadMaintenanceAffectedBookings();
+  }
 }
 window.renderAdminPitches = renderAdminPitches;
+
+let cachedMaintAffectedBookings = [];
+let cachedMaintAvailablePitches = [];
+
+async function loadMaintenanceAffectedBookings() {
+  const panel = document.getElementById('pitch-maint-affected-panel');
+  const tbody = document.getElementById('pitch-maint-affected-tbody');
+  if (!panel || !tbody || !isManagerOrAdmin()) return;
+
+  const r = await adminFetchJson('../api/admin.php?action=maintenance_affected_bookings');
+  if (!r.ok || !r.data) return;
+
+  const list = Array.isArray(r.data.affectedBookings) ? r.data.affectedBookings : [];
+  cachedMaintAffectedBookings = list;
+  cachedMaintAvailablePitches = Array.isArray(r.data.availablePitches) ? r.data.availablePitches : [];
+
+  if (list.length === 0) {
+    panel.classList.add('hidden');
+    tbody.innerHTML = '';
+    return;
+  }
+
+  const fmt = window.SanBongApp?.formatVND || (n => Number(n || 0).toLocaleString('vi-VN') + 'đ');
+  panel.classList.remove('hidden');
+  tbody.innerHTML = list.map(b => `
+    <tr class="hover:bg-amber-50/40">
+      <td class="py-2.5 px-3 font-mono font-bold text-[#0F172A]">${escapeSearchHTML(b.code)}</td>
+      <td class="py-2.5 px-3">
+        <div class="font-bold text-[#0F172A]">${escapeSearchHTML(b.customerName)}</div>
+        <div class="text-[11px] text-slate-500">${escapeSearchHTML(b.phone)}</div>
+      </td>
+      <td class="py-2.5 px-3">
+        <div class="font-semibold text-[#0F172A]">${escapeSearchHTML(b.pitchName)}</div>
+        <div class="text-[11px] text-slate-500">${escapeSearchHTML(b.bookingDate)} · ${escapeSearchHTML(b.slotTime)}</div>
+      </td>
+      <td class="py-2.5 px-3">
+        <div class="font-bold text-emerald-700">${fmt(b.paidAmount)}</div>
+        <div class="text-[11px] text-slate-500">${escapeSearchHTML(b.paymentStatus)}</div>
+      </td>
+      <td class="py-2.5 px-3 text-[11px] text-amber-800">${escapeSearchHTML(b.maintenanceReason || 'Sân bảo trì')}</td>
+      <td class="py-2.5 px-3 text-right">
+        <button type="button" onclick="openPitchMaintResolveModal('${escapeSearchHTML(b.code)}')" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold cursor-pointer">Xử lý</button>
+      </td>
+    </tr>
+  `).join('');
+}
+window.loadMaintenanceAffectedBookings = loadMaintenanceAffectedBookings;
+
+function togglePitchMaintResolveFields() {
+  const act = document.getElementById('pmr-action')?.value || 'transfer';
+  document.getElementById('pmr-transfer-fields')?.classList.toggle('hidden', act !== 'transfer');
+  document.getElementById('pmr-reschedule-fields')?.classList.toggle('hidden', act !== 'reschedule');
+  document.getElementById('pmr-refund-fields')?.classList.toggle('hidden', act !== 'refund');
+}
+window.togglePitchMaintResolveFields = togglePitchMaintResolveFields;
+
+function openPitchMaintResolveModal(code) {
+  const modal = document.getElementById('pitch-maint-resolve-modal');
+  const b = cachedMaintAffectedBookings.find(item => item.code === code);
+  if (!modal || !b) return;
+
+  const fmt = window.SanBongApp?.formatVND || (n => Number(n || 0).toLocaleString('vi-VN') + 'đ');
+  document.getElementById('pmr-code').value = b.code;
+  document.getElementById('pmr-subtitle').textContent = `${b.code} · ${b.pitchName} (${b.bookingDate} ${b.slotTime})`;
+  document.getElementById('pmr-booking-info').innerHTML = `
+    <div><b>Khách:</b> ${escapeSearchHTML(b.customerName)} (${escapeSearchHTML(b.phone)})</div>
+    <div><b>Đã thu:</b> ${fmt(b.paidAmount)} / ${fmt(b.totalPrice)} (${escapeSearchHTML(b.paymentStatus)})</div>
+  `;
+
+  const pitchSel = document.getElementById('pmr-target-pitch');
+  if (pitchSel) {
+    const sameType = cachedMaintAvailablePitches.filter(p => Number(p.type) === Number(b.pitchType) && p.id !== b.pitchId);
+    pitchSel.innerHTML = sameType.length > 0
+      ? sameType.map(p => `<option value="${escapeSearchHTML(p.id)}">${escapeSearchHTML(p.name)} (${escapeSearchHTML(p.id)})</option>`).join('')
+      : '<option value="">Không còn sân cùng loại đang hoạt động</option>';
+  }
+  const dateInp = document.getElementById('pmr-new-date');
+  if (dateInp) dateInp.value = b.bookingDate;
+  const slotSel = document.getElementById('pmr-new-slot');
+  if (slotSel && b.slotId) slotSel.value = b.slotId;
+
+  document.getElementById('pmr-action').value = 'transfer';
+  togglePitchMaintResolveFields();
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+}
+window.openPitchMaintResolveModal = openPitchMaintResolveModal;
+
+function closePitchMaintResolveModal() {
+  const modal = document.getElementById('pitch-maint-resolve-modal');
+  if (!modal) return;
+  modal.classList.add('hidden');
+  modal.classList.remove('flex');
+}
+window.closePitchMaintResolveModal = closePitchMaintResolveModal;
+
+async function submitPitchMaintResolve(e) {
+  e.preventDefault();
+  const code = document.getElementById('pmr-code')?.value || '';
+  const act = document.getElementById('pmr-action')?.value || 'transfer';
+  const reason = (document.getElementById('pmr-reason')?.value || 'Xử lý do sân bảo trì').trim();
+
+  let r;
+  if (act === 'transfer') {
+    const newPitchId = document.getElementById('pmr-target-pitch')?.value || '';
+    const adjustPrice = Boolean(document.getElementById('pmr-adjust-price')?.checked);
+    if (!newPitchId) {
+      if (window.SanBongApp?.showToast) window.SanBongApp.showToast('Không có sân đích cùng loại hợp lệ!', 'warning');
+      return;
+    }
+    r = await adminFetchJson('../api/admin.php?action=manage_booking', {
+      method: 'POST',
+      body: JSON.stringify({ sub_action: 'transfer_pitch', code, new_pitch_id: newPitchId, adjust_price: adjustPrice, reason })
+    });
+  } else if (act === 'reschedule') {
+    const newDate = document.getElementById('pmr-new-date')?.value || '';
+    const newSlotId = document.getElementById('pmr-new-slot')?.value || '';
+    r = await adminFetchJson('../api/admin.php?action=reschedule_booking', {
+      method: 'POST',
+      body: JSON.stringify({ code, new_date: newDate, new_slot_id: newSlotId, reason })
+    });
+  } else {
+    r = await adminFetchJson('../api/admin.php?action=manage_booking', {
+      method: 'POST',
+      body: JSON.stringify({ sub_action: 'early_cancel', code, policy: 'maintenance', reason })
+    });
+  }
+
+  if (!r || !r.ok) {
+    if (window.SanBongApp?.showToast) window.SanBongApp.showToast(r?.message || 'Không thể xử lý đơn bị ảnh hưởng!', 'error', 4000);
+    return;
+  }
+
+  closePitchMaintResolveModal();
+  if (window.SanBongApp?.showToast) window.SanBongApp.showToast(r.message || 'Đã xử lý đơn thành công!', 'success', 3500);
+  await loadMaintenanceAffectedBookings();
+  if (typeof renderTimelineGantt === 'function') renderTimelineGantt(true);
+  if (typeof renderPendingRefunds === 'function') renderPendingRefunds();
+}
+window.submitPitchMaintResolve = submitPitchMaintResolve;
 
 
 ;
@@ -2632,10 +2790,45 @@ function updateBankFilterButtons(activeFilter) {
   });
 }
 
-async function loadBankTransactions(filter) {
-  if (!isManagerOrAdmin()) return;
+function formatBankDateTimeVN(raw) {
+  if (!raw) return '---';
+  const s = String(raw).trim();
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{2}):(\d{2}))?/);
+  if (m) return `${m[3]}/${m[2]}/${m[1]}${m[4] ? ` ${m[4]}:${m[5]}` : ''}`;
+  return s;
+}
+
+function buildBankTxQueryParams(filter, page) {
   const activeFilter = filter || window.currentBankTxFilter || 'pending';
+  const activePage = Math.max(1, Number(page || window.currentBankTxPage || 1));
+  const q = (document.getElementById('bank-tx-search')?.value || '').trim();
+  const from = (document.getElementById('bank-tx-from')?.value || '').trim();
+  const to = (document.getElementById('bank-tx-to')?.value || '').trim();
+  const params = new URLSearchParams({
+    action: 'bank_transactions',
+    filter: activeFilter,
+    page: String(activePage),
+    limit: '50'
+  });
+  if (q) params.set('q', q);
+  if (from) params.set('from', from);
+  if (to) params.set('to', to);
+  return { params, activeFilter, activePage };
+}
+
+function exportBankTransactionsCsv() {
+  if (!isManagerOrAdmin()) return;
+  const { params } = buildBankTxQueryParams(null, 1);
+  params.set('export', 'csv');
+  window.open(`../api/admin.php?${params.toString()}`, '_blank', 'noopener');
+}
+window.exportBankTransactionsCsv = exportBankTransactionsCsv;
+
+async function loadBankTransactions(filter = null, page = null) {
+  if (!isManagerOrAdmin()) return;
+  const { params, activeFilter, activePage } = buildBankTxQueryParams(filter, page);
   window.currentBankTxFilter = activeFilter;
+  window.currentBankTxPage = activePage;
   updateBankFilterButtons(activeFilter);
 
   const tbody = document.getElementById('admin-bank-tx-tbody');
@@ -2643,7 +2836,7 @@ async function loadBankTransactions(filter) {
     tbody.innerHTML = '<tr><td colspan="5" class="py-6 px-4 text-center text-[#64748B]"><div class="w-full flex items-center justify-center text-center">Đang tải dữ liệu giao dịch từ ngân hàng...</div></td></tr>';
   }
 
-  const r = await adminFetchJson(`../api/admin.php?action=bank_transactions&filter=${encodeURIComponent(activeFilter)}`);
+  const r = await adminFetchJson(`../api/admin.php?${params.toString()}`);
   if (!r.ok || !r.data) {
     if (tbody) {
       tbody.innerHTML = `<tr><td colspan="5" class="py-6 px-4 text-center text-red-500 font-semibold"><div class="w-full flex items-center justify-center text-center">${escapeSearchHTML(r.message || 'Không thể tải danh sách giao dịch ngân hàng.')}</div></td></tr>`;
@@ -2658,11 +2851,12 @@ async function loadBankTransactions(filter) {
     : (Array.isArray(r.data.candidateBookings) ? r.data.candidateBookings : []);
   populateReconcileBookingDatalist(window.cachedCandidateBookings);
 
-  renderBankTransactions(list, Number(r.data.pending_count ?? r.data.pendingCount ?? 0));
+  const badgeCount = Number(r.data.summary?.needActionCount ?? r.data.pending_count ?? r.data.pendingCount ?? 0);
+  renderBankTransactions(list, badgeCount, r.data.pagination || null);
 }
 window.loadBankTransactions = loadBankTransactions;
 
-function renderBankTransactions(list, pendingCount = 0) {
+function renderBankTransactions(list, pendingCount = 0, pagination = null) {
   const tbody = document.getElementById('admin-bank-tx-tbody');
   const badge = document.getElementById('bank-pending-count-badge');
   if (badge) {
@@ -2693,11 +2887,12 @@ function renderBankTransactions(list, pendingCount = 0) {
   tbody.innerHTML = list.map(tx => {
     const txId = escapeSearchHTML(String(tx.id || ''));
     const bankRef = escapeSearchHTML(tx.reference_code || tx.reference_number || tx.code || '---');
-    const timeStr = escapeSearchHTML(tx.transaction_time || tx.transaction_date || tx.created_at || '---');
+    const timeStr = escapeSearchHTML(formatBankDateTimeVN(tx.transaction_time || tx.transaction_date || tx.created_at || ''));
     const bankName = escapeSearchHTML(tx.bank_name || tx.gateway || 'VietQR');
     const content = escapeSearchHTML(tx.content || tx.transaction_content || tx.description || '---');
     const rawMatchedCode = String(tx.matched_booking_code || tx.detected_booking_code || tx.booking_code || tx.detected_code || '').trim();
     const detectedCode = escapeSearchHTML(rawMatchedCode);
+    const origCode = escapeSearchHTML(String(tx.original_booking_code || '').trim());
     const reasonNote = String(tx.resolved_note || tx.mismatch_reason || tx.note || '').trim();
 
     const amountIn = Number(tx.transfer_amount ?? tx.amount_in ?? tx.amountIn ?? tx.transferAmount ?? tx.amount ?? 0);
@@ -2759,7 +2954,6 @@ function renderBankTransactions(list, pendingCount = 0) {
       actions = `
         <div class="inline-flex items-center justify-center text-center gap-1.5 whitespace-nowrap">
           <span class="text-[11px] text-slate-400">Hoàn tất</span>
-          <button type="button" onclick="openReconcileAssignModal('${txId}')" class="text-[11px] text-indigo-600 hover:underline cursor-pointer">Sửa gán</button>
         </div>
       `;
     }
@@ -2777,6 +2971,7 @@ function renderBankTransactions(list, pendingCount = 0) {
           <div class="max-w-xs mx-auto flex flex-col items-center justify-center text-center">
             <div class="font-mono text-xs text-[#0F172A] break-words">${content}</div>
             ${detectedCode ? `<div class="mt-1 flex justify-center"><span class="px-2 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-800 text-[10px] font-bold font-mono">Mã nhận diện: ${detectedCode}</span></div>` : ''}
+            ${(!tx.matched_booking_code && origCode && origCode !== detectedCode) ? `<div class="mt-1 flex justify-center"><span class="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold font-mono">Mã gốc: ${origCode}</span></div>` : ''}
             ${reasonNote ? `<div class="mt-1 text-[11px] text-slate-500 italic">Ghi chú: ${escapeSearchHTML(reasonNote)}</div>` : ''}
           </div>
         </td>
@@ -2960,6 +3155,333 @@ async function resolveBankTransaction(txId, status = 'resolved') {
   }
 }
 window.resolveBankTransaction = resolveBankTransaction;
+
+let currentRefundFilter = 'pending';
+let cachedPendingRefunds = [];
+
+async function renderPendingRefunds(filter = null) {
+  const tbody = document.getElementById('admin-pending-refunds-tbody');
+  if (!tbody) return;
+
+  if (filter) currentRefundFilter = filter;
+  ['pending', 'done', 'all'].forEach(f => {
+    const btn = document.getElementById(`refund-filter-${f}`);
+    if (!btn) return;
+    btn.className = (f === currentRefundFilter)
+      ? 'px-3 py-1.5 rounded-lg font-bold bg-[#16A34A] text-white cursor-pointer'
+      : 'px-3 py-1.5 rounded-lg font-semibold bg-slate-100 text-[#475569] hover:bg-slate-200 cursor-pointer';
+  });
+
+  let rows = [];
+  let summary = { pendingCount: 0, pendingAmount: 0, overdue24hCount: 0, managerRefundLimitVnd: 500000, actorRole: 'staff' };
+  let loadErr = '';
+
+  try {
+    const r = await adminFetchJson(`../api/admin.php?action=pending_refunds&status=${encodeURIComponent(currentRefundFilter)}`);
+    if (r.ok && Array.isArray(r.data)) {
+      rows = r.data;
+      const srvSummary = (r.json && r.json.summary) || (r.data && r.data.summary) || r.summary;
+      if (srvSummary && typeof srvSummary === 'object') {
+        summary = Object.assign(summary, srvSummary);
+      }
+    } else if (!r.ok) {
+      loadErr = r.message || 'Không thể tải danh sách chờ hoàn cọc.';
+    }
+  } catch (e) {
+    loadErr = 'Lỗi kết nối khi tải danh sách chờ hoàn cọc.';
+  }
+
+  cachedPendingRefunds = rows;
+  const fmt = window.SanBongApp?.formatVND || (n => Number(n || 0).toLocaleString('vi-VN') + 'đ');
+
+  const countBadge = document.getElementById('refund-pending-count-badge');
+  if (countBadge) {
+    countBadge.textContent = `${summary.pendingCount} Chờ hoàn (${fmt(summary.pendingAmount)})`;
+  }
+  if (!isManagerOrAdmin()) {
+    const navBadge = document.getElementById('admin-payments-badge');
+    if (navBadge) {
+      navBadge.textContent = summary.pendingCount > 0 ? summary.pendingCount : '';
+      navBadge.style.display = summary.pendingCount > 0 ? 'inline-block' : 'none';
+    }
+  }
+  const overdueBadge = document.getElementById('refund-overdue-count-badge');
+  if (overdueBadge) {
+    overdueBadge.classList.toggle('hidden', !(summary.overdue24hCount > 0));
+    overdueBadge.textContent = `${summary.overdue24hCount} Quá 24h`;
+  }
+  const hintEl = document.getElementById('refund-role-hint');
+  if (hintEl) {
+    if (isOwnerAdmin()) {
+      hintEl.textContent = `Chủ sân (Admin): Toàn quyền xem STK, VietQR, xác nhận Đã hoàn (mọi mức tiền), sửa hoặc hủy yêu cầu. Hạn mức Manager hiện tại: ${fmt(summary.managerRefundLimitVnd)}.`;
+    } else if (isManagerOrAdmin()) {
+      hintEl.textContent = `Quản lý (Manager): Xem STK đầy đủ & xác nhận Đã hoàn cho đơn dưới ${fmt(summary.managerRefundLimitVnd)}. Đơn từ ${fmt(summary.managerRefundLimitVnd)} trở lên cần Admin xác nhận.`;
+    } else {
+      hintEl.textContent = 'Nhân viên (Staff): Chỉ xem danh sách chờ hoàn (số tài khoản được che bảo mật), không có quyền xem STK đầy đủ hoặc bấm Đã hoàn.';
+    }
+  }
+
+  if (loadErr) {
+    tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-red-600 font-semibold">${escapeSearchHTML(loadErr)}</td></tr>`;
+    return;
+  }
+
+  if (rows.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-[#64748B]">Không có yêu cầu hoàn cọc nào ở mục này.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = rows.map(item => {
+    const safeCode = escapeSearchHTML(item.code || '');
+    const safeCodeJs = escapeJsAttr(item.code || '');
+    const isPending = item.refundStatus === 'pending';
+    const bankLine = item.isCashRefund
+      ? `<span class="font-semibold text-emerald-700">💵 Tiền mặt tại quầy</span>`
+      : `<div class="font-semibold text-[#0F172A]">${escapeSearchHTML(item.refundBankName || '---')}</div>
+         <div class="font-mono text-[11px] text-[#475569]">${escapeSearchHTML(item.refundAccountMasked || '****')}${item.refundAccountName ? ' · ' + escapeSearchHTML(item.refundAccountName) : ''}</div>`;
+
+    const waitBadge = isPending
+      ? (item.isOverdue24h
+          ? `<span class="inline-block mt-0.5 px-2 py-0.5 rounded bg-red-100 text-red-700 text-[10px] font-bold">Quá ${item.hoursWaiting}h (&gt;24h)</span>`
+          : `<span class="inline-block mt-0.5 px-2 py-0.5 rounded bg-amber-50 text-amber-800 text-[10px] font-semibold">Chờ ${item.hoursWaiting}h</span>`)
+      : `<span class="inline-block mt-0.5 px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-semibold">Đã xong</span>`;
+
+    const statusBadge = isPending
+      ? `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 whitespace-nowrap">${escapeSearchHTML(item.paymentStatus || 'Chờ hoàn cọc')}</span>`
+      : `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 whitespace-nowrap">${escapeSearchHTML(item.paymentStatus || 'Đã hoàn cọc')}</span>
+         ${item.refundTransferRef ? `<div class="text-[10px] font-mono text-[#64748B] mt-0.5">GD: ${escapeSearchHTML(item.refundTransferRef)}</div>` : ''}`;
+
+    let actionsHtml = '';
+    if (!isManagerOrAdmin()) {
+      actionsHtml = `<span class="text-[11px] text-[#64748B] italic">Chỉ xem</span>`;
+    } else if (isPending) {
+      if (item.canConfirm) {
+        actionsHtml += `<button type="button" onclick="openRefundProcessModal('${safeCodeJs}')" class="btn-sm btn-primary font-bold cursor-pointer">Xem STK &amp; Đã hoàn</button> `;
+      } else {
+        actionsHtml += `<button type="button" onclick="openRefundProcessModal('${safeCodeJs}')" class="btn-sm btn-secondary font-semibold cursor-pointer">Xem STK (Cần Admin duyệt)</button> `;
+      }
+      if (item.canEditOrCancel) {
+        actionsHtml += `<button type="button" onclick="openRefundEditModal('${safeCodeJs}')" class="btn-sm btn-secondary font-semibold cursor-pointer">Sửa</button> `;
+        actionsHtml += `<button type="button" onclick="cancelRefundRequestAdmin('${safeCodeJs}')" class="btn-sm btn-danger-outline font-semibold cursor-pointer">Hủy YC</button>`;
+      }
+    } else {
+      actionsHtml = `<button type="button" onclick="openRefundProcessModal('${safeCodeJs}')" class="btn-sm btn-secondary font-semibold cursor-pointer">Chi tiết</button>`;
+    }
+
+    return `
+      <tr class="hover:bg-slate-50 transition-colors">
+        <td class="py-3 px-3 whitespace-nowrap text-[#475569]">
+          <div class="font-semibold">${escapeSearchHTML(formatBankDateTimeVN(item.refundRequestedAt || ''))}</div>
+          ${waitBadge}
+        </td>
+        <td class="py-3 px-3">
+          <div class="font-mono font-bold text-[#0F172A]">#${safeCode}</div>
+          <div class="text-[11px] text-[#64748B]">${escapeSearchHTML(item.pitchName || '')} · ${escapeSearchHTML(item.bookingDate || '')}</div>
+        </td>
+        <td class="py-3 px-3">
+          <div class="font-semibold text-[#0F172A]">${escapeSearchHTML(item.customerName || '')}</div>
+          <div class="text-[11px] font-mono text-[#64748B]">${escapeSearchHTML(item.phone || '')}</div>
+        </td>
+        <td class="py-3 px-3 text-right font-extrabold text-[#D97706] whitespace-nowrap">${fmt(item.refundAmount)}</td>
+        <td class="py-3 px-3">${bankLine}</td>
+        <td class="py-3 px-3">${statusBadge}</td>
+        <td class="py-3 px-3 text-right whitespace-nowrap space-x-1">${actionsHtml}</td>
+      </tr>
+    `;
+  }).join('');
+}
+window.renderPendingRefunds = renderPendingRefunds;
+
+function closeRefundProcessModal() {
+  const modal = document.getElementById('refund-process-modal');
+  if (modal) {
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+  }
+}
+window.closeRefundProcessModal = closeRefundProcessModal;
+
+async function openRefundProcessModal(code) {
+  if (!isManagerOrAdmin()) {
+    if (window.SanBongApp?.showToast) window.SanBongApp.showToast('Staff không có quyền xem STK đầy đủ hoặc xác nhận hoàn cọc!', 'error');
+    return;
+  }
+  const r = await adminFetchJson('../api/admin.php?action=refund_reveal_account', {
+    method: 'POST',
+    body: JSON.stringify({ code })
+  });
+  if (!r.ok || !r.data) {
+    if (window.SanBongApp?.showToast) window.SanBongApp.showToast(r.message || 'Không thể tải thông tin hoàn cọc.', 'error');
+    return;
+  }
+  const d = r.data;
+  const fmt = window.SanBongApp?.formatVND || (n => Number(n || 0).toLocaleString('vi-VN') + 'đ');
+  document.getElementById('refund-proc-code').value = d.code || code;
+  const subEl = document.getElementById('refund-process-subtitle');
+  if (subEl) subEl.textContent = `Đơn #${d.code} · ${d.customerName || ''} (${d.phone || ''})`;
+
+  const qrWrap = document.getElementById('refund-proc-vietqr-wrap');
+  const qrImg = document.getElementById('refund-proc-vietqr-img');
+  const memoEl = document.getElementById('refund-proc-memo-note');
+  if (qrWrap && qrImg) {
+    if (d.vietqrUrl && !d.isCashRefund) {
+      qrImg.src = d.vietqrUrl;
+      if (memoEl) memoEl.textContent = `Nội dung CK: ${d.transferContent || ('HOAN COC ' + d.code)}`;
+      qrWrap.classList.remove('hidden');
+    } else {
+      qrWrap.classList.add('hidden');
+      qrImg.removeAttribute('src');
+    }
+  }
+
+  const infoEl = document.getElementById('refund-proc-info');
+  if (infoEl) {
+    infoEl.innerHTML = d.isCashRefund
+      ? `<div>• Số tiền hoàn: <strong class="text-[#DC2626] text-sm">${fmt(d.refundAmount)}</strong></div>
+         <div>• Phương thức: <strong>Nhận lại tiền mặt tại quầy</strong></div>`
+      : `<div>• Số tiền hoàn: <strong class="text-[#DC2626] text-sm">${fmt(d.refundAmount)}</strong></div>
+         <div>• Ngân hàng: <strong>${escapeSearchHTML(d.refundBankName || '')}</strong></div>
+         <div>• Số tài khoản: <strong class="font-mono text-sm text-[#0F172A]">${escapeSearchHTML(d.refundAccountNo || '')}</strong></div>
+         <div>• Chủ tài khoản: <strong>${escapeSearchHTML(d.refundAccountName || '')}</strong></div>
+         <div>• Nội dung CK: <strong class="font-mono">${escapeSearchHTML(d.transferContent || ('HOAN COC ' + d.code))}</strong></div>`;
+  }
+
+  const isPending = d.refundStatus === 'pending';
+  const warnEl = document.getElementById('refund-proc-limit-warn');
+  const refWrap = document.getElementById('refund-proc-ref-wrap');
+  const refInput = document.getElementById('refund-proc-transfer-ref');
+  const submitBtn = document.getElementById('btn-confirm-refund-submit');
+
+  if (warnEl) {
+    if (isPending && !d.canConfirm && d.overManagerLimit) {
+      warnEl.textContent = `⚠️ Đơn hoàn ${fmt(d.refundAmount)} đạt/vượt hạn mức Quản lý (${fmt(d.managerRefundLimitVnd)}). Chỉ Chủ sân (Admin) mới được bấm Xác nhận Đã hoàn.`;
+      warnEl.classList.remove('hidden');
+    } else {
+      warnEl.classList.add('hidden');
+    }
+  }
+  if (refWrap) refWrap.classList.toggle('hidden', !isPending || !d.canConfirm);
+  if (refInput) refInput.value = '';
+  if (submitBtn) submitBtn.classList.toggle('hidden', !isPending || !d.canConfirm);
+
+  const modal = document.getElementById('refund-process-modal');
+  if (modal) {
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+  }
+}
+window.openRefundProcessModal = openRefundProcessModal;
+
+async function submitConfirmRefund(e) {
+  if (e && e.preventDefault) e.preventDefault();
+  const code = (document.getElementById('refund-proc-code')?.value || '').trim();
+  const ref = (document.getElementById('refund-proc-transfer-ref')?.value || '').trim();
+  const btn = document.getElementById('btn-confirm-refund-submit');
+  if (!code || !ref) return;
+  if (btn) btn.disabled = true;
+
+  const r = await adminFetchJson('../api/admin.php?action=confirm_refund', {
+    method: 'POST',
+    body: JSON.stringify({ code, refund_transfer_ref: ref })
+  });
+  if (btn) btn.disabled = false;
+  if (!r.ok) {
+    if (window.SanBongApp?.showToast) window.SanBongApp.showToast(r.message || 'Không thể xác nhận hoàn cọc!', 'error', 4000);
+    return;
+  }
+  closeRefundProcessModal();
+  if (window.SanBongApp?.showToast) window.SanBongApp.showToast(r.message || '✓ Đã xác nhận hoàn cọc!', 'success', 3500);
+  await renderPendingRefunds();
+  if (isOwnerAdmin() && typeof loadAdminLogs === 'function') loadAdminLogs(1);
+}
+window.submitConfirmRefund = submitConfirmRefund;
+
+function closeRefundEditModal() {
+  const modal = document.getElementById('refund-edit-modal');
+  if (modal) {
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+  }
+}
+window.closeRefundEditModal = closeRefundEditModal;
+
+function toggleRefundEditMethod() {
+  const isCash = (document.getElementById('refund-edit-method')?.value === 'cash');
+  const wrap = document.getElementById('refund-edit-bank-fields');
+  if (wrap) wrap.classList.toggle('hidden', isCash);
+}
+window.toggleRefundEditMethod = toggleRefundEditMethod;
+
+function openRefundEditModal(code) {
+  if (!isOwnerAdmin()) return;
+  const row = cachedPendingRefunds.find(x => x.code === code);
+  document.getElementById('refund-edit-code').value = code;
+  const methodEl = document.getElementById('refund-edit-method');
+  if (methodEl) methodEl.value = (row && row.isCashRefund) ? 'cash' : 'bank';
+  document.getElementById('refund-edit-bank').value = (row && !row.isCashRefund) ? (row.refundBankName || '') : '';
+  document.getElementById('refund-edit-acc-no').value = '';
+  document.getElementById('refund-edit-acc-name').value = (row && !row.isCashRefund) ? (row.refundAccountName || '') : '';
+  toggleRefundEditMethod();
+  const modal = document.getElementById('refund-edit-modal');
+  if (modal) {
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+  }
+}
+window.openRefundEditModal = openRefundEditModal;
+
+async function submitEditRefundRequest(e) {
+  if (e && e.preventDefault) e.preventDefault();
+  const code = (document.getElementById('refund-edit-code')?.value || '').trim();
+  const method = document.getElementById('refund-edit-method')?.value || 'bank';
+  const payload = { code, refund_method: method };
+  if (method === 'cash') {
+    payload.refund_bank_name = 'Tiền mặt tại quầy';
+  } else {
+    payload.refund_bank_name = (document.getElementById('refund-edit-bank')?.value || '').trim();
+    payload.refund_account_no = (document.getElementById('refund-edit-acc-no')?.value || '').replace(/\s+/g, '').trim();
+    payload.refund_account_name = (document.getElementById('refund-edit-acc-name')?.value || '').trim();
+  }
+  const r = await adminFetchJson('../api/admin.php?action=update_refund_request', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+  if (!r.ok) {
+    if (window.SanBongApp?.showToast) window.SanBongApp.showToast(r.message || 'Không thể cập nhật thông tin hoàn cọc.', 'error');
+    return;
+  }
+  closeRefundEditModal();
+  if (window.SanBongApp?.showToast) window.SanBongApp.showToast(r.message || 'Đã cập nhật thông tin hoàn cọc.', 'success');
+  await renderPendingRefunds();
+}
+window.submitEditRefundRequest = submitEditRefundRequest;
+
+async function cancelRefundRequestAdmin(code) {
+  if (!isOwnerAdmin()) return;
+  const reason = await adminPrompt(
+    'Hủy yêu cầu hoàn cọc (Admin)',
+    `Nhập lý do hủy yêu cầu hoàn cọc cho đơn #${code} (tối thiểu 5 ký tự):`,
+    '',
+    'VD: Khách đổi sang bảo lưu lịch đá...'
+  );
+  if (reason === null) return;
+  const cleanReason = String(reason).trim();
+  if (cleanReason.length < 5) {
+    if (window.SanBongApp?.showToast) window.SanBongApp.showToast('Lý do hủy phải có ít nhất 5 ký tự.', 'warning');
+    return;
+  }
+  const r = await adminFetchJson('../api/admin.php?action=cancel_refund_request', {
+    method: 'POST',
+    body: JSON.stringify({ code, reason: cleanReason })
+  });
+  if (!r.ok) {
+    if (window.SanBongApp?.showToast) window.SanBongApp.showToast(r.message || 'Không thể hủy yêu cầu hoàn cọc.', 'error');
+    return;
+  }
+  if (window.SanBongApp?.showToast) window.SanBongApp.showToast(r.message || 'Đã hủy yêu cầu hoàn cọc.', 'success');
+  await renderPendingRefunds();
+}
+window.cancelRefundRequestAdmin = cancelRefundRequestAdmin;
 
 ;
 /* === admin_ops.js === */
@@ -4018,25 +4540,40 @@ function performAdminSearch() {
       try {
         const curNorm = normalizeSearchVN(document.getElementById('admin-global-search')?.value || '');
         if (!curNorm || reqSeq !== _adminSearchSeq) return;
-        const [ovRes, crmRes] = await Promise.all([
-          matchedBookings.length === 0 ? adminFetchJson('../api/admin.php?action=overview') : Promise.resolve(null),
-          adminFetchJson(`../api/admin_crm.php?action=crm_customers&q=${encodeURIComponent(rawQuery)}`)
+        const looksLikeCode = /^[A-Za-z0-9\-]{6,20}$/.test(rawQuery);
+        const [allBkRes, exactBkRes, crmRes] = await Promise.all([
+          matchedBookings.length === 0 ? adminFetchJson('../api/admin.php?action=all_bookings') : Promise.resolve(null),
+          (matchedBookings.length === 0 && looksLikeCode)
+            ? adminFetchJson(`../api/bookings.php?code=${encodeURIComponent(rawQuery.toUpperCase())}`)
+            : Promise.resolve(null),
+          adminFetchJson(`../api/admin.php?action=crm_customers&search=${encodeURIComponent(rawQuery)}`)
         ]);
         if (reqSeq !== _adminSearchSeq) return;
 
-        let remoteBookings = matchedBookings;
-        if (ovRes?.ok && Array.isArray(ovRes.data?.bookings)) {
-          const seen = new Set(matchedBookings.map(x => String(x.code || '')));
-          const extra = ovRes.data.bookings.filter(b => {
-            const c = String(b.code || '');
-            if (seen.has(c)) return false;
+        let remoteBookings = matchedBookings.slice();
+        const seen = new Set(remoteBookings.map(x => String(x.code || '').toUpperCase()));
+        if (exactBkRes?.ok && exactBkRes.data && exactBkRes.data.code) {
+          const exCode = String(exactBkRes.data.code).toUpperCase();
+          if (!seen.has(exCode)) {
+            seen.add(exCode);
+            remoteBookings.unshift(exactBkRes.data);
+          }
+        }
+        const remotePool = Array.isArray(allBkRes?.data)
+          ? allBkRes.data
+          : (Array.isArray(allBkRes?.data?.bookings) ? allBkRes.data.bookings : []);
+        if (remotePool.length > 0) {
+          const extra = remotePool.filter(b => {
+            const c = String(b.code || '').toUpperCase();
+            if (!c || seen.has(c)) return false;
             const code = normalizeSearchVN(c);
             const phone = String(b.phone || '').replace(/[\s\.\-]+/g, '').toLowerCase();
             const name = normalizeSearchVN(b.customerName || b.customer_name || '');
             const pitch = normalizeSearchVN(b.pitchName || b.pitch_name || '');
             return code.includes(curNorm) || (cleanPhoneQ.length >= 3 && phone.includes(cleanPhoneQ)) || name.includes(curNorm) || pitch.includes(curNorm);
           });
-          remoteBookings = matchedBookings.concat(extra);
+          extra.forEach(b => seen.add(String(b.code || '').toUpperCase()));
+          remoteBookings = remoteBookings.concat(extra);
         }
         const remoteCustomers = (crmRes?.ok && Array.isArray(crmRes.data)) ? crmRes.data : [];
         renderAdminSearchDropdown(rawQuery, matchedPending, remoteBookings, remoteCustomers, false);
@@ -4208,19 +4745,15 @@ const CUSTOMER_TABLE_COLUMNS = [
   {
     key: 'name',
     label: 'Tên hội viên',
-    thClass: 'py-3 px-4 text-left font-bold',
-    tdClass: 'py-3 px-4',
+    thClass: 'py-2.5 px-2.5 text-left font-bold',
+    tdClass: 'py-2.5 px-2.5',
     render: (c) => {
-      const ns = Number(c.noShowCount || 0);
-      const noShowBadge = ns > 0
-        ? `<span class="ml-1.5 px-2 py-0.5 rounded text-[10px] font-bold bg-red-100 text-red-700 border border-red-200">${ns} lần bùng</span>`
-        : '';
       const noteHtml = c.adminNote
-        ? `<div class="text-[10px] text-[#64748B] truncate max-w-[200px]" title="${escapeSearchHTML(c.adminNote)}">Ghi chú: ${escapeSearchHTML(c.adminNote)}</div>`
+        ? `<div class="text-[10px] text-[#64748B] truncate max-w-[180px]" title="${escapeSearchHTML(c.adminNote)}">Ghi chú: ${escapeSearchHTML(c.adminNote)}</div>`
         : '';
       return `
         <div class="font-bold text-[#0F172A] flex items-center flex-wrap">
-          <span>${escapeSearchHTML(c.name)}</span>${noShowBadge}
+          <span>${escapeSearchHTML(c.name)}</span>
         </div>
         ${noteHtml}
       `;
@@ -4229,50 +4762,50 @@ const CUSTOMER_TABLE_COLUMNS = [
   {
     key: 'phone',
     label: 'Số điện thoại',
-    thClass: 'py-3 px-4 text-left font-bold',
-    tdClass: 'py-3 px-4 font-mono font-medium text-[#475569]',
+    thClass: 'py-2.5 px-2.5 text-left font-bold whitespace-nowrap',
+    tdClass: 'py-2.5 px-2.5 font-mono font-medium text-[#475569] whitespace-nowrap',
     render: (c) => escapeSearchHTML(c.phone)
   },
   {
     key: 'tier',
     label: 'Hạng',
-    thClass: 'py-3 px-4 text-left font-bold',
-    tdClass: 'py-3 px-4 whitespace-nowrap',
+    thClass: 'py-2.5 px-2.5 text-left font-bold whitespace-nowrap',
+    tdClass: 'py-2.5 px-2.5 whitespace-nowrap',
     render: (c) => crmBadgeMap[normalizeCustomerTier(c.customerTier)] || crmBadgeMap.standard
   },
   {
     key: 'completedCount',
-    label: 'Trận hoàn thành',
-    thClass: 'py-3 px-4 text-right font-bold',
-    tdClass: 'py-3 px-4 text-right font-medium text-[#334155]',
+    label: 'Hoàn thành',
+    thClass: 'py-2.5 px-2.5 text-right font-bold whitespace-nowrap',
+    tdClass: 'py-2.5 px-2.5 text-right font-medium text-[#334155] whitespace-nowrap',
     render: (c) => String(Number(c.completedCount ?? c.matches ?? 0))
   },
   {
     key: 'points',
-    label: 'Điểm tích lũy',
-    thClass: 'py-3 px-4 text-right font-bold',
-    tdClass: 'py-3 px-4 text-right font-bold text-[#16A34A]',
+    label: 'Điểm',
+    thClass: 'py-2.5 px-2.5 text-right font-bold whitespace-nowrap',
+    tdClass: 'py-2.5 px-2.5 text-right font-bold text-[#16A34A] whitespace-nowrap',
     render: (c) => `${Number(c.points || 0).toLocaleString('vi-VN')} điểm`
   },
   {
     key: 'lastBooking',
-    label: 'Đặt gần nhất',
-    thClass: 'py-3 px-4 text-left font-bold',
-    tdClass: 'py-3 px-4 whitespace-nowrap text-[#475569] font-medium',
+    label: 'Gần nhất',
+    thClass: 'py-2.5 px-2.5 text-left font-bold whitespace-nowrap',
+    tdClass: 'py-2.5 px-2.5 whitespace-nowrap text-[#475569] font-medium',
     render: (c) => escapeSearchHTML(c.lastBookingRelative || formatCustomerLastBookingRelative(c.lastBookingDate))
   },
   {
     key: 'spend',
     label: 'Tổng chi tiêu',
-    thClass: 'py-3 px-4 text-right font-bold',
-    tdClass: 'py-3 px-4 text-right font-extrabold text-[#0F172A]',
+    thClass: 'py-2.5 px-2.5 text-right font-bold whitespace-nowrap',
+    tdClass: 'py-2.5 px-2.5 text-right font-extrabold text-[#0F172A] whitespace-nowrap',
     render: (c) => `${Number(c.spend || 0).toLocaleString('vi-VN')}đ`
   },
   {
     key: 'actions',
     label: 'Thao tác',
-    thClass: 'py-3 px-4 text-right font-bold',
-    tdClass: 'py-3 px-4 text-right whitespace-nowrap',
+    thClass: 'py-2.5 px-2.5 text-right font-bold whitespace-nowrap',
+    tdClass: 'py-2.5 px-2.5 text-right whitespace-nowrap',
     render: (c) => {
       const safePhoneAttr = escapeJsAttr(c.phone);
       return `
@@ -5138,7 +5671,10 @@ const REPORT_SUBTABS = ['tong-quan', 'doi-soat', 'chi-tiet', 'chi-phi'];
 const REPORT_KPI_COLLAPSE_KEY = 'sb_rpt_kpi_collapsed_v1';
 const REPORT_FORFEIT_OR_CANCEL_PAY_STATUSES = new Set([
   'Đã hủy',
+  'Chờ hoàn cọc 100%',
+  'Chờ hoàn cọc 50%',
   'Đã hoàn cọc 100%',
+  'Đã hoàn cọc 50%',
   'Tịch thu cọc 30%',
   'Phạt 50% cọc',
   'Bảo lưu cọc 30%'
@@ -6159,6 +6695,10 @@ async function renderAdminReports() {
   setTxt('rpt-uncollected-revenue', fmtVNDReport(uncollected));
   setTxt('rpt-uncollected-upcoming', fmtVNDReport(uncolUpcoming));
   setTxt('rpt-uncollected-overdue', fmtVNDReport(uncolOverdue));
+  setTxt('rpt-pending-refund-amount', fmtVNDReport(Number(s.pendingRefundAmount ?? d.pendingRefundAmount ?? 0)));
+  setTxt('rpt-pending-refund-count', `${Number(s.pendingRefundCount ?? d.pendingRefundCount ?? 0)} đơn`);
+  setTxt('rpt-pending-refund-all-amount', fmtVNDReport(Number(s.pendingRefundAllAmount ?? d.pendingRefundAllAmount ?? 0)));
+  setTxt('rpt-pending-refund-all-count', `${Number(s.pendingRefundAllCount ?? d.pendingRefundAllCount ?? 0)} đơn`);
 
   const profitEl = document.getElementById('rpt-net-profit');
   const profitNoteEl = document.getElementById('rpt-profit-note');
@@ -7514,7 +8054,7 @@ window.runMatchRemindersNow = runMatchRemindersNow;
 ;
 /* === admin_settings.js === */
 ﻿async function loadAdminSettings() {
-  if (!isManagerOrAdmin()) return;
+  if (!isOwnerAdmin()) return;
   const db = window.SanBongApp?.SanBongDB;
   if (!db) return;
 
@@ -7569,6 +8109,7 @@ window.runMatchRemindersNow = runMatchRemindersNow;
       matchmakingRequireApproval: boolVal(s.matchmakingRequireApproval ?? s.matchmaking_require_approval, false),
       refundFullHours: Math.max(1, Math.min(168, Number(s.refundFullHours ?? s.refund_full_hours ?? cfg.refundFullHours ?? 24))),
       refundPartialHours: Math.max(0, Math.min(48, Number(s.refundPartialHours ?? s.refund_partial_hours ?? cfg.refundPartialHours ?? 4))),
+      managerRefundLimitVnd: Math.max(0, Number(s.managerRefundLimitVnd ?? s.manager_refund_limit_vnd ?? cfg.managerRefundLimitVnd ?? 500000)),
       autoCancelEnabled: boolVal(autoRaw, cfg.autoCancelEnabled !== false),
       reminderEnabled: boolVal(s.reminderEnabled ?? s.reminder_enabled, false),
       reminderHoursBefore: Math.max(1, Math.min(24, Number(s.reminderHoursBefore ?? s.reminder_hours_before ?? 2))),
@@ -7582,12 +8123,19 @@ window.runMatchRemindersNow = runMatchRemindersNow;
       telegramEvents: evObj
     };
     const acc = bInfo.accountNo || bInfo.accountNumber || bInfo.account_no || bank.accountNo || bank.accountNumber || '0123456789';
+    const accName = (bInfo.accountName || bInfo.account_holder || bank.accountName || 'CONG TY CP SAN BONG PRO').toUpperCase();
     bank = {
       bankName: bInfo.bankName || bInfo.bank_name || bank.bankName || 'Vietcombank',
       bankCode: (bInfo.bankCode || bInfo.bank_code || bank.bankCode || 'VCB').toUpperCase(),
       accountNo: acc,
       accountNumber: acc,
-      accountName: (bInfo.accountName || bInfo.account_holder || bank.accountName || 'CONG TY CP SAN BONG PRO').toUpperCase()
+      accountName: accName
+    };
+    window._loadedAdminBankInfo = {
+      bankName: bank.bankName,
+      bankCode: bank.bankCode,
+      accountNo: String(acc || '').replace(/\s+/g, ''),
+      accountName: bank.accountName
     };
     const safeCfgForStorage = Object.assign({}, cfg);
     delete safeCfgForStorage.telegramBotToken;
@@ -7610,6 +8158,7 @@ window.runMatchRemindersNow = runMatchRemindersNow;
   setVal('cfg-hold-minutes', cfg.holdMinutes ?? 15);
   setVal('cfg-refund-full-hours', cfg.refundFullHours ?? 24);
   setVal('cfg-refund-partial-hours', cfg.refundPartialHours ?? 4);
+  setVal('cfg-manager-refund-limit', cfg.managerRefundLimitVnd ?? 500000);
   setChk('cfg-auto-cancel-enabled', cfg.autoCancelEnabled !== false);
 
   setVal('cfg-waitlist-hold-minutes', cfg.waitlistHoldMinutes ?? 15);
@@ -7696,6 +8245,7 @@ async function saveAdminSettings(e) {
   const refundFullHours = Math.max(1, Math.min(168, parseInt(document.getElementById('cfg-refund-full-hours')?.value || '24', 10) || 24));
   const rawPartial = parseInt(document.getElementById('cfg-refund-partial-hours')?.value || '4', 10);
   const refundPartialHours = Math.max(0, Math.min(48, isNaN(rawPartial) ? 4 : rawPartial));
+  const managerRefundLimitVnd = Math.max(0, Math.min(100000000, parseInt(document.getElementById('cfg-manager-refund-limit')?.value || '500000', 10) || 0));
   const autoCancelEnabled = Boolean(document.getElementById('cfg-auto-cancel-enabled')?.checked ?? true);
 
   const reminderEnabled = Boolean(document.getElementById('cfg-reminder-enabled')?.checked ?? false);
@@ -7731,6 +8281,7 @@ async function saveAdminSettings(e) {
     matchmakingRequireApproval,
     refundFullHours,
     refundPartialHours,
+    managerRefundLimitVnd,
     autoCancelEnabled,
     hold_minutes: holdMinutes,
     refund_full_hours: refundFullHours,
@@ -7757,6 +8308,27 @@ async function saveAdminSettings(e) {
 
   if (!clearTelegramBotToken && rawNewToken && !/^\*+$/.test(rawNewToken)) {
     payload.telegramBotToken = rawNewToken;
+  }
+
+  const prevBank = window._loadedAdminBankInfo || {};
+  const bankChanged = Boolean(prevBank.accountNo) && (
+    bankName !== (prevBank.bankName || '') ||
+    bankCode !== (prevBank.bankCode || '') ||
+    accountNo.replace(/\s+/g, '') !== (prevBank.accountNo || '') ||
+    accountName !== (prevBank.accountName || '')
+  );
+  if (bankChanged) {
+    const pwd = await adminPrompt(
+      'Xác thực đổi tài khoản ngân hàng',
+      'Bạn đang thay đổi thông tin tài khoản VietQR nhận cọc. Vui lòng nhập lại mật khẩu Admin để xác nhận:',
+      '',
+      'Nhập mật khẩu Admin...'
+    );
+    if (pwd === null || !pwd.trim()) {
+      if (window.SanBongApp?.showToast) window.SanBongApp.showToast('Đã hủy lưu vì chưa xác nhận mật khẩu.', 'warning', 3000);
+      return;
+    }
+    payload.confirm_password = pwd.trim();
   }
 
   const r = await adminFetchJson('../api/admin.php?action=settings', {
@@ -7789,6 +8361,7 @@ async function saveAdminSettings(e) {
     matchmakingRequireApproval,
     refundFullHours,
     refundPartialHours,
+    managerRefundLimitVnd,
     autoCancelEnabled,
     reminderEnabled,
     reminderHoursBefore,
@@ -7801,6 +8374,12 @@ async function saveAdminSettings(e) {
     telegramEvents
   };
   const bank = { bankName, bankCode, accountNo, accountNumber: accountNo, accountName };
+  window._loadedAdminBankInfo = {
+    bankName,
+    bankCode,
+    accountNo: accountNo.replace(/\s+/g, ''),
+    accountName
+  };
 
   try {
     localStorage.setItem('sb_system_config', JSON.stringify(cfg));
@@ -8073,6 +8652,38 @@ window.runAutoReleaseNow = runAutoReleaseNow;
 window.renderAdminCustomers = renderAdminCustomers;
 window.renderAdminReports = renderAdminReports;
 window.loadAdminSettings = loadAdminSettings;
+
+async function saveManagerRefundLimit(e) {
+  if (e && e.preventDefault) e.preventDefault();
+  if (!isOwnerAdmin()) {
+    if (window.SanBongApp?.showToast) window.SanBongApp.showToast('Chỉ Chủ sân (Admin) mới có quyền cấu hình hạn mức hoàn cọc!', 'error');
+    return;
+  }
+  const input = document.getElementById('cfg-manager-refund-limit');
+  const limitVal = Math.max(0, parseInt(input?.value || '0', 10) || 0);
+  const btn = document.getElementById('btn-save-refund-limit');
+  if (btn) btn.disabled = true;
+
+  const r = await adminFetchJson('../api/admin.php?action=settings', {
+    method: 'POST',
+    body: JSON.stringify({ managerRefundLimitVnd: limitVal })
+  });
+  if (btn) btn.disabled = false;
+  if (!r.ok) {
+    if (window.SanBongApp?.showToast) window.SanBongApp.showToast(r.message || 'Không thể lưu hạn mức hoàn cọc.', 'error');
+    return;
+  }
+  if (window.SanBongApp?.showToast) {
+    window.SanBongApp.showToast(
+      r.has_changed === false
+        ? 'Hạn mức hoàn cọc không thay đổi.'
+        : `Đã cập nhật hạn mức Manager xác nhận hoàn cọc: ${limitVal.toLocaleString('vi-VN')}đ`,
+      'success'
+    );
+  }
+  if (typeof renderPendingRefunds === 'function') renderPendingRefunds();
+}
+window.saveManagerRefundLimit = saveManagerRefundLimit;
 window.saveAdminSettings = saveAdminSettings;
 
 
@@ -9719,7 +10330,7 @@ function renderStaffUsers(list) {
     const roleCellHtml = `
       <div class="space-y-1">
         <div>${roleBadge}</div>
-        <select onchange="handleChangeStaffRole(${staffId}, this.value)" aria-label="Đổi vai trò nhân sự" class="h-7 px-2 rounded-md border border-slate-200 bg-white text-[11px] font-semibold text-[#0F172A] cursor-pointer">
+        <select onchange="handleChangeStaffRole(${staffId}, this.value)" aria-label="Đổi vai trò nhân sự" class="h-7 w-full max-w-[136px] px-2 rounded-md border border-slate-200 bg-white text-[11px] font-semibold text-[#0F172A] cursor-pointer">
           <option value="staff" ${uRole === 'staff' ? 'selected' : ''}>Staff (Trực ca)</option>
           <option value="manager" ${uRole === 'manager' ? 'selected' : ''}>Manager (Quản lý)</option>
         </select>
@@ -9736,7 +10347,7 @@ function renderStaffUsers(list) {
       : 'px-2.5 py-1 rounded bg-red-50 hover:bg-red-100 text-red-600 font-bold text-[11px] border border-red-200 cursor-pointer whitespace-nowrap';
 
     const actionHtml = `
-      <div class="inline-flex items-center justify-end gap-1.5 flex-wrap">
+      <div class="inline-flex items-center justify-end gap-1 flex-wrap">
         <button type="button" onclick="openResetStaffPwModal(${staffId}, '${safeJsUsername}')" class="px-2.5 py-1 rounded bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-[11px] border border-blue-200 cursor-pointer whitespace-nowrap">🔑 Đổi MK</button>
         <button type="button" onclick="handleToggleStaffStatus(${staffId})" class="${toggleBtnClass}">${toggleBtnLabel}</button>
       </div>
@@ -9745,34 +10356,34 @@ function renderStaffUsers(list) {
     if (colCount === 5 && hasRoleCol) {
       return `
         <tr class="hover:bg-slate-50 transition-colors ${isLocked ? 'opacity-70 bg-rose-50/30' : ''}">
-          <td class="py-3 px-4">
+          <td class="py-2.5 px-2.5">
             <div class="font-mono font-bold text-[#0F172A]">@${safeUsername}</div>
-            <div class="text-[11px] text-[#64748B]">${safeEmail}</div>
+            <div class="text-[11px] text-[#64748B] truncate max-w-[165px]" title="${safeEmail}">${safeEmail}</div>
           </td>
-          <td class="py-3 px-4">
+          <td class="py-2.5 px-2.5">
             <div class="font-bold text-[#0F172A]">${safeFullName}</div>
             <div class="font-mono text-[11px] text-[#475569]">${safePhone}</div>
           </td>
-          <td class="py-3 px-4">${roleCellHtml}</td>
-          <td class="py-3 px-4">${statusBadge}</td>
-          <td class="py-3 px-4 text-right">${actionHtml}</td>
+          <td class="py-2.5 px-2.5">${roleCellHtml}</td>
+          <td class="py-2.5 px-2.5 whitespace-nowrap">${statusBadge}</td>
+          <td class="py-2.5 px-2.5 text-right">${actionHtml}</td>
         </tr>
       `;
     }
 
     return `
       <tr class="hover:bg-slate-50 transition-colors ${isLocked ? 'opacity-70 bg-rose-50/30' : ''}">
-        <td class="py-3 px-4">
+        <td class="py-2.5 px-2.5">
           <div class="font-mono font-bold text-[#0F172A]">@${safeUsername}</div>
-          <div class="text-[11px] text-[#64748B]">${safeEmail}</div>
+          <div class="text-[11px] text-[#64748B] truncate max-w-[165px]" title="${safeEmail}">${safeEmail}</div>
         </td>
-        <td class="py-3 px-4">
+        <td class="py-2.5 px-2.5">
           <div class="font-bold text-[#0F172A]">${safeFullName}</div>
           <div class="font-mono text-[11px] text-[#475569]">${safePhone}</div>
           <div class="mt-1">${roleBadge}</div>
         </td>
-        <td class="py-3 px-4">${statusBadge}</td>
-        <td class="py-3 px-4 text-right">${actionHtml}</td>
+        <td class="py-2.5 px-2.5 whitespace-nowrap">${statusBadge}</td>
+        <td class="py-2.5 px-2.5 text-right">${actionHtml}</td>
       </tr>
     `;
   }).join('');
@@ -12407,6 +13018,11 @@ async function loadMatchmakingAdmin() {
       </div>`;
     } else if (st === 'closed' || st === 'rejected') {
       actions = `<button type="button" onclick="moderateMatchmaking('${codeAttr}', 'open')" class="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-700 text-white font-bold text-[11px] cursor-pointer">🔓 Mở lại</button>`;
+    } else if (st === 'matched') {
+      actions = `<div class="inline-flex items-center gap-1.5">
+        <span class="text-[11px] text-[#64748B]">Đã khóa kèo</span>
+        <button type="button" onclick="moderateMatchmaking('${codeAttr}', 'close')" class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 font-bold text-[11px] cursor-pointer">🔒 Đóng kèo</button>
+      </div>`;
     } else {
       actions = '<span class="text-[11px] text-[#64748B]">Đã khóa kèo</span>';
     }
@@ -12502,9 +13118,14 @@ const ADMIN_LOG_CATALOG = {
         WEBHOOK_UNDERPAID: _aMeta('Giao dịch ngân hàng chuyển thiếu', 'XH', 'Tiền & đặt cọc'),
         WEBHOOK_OVERPAID: _aMeta('Giao dịch ngân hàng chuyển thừa', 'CB', 'Tiền & đặt cọc'),
         WEBHOOK_UNMATCHED: _aMeta('Giao dịch ngân hàng không khớp đơn', 'CB', 'Tiền & đặt cọc'),
+        WEBHOOK_MAINTENANCE_REFUND: _aMeta('Webhook sân bảo trì - chờ hoàn 100%', 'CB', 'Tiền & đặt cọc'),
         CONFIRM_DEPOSIT: _aMeta('Xác nhận đặt cọc', 'TD', 'Tiền & đặt cọc'),
         APPROVE_DEPOSIT: _aMeta('Duyệt đặt cọc', 'TD', 'Tiền & đặt cọc'),
         REJECT_DEPOSIT: _aMeta('Từ chối đặt cọc', 'XH', 'Tiền & đặt cọc'),
+        REFUND_DONE: _aMeta('Xác nhận đã hoàn cọc', 'XH', 'Tiền & đặt cọc'),
+        REFUND_UPDATE: _aMeta('Sửa thông tin hoàn cọc', 'CN', 'Tiền & đặt cọc'),
+        REFUND_CANCEL: _aMeta('Hủy yêu cầu hoàn cọc', 'XH', 'Tiền & đặt cọc'),
+        REFUND_OVERDUE_REMIND: _aMeta('Nhắc hoàn cọc quá 24h', 'TT', 'Tiền & đặt cọc'),
         EXPENSE_ADD: _aMeta('Thêm khoản chi', 'XH', 'Tiền & đặt cọc'),
         EXPENSE_UPDATE: _aMeta('Cập nhật khoản chi', 'CN', 'Tiền & đặt cọc'),
         EXPENSE_DELETE: _aMeta('Xóa khoản chi', 'XH', 'Tiền & đặt cọc'),
@@ -12538,6 +13159,7 @@ const ADMIN_LOG_CATALOG = {
         RESTORE_BOOKING: _aMeta('Khôi phục đơn', 'TD', 'Sân & Lịch đặt'),
         NOSHOW_RELEASE_SLOT: _aMeta('Nhả sân khách vắng', 'CB', 'Sân & Lịch đặt'),
         TRANSFER_PITCH: _aMeta('Chuyển sân đặt', 'CN', 'Sân & Lịch đặt'),
+        RESCHEDULE_BOOKING: _aMeta('Dời lịch bảo lưu cọc', 'CN', 'Sân & Lịch đặt'),
         ADD_SERVICE: _aMeta('Thêm dịch vụ vào đơn', 'TD', 'Sân & Lịch đặt'),
         ADD_OVERTIME: _aMeta('Thêm giờ đá', 'TD', 'Sân & Lịch đặt'),
         BOOKING_BATCH_OP: _aMeta('Thao tác hàng loạt đơn đặt sân', 'CN', 'Sân & Lịch đặt'),
@@ -12565,7 +13187,9 @@ const ADMIN_LOG_CATALOG = {
         INVENTORY_RESTOCK: _aMeta('Nhập thêm hàng tồn', 'TD', 'Sân & Lịch đặt'),
         MAINTENANCE_ADD: _aMeta('Thêm lịch bảo trì', 'TD', 'Sân & Lịch đặt'),
         MAINTENANCE_UPDATE: _aMeta('Cập nhật lịch bảo trì', 'CN', 'Sân & Lịch đặt'),
+        MAINTENANCE_AUTO_CANCEL_HOLD: _aMeta('Tự động hủy giữ chỗ do bảo trì', 'TT', 'Sân & Lịch đặt'),
         AUTO_CANCEL_EXPIRED: _aMeta('Tự động hủy đơn quá hạn', 'TT', 'Sân & Lịch đặt'),
+        AUTO_CANCEL_UNDERPAID_EXPIRED: _aMeta('Tự động hủy đơn chuyển thiếu quá hạn', 'TT', 'Sân & Lịch đặt'),
         AUTO_CLOSE_PAST_BOOKINGS: _aMeta('Tự động đóng đơn quá ngày', 'TT', 'Sân & Lịch đặt'),
         AUTO_NOSHOW_15M: _aMeta('Tự động xử lý khách vắng mặt (quá 15p)', 'TT', 'Sân & Lịch đặt'),
         AUTO_NOSHOW_15M_UNPAID: _aMeta('Tự động hủy đơn chưa cọc quá giờ đá', 'TT', 'Sân & Lịch đặt'),
@@ -12593,7 +13217,8 @@ const ADMIN_LOG_CATALOG = {
         DB_BACKUP_DOWNLOAD: _aMeta('Tải bản sao lưu cơ sở dữ liệu', 'CB', 'Nhân sự & Bảo mật'),
         AUDIT_REVIEW: _aMeta('Hậu kiểm nhật ký quản trị', 'TD', 'Nhân sự & Bảo mật'),
         EXPORT_CSV: _aMeta('Xuất dữ liệu CSV', 'CB', 'Nhân sự & Bảo mật'),
-        SENSITIVE_DATA_ACCESS: _aMeta('Truy cập dữ liệu nhạy cảm', 'CB', 'Nhân sự & Bảo mật')
+        SENSITIVE_DATA_ACCESS: _aMeta('Truy cập dữ liệu nhạy cảm', 'CB', 'Nhân sự & Bảo mật'),
+        REFUND_ACCOUNT_VIEW: _aMeta('Truy cập STK hoàn cọc', 'CB', 'Nhân sự & Bảo mật')
     },
     fieldLabels: {
         status: 'Trạng thái', payment_status: 'Trạng thái thu tiền', paid_amount: 'Đã thu',

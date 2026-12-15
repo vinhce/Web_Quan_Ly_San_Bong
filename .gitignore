@@ -22,6 +22,8 @@ logs/
 .env.local
 .env.*.local
 *.sql.bak
+# QA evidence & backups
+qa_evidence/
 backups/
 
 # Backend API Runtime & Temp files

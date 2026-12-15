@@ -148,7 +148,10 @@
         ? `<span class="px-2 py-0.5 rounded text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">★ Kèo của bạn</span>`
         : '';
 
-      const authorHtml = `<div class="text-[11px] text-[#64748B] mb-1">Đăng bởi: <span class="font-semibold text-[#0F172A]">${escapeHtml(p.author_fullname || p.author_username || p.captain_name)}</span> ${p.author_tier ? '<span class="ml-1 px-1.5 py-0.2 rounded text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">Hội viên ' + escapeHtml(p.author_tier) + '</span>' : '<span class="ml-1 text-[10px] text-slate-400">(Hội viên)</span>'}</div>`;
+      const tierLabelMap = { standard: 'Hội viên', silver: 'Hội viên Bạc', gold: 'Hội viên Vàng', diamond: 'Hội viên Kim cương' };
+      const tierKey = String(p.author_tier || '').toLowerCase().trim();
+      const tierLabel = tierLabelMap[tierKey] || (p.author_tier ? `Hội viên ${p.author_tier}` : '');
+      const authorHtml = `<div class="text-[11px] text-[#64748B] mb-1">Đăng bởi: <span class="font-semibold text-[#0F172A]">${escapeHtml(p.author_fullname || p.captain_name || p.phone_masked)}</span> ${tierLabel ? '<span class="ml-1 px-1.5 py-0.2 rounded text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">' + escapeHtml(tierLabel) + '</span>' : '<span class="ml-1 text-[10px] text-slate-400">(Hội viên)</span>'}</div>`;
 
       let actionButtons = '';
       if (isMatched) {

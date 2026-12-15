@@ -11,7 +11,7 @@ if (!defined('SANBONG_ADMIN_ROUTER')) {
 function handle_admin_settings_or_audit(PDO $pdo, string $action, string $method, array $data, array $actor): void {
     if ($action === 'settings') {
         if ($method === 'GET') {
-            require_staff_or_admin($pdo);
+            require_admin($pdo);
             json_response([
                 'success' => true,
                 'data'    => admin_build_settings_response($pdo)
@@ -43,6 +43,9 @@ function handle_admin_settings_or_audit(PDO $pdo, string $action, string $method
             $waitlistHoldMinutes = max(5, min(120, (int)($data['waitlistHoldMinutes'] ?? $data['waitlist_hold_minutes'] ?? ($oldSettings['waitlist_hold_minutes'] ?? 15))));
             $refundFullHours     = max(1, min(168, (int)($data['refundFullHours'] ?? $data['refund_full_hours'] ?? ($oldSettings['refund_full_hours'] ?? 24))));
             $refundPartialHours  = max(0, min($refundFullHours, (int)($data['refundPartialHours'] ?? $data['refund_partial_hours'] ?? ($oldSettings['refund_partial_hours'] ?? 4))));
+            $managerRefundLimitVnd = (array_key_exists('managerRefundLimitVnd', $data) || array_key_exists('manager_refund_limit_vnd', $data))
+                ? max(0, min(100000000, (int)($data['managerRefundLimitVnd'] ?? $data['manager_refund_limit_vnd'])))
+                : max(0, (int)($oldSettings['manager_refund_limit_vnd'] ?? 500000));
 
             $autoCancelEnabled   = $toFlag($data['autoCancelEnabled'] ?? $data['auto_cancel_enabled'] ?? ($oldSettings['auto_cancel_enabled'] ?? '1'));
             $reminderEnabled     = $toFlag($data['reminderEnabled'] ?? $data['reminder_enabled'] ?? ($oldSettings['reminder_enabled'] ?? '1'));
@@ -75,6 +78,31 @@ function handle_admin_settings_or_audit(PDO $pdo, string $action, string $method
 
             if (empty($accountNo) || empty($accountName)) {
                 json_error('Số tài khoản và tên chủ tài khoản nhận cọc không được để trống.', 400, 'ERR_EMPTY_BANK_INFO');
+            }
+
+            $bankChanged = (
+                $bankName !== (string)($oldSettings['bank_name'] ?? 'MBBank') ||
+                $bankCode !== (string)($oldSettings['bank_code'] ?? 'MB') ||
+                preg_replace('/\s+/', '', $accountNo) !== preg_replace('/\s+/', '', (string)($oldSettings['bank_account'] ?? '0352313548')) ||
+                $accountName !== strtoupper((string)($oldSettings['bank_holder'] ?? 'NGUYEN QUANG VINH'))
+            );
+            if ($bankChanged) {
+                $confirmPwd = (string)($data['confirm_password'] ?? $data['confirmPassword'] ?? '');
+                if ($confirmPwd === '') {
+                    json_error('Vui lòng nhập lại mật khẩu Admin để xác nhận thay đổi tài khoản ngân hàng nhận cọc.', 403, 'ERR_REAUTH_REQUIRED');
+                }
+                $uStmt = $pdo->prepare("SELECT password_hash, totp_secret, totp_enabled FROM users WHERE id = ? LIMIT 1");
+                $uStmt->execute([(int)($admin['id'] ?? 0)]);
+                $adminUser = $uStmt->fetch(PDO::FETCH_ASSOC);
+                if (!$adminUser || !password_verify($confirmPwd, (string)($adminUser['password_hash'] ?? ''))) {
+                    json_error('Mật khẩu xác nhận không đúng. Không thể thay đổi tài khoản ngân hàng.', 403, 'ERR_REAUTH_FAILED');
+                }
+                if (!empty($adminUser['totp_enabled']) && !empty($adminUser['totp_secret'])) {
+                    $totpCode = trim((string)($data['totp_code'] ?? $data['totpCode'] ?? ''));
+                    if ($totpCode === '' || !function_exists('verify_totp_code') || !verify_totp_code((string)$adminUser['totp_secret'], $totpCode)) {
+                        json_error('Tài khoản Admin đã bật 2FA. Vui lòng nhập mã TOTP hợp lệ để đổi tài khoản ngân hàng.', 403, 'ERR_TOTP_REQUIRED');
+                    }
+                }
             }
 
             $tgEventsInput = is_array($data['telegramEvents'] ?? null) ? $data['telegramEvents'] : [];
@@ -114,6 +142,7 @@ function handle_admin_settings_or_audit(PDO $pdo, string $action, string $method
                 'matchmaking_require_approval'     => $matchRequireAppv,
                 'refund_full_hours'                => (string)$refundFullHours,
                 'refund_partial_hours'             => (string)$refundPartialHours,
+                'manager_refund_limit_vnd'         => (string)$managerRefundLimitVnd,
                 'auto_cancel_enabled'              => $autoCancelEnabled,
                 'reminder_enabled'                 => $reminderEnabled,
                 'reminder_hours_before'            => (string)$reminderHours,

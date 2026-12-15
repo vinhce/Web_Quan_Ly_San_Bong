@@ -1,7 +1,7 @@
 <?php
 // Trợ thủ đánh giá chính sách hủy & cron tự động nhả sân quá hạn cọc
 
-function evaluate_cancellation_policy(array $bookingRow, array $settings = []): array {
+function evaluate_cancellation_policy(array $bookingRow, array $settings = [], ?PDO $pdo = null): array {
     $bookingDate = trim((string)($bookingRow['booking_date'] ?? date('Y-m-d')));
     $slotTime = trim((string)($bookingRow['slot_time'] ?? ''));
     $startTime = '00:00';
@@ -31,34 +31,183 @@ function evaluate_cancellation_policy(array $bookingRow, array $settings = []): 
     }
     $paidBase = max($paidAmountCol, $inferredPaid);
 
+    $maintDetail = null;
+    if (!empty($bookingRow['maintenance_affected'])) {
+        $maintDetail = ['reason' => $bookingRow['maintenance_reason'] ?? 'Sân bảo trì'];
+    } elseif ($pdo !== null && function_exists('get_booking_maintenance_detail')) {
+        $maintDetail = get_booking_maintenance_detail($pdo, $bookingRow);
+    }
+
     if ($paidBase <= 0) {
-        $policy = 'unpaid_free_cancel';
+        $policy = ($maintDetail !== null) ? 'maintenance' : 'unpaid_free_cancel';
         $payStatus = 'Đã hủy';
         $refundAmount = 0;
+        $refundStatus = 'none';
+    } elseif ($maintDetail !== null) {
+        $policy = 'maintenance';
+        $payStatus = 'Chờ hoàn cọc 100%';
+        $refundAmount = $paidBase;
+        $refundStatus = 'pending';
     } elseif ($hoursBeforeMatch >= $refundFullHours) {
         $policy = 'refund_100';
-        $payStatus = 'Đã hoàn cọc 100%';
+        $payStatus = 'Chờ hoàn cọc 100%';
         $refundAmount = $paidBase;
+        $refundStatus = 'pending';
     } elseif ($hoursBeforeMatch >= $refundPartialHours) {
         $policy = 'forfeit_50';
-        $payStatus = 'Phạt 50% cọc';
+        $payStatus = 'Chờ hoàn cọc 50%';
         $refundAmount = (int)round($paidBase * 0.5);
+        $refundStatus = 'pending';
     } else {
         $policy = 'forfeit_100';
         $payStatus = 'Tịch thu cọc 30%';
         $refundAmount = 0;
+        $refundStatus = 'none';
     }
 
     return [
         'policy'               => $policy,
         'payment_status'       => $payStatus,
         'refund_amount'        => $refundAmount,
+        'refund_status'        => $refundStatus,
         'paid_base'            => $paidBase,
         'hours_before_match'   => $hoursBeforeMatch,
         'refund_full_hours'    => $refundFullHours,
         'refund_partial_hours' => $refundPartialHours,
         'match_start'          => $matchStartStr,
+        'maintenance_affected' => ($maintDetail !== null),
     ];
+}
+
+function refund_supported_banks(): array {
+    return [
+        'MB'         => ['code' => 'MB', 'name' => 'MBBank (Quân Đội)', 'aliases' => ['mb', 'mbbank', 'mb bank', 'quan doi']],
+        'VCB'        => ['code' => 'VCB', 'name' => 'Vietcombank', 'aliases' => ['vcb', 'vietcombank']],
+        'TCB'        => ['code' => 'TCB', 'name' => 'Techcombank', 'aliases' => ['tcb', 'techcombank']],
+        'BIDV'       => ['code' => 'BIDV', 'name' => 'BIDV', 'aliases' => ['bidv']],
+        'ICB'        => ['code' => 'ICB', 'name' => 'VietinBank', 'aliases' => ['icb', 'vietinbank', 'ctg']],
+        'ACB'        => ['code' => 'ACB', 'name' => 'ACB (Á Châu)', 'aliases' => ['acb']],
+        'VPB'        => ['code' => 'VPB', 'name' => 'VPBank', 'aliases' => ['vpb', 'vpbank']],
+        'TPB'        => ['code' => 'TPB', 'name' => 'TPBank', 'aliases' => ['tpb', 'tpbank']],
+        'STB'        => ['code' => 'STB', 'name' => 'Sacombank', 'aliases' => ['stb', 'sacombank']],
+        'HDB'        => ['code' => 'HDB', 'name' => 'HDBank', 'aliases' => ['hdb', 'hdbank']],
+        'VIB'        => ['code' => 'VIB', 'name' => 'VIB', 'aliases' => ['vib']],
+        'SHB'        => ['code' => 'SHB', 'name' => 'SHB', 'aliases' => ['shb']],
+        'MSB'        => ['code' => 'MSB', 'name' => 'MSB (Hàng Hải)', 'aliases' => ['msb']],
+        'OCB'        => ['code' => 'OCB', 'name' => 'OCB (Phương Đông)', 'aliases' => ['ocb']],
+        'VBA'        => ['code' => 'VBA', 'name' => 'Agribank', 'aliases' => ['vba', 'agribank']],
+        'EIB'        => ['code' => 'EIB', 'name' => 'Eximbank', 'aliases' => ['eib', 'eximbank']],
+        'LPB'        => ['code' => 'LPB', 'name' => 'LPBank', 'aliases' => ['lpb', 'lpbank', 'lienvietpostbank']],
+        'SEAB'       => ['code' => 'SEAB', 'name' => 'SeABank', 'aliases' => ['seab', 'seabank']],
+        'CAKE'       => ['code' => 'CAKE', 'name' => 'CAKE by VPBank', 'aliases' => ['cake']],
+        'TIMO'       => ['code' => 'TIMO', 'name' => 'Timo by BVBank', 'aliases' => ['timo']],
+    ];
+}
+
+function refund_resolve_vietqr_bank_id(string $bankName): string {
+    $clean = trim($bankName);
+    if ($clean === '') {
+        return '';
+    }
+    $lower = mb_strtolower($clean, 'UTF-8');
+    foreach (refund_supported_banks() as $code => $info) {
+        if (strcasecmp($clean, $code) === 0 || mb_strtolower($info['name'], 'UTF-8') === $lower) {
+            return $code;
+        }
+        foreach ($info['aliases'] as $alias) {
+            if ($lower === $alias || mb_strpos($lower, $alias) !== false) {
+                return $code;
+            }
+        }
+    }
+    return strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $clean));
+}
+
+function mask_refund_account_no(?string $accountNo): string {
+    $acc = preg_replace('/\s+/', '', trim((string)$accountNo));
+    if ($acc === '') {
+        return '';
+    }
+    $len = strlen($acc);
+    if ($len <= 4) {
+        return str_repeat('*', $len);
+    }
+    return str_repeat('*', $len - 4) . substr($acc, -4);
+}
+
+function normalize_and_validate_refund_payout(array $data): array {
+    $methodRaw = strtolower(trim((string)($data['refund_method'] ?? $data['refundMethod'] ?? '')));
+    $rawBank = sanitize_string((string)($data['refund_bank_name'] ?? $data['refundBankName'] ?? ''), 80);
+    $rawAcc  = preg_replace('/\s+/', '', trim((string)($data['refund_account_no'] ?? $data['refundAccountNo'] ?? '')));
+    $rawHolder = sanitize_string((string)($data['refund_account_name'] ?? $data['refundAccountName'] ?? ''), 100);
+
+    if ($methodRaw === 'cash' || mb_strtolower($rawBank, 'UTF-8') === 'tiền mặt tại quầy') {
+        return [
+            'ok'           => true,
+            'method'       => 'cash',
+            'bank_name'    => 'Tiền mặt tại quầy',
+            'account_no'   => null,
+            'account_name' => null,
+        ];
+    }
+
+    if ($rawBank === '') {
+        return [
+            'ok'       => false,
+            'message'  => 'Vui lòng chọn ngân hàng nhận hoàn cọc hoặc chọn Nhận lại tiền mặt tại quầy.',
+            'ref_code' => 'ERR_REFUND_BANK_REQUIRED',
+        ];
+    }
+    if (!preg_match('/^\d{6,20}$/', $rawAcc)) {
+        return [
+            'ok'       => false,
+            'message'  => 'Số tài khoản nhận hoàn cọc phải là chữ số, độ dài từ 6 đến 20 ký tự.',
+            'ref_code' => 'ERR_INVALID_REFUND_ACCOUNT',
+        ];
+    }
+    if (mb_strlen($rawHolder, 'UTF-8') < 2) {
+        return [
+            'ok'       => false,
+            'message'  => 'Vui lòng nhập họ tên chủ tài khoản nhận hoàn cọc.',
+            'ref_code' => 'ERR_REFUND_HOLDER_REQUIRED',
+        ];
+    }
+
+    return [
+        'ok'           => true,
+        'method'       => 'bank',
+        'bank_name'    => $rawBank,
+        'account_no'   => $rawAcc,
+        'account_name' => mb_strtoupper($rawHolder, 'UTF-8'),
+    ];
+}
+
+function refund_build_vietqr_url(?string $bankName, ?string $accountNo, ?string $accountName, int $amount, string $bookingCode): ?string {
+    $bank = trim((string)$bankName);
+    $acc  = preg_replace('/\s+/', '', trim((string)$accountNo));
+    if ($bank === '' || mb_strtolower($bank, 'UTF-8') === 'tiền mặt tại quầy' || $acc === '' || $amount <= 0) {
+        return null;
+    }
+    $bankId = refund_resolve_vietqr_bank_id($bank);
+    if ($bankId === '') {
+        return null;
+    }
+    $addInfo = 'HOAN COC ' . preg_replace('/[^A-Za-z0-9\-_]/', '', $bookingCode);
+    $url = 'https://img.vietqr.io/image/' . rawurlencode($bankId) . '-' . rawurlencode($acc) . '-compact2.png'
+        . '?amount=' . $amount
+        . '&addInfo=' . rawurlencode($addInfo);
+    $holder = trim((string)$accountName);
+    if ($holder !== '') {
+        $url .= '&accountName=' . rawurlencode($holder);
+    }
+    return $url;
+}
+
+function refund_has_columns(?PDO $pdo): bool {
+    if (!$pdo) {
+        return false;
+    }
+    return db_table_has_column($pdo, 'bookings', 'refund_status');
 }
 
 /**
@@ -95,7 +244,7 @@ function restore_booking_resources_on_cancel(PDO $pdo, array $booking, bool $rev
 
     if ($revokeAwardedPoints && $userId > 0 && $bookingId > 0 && !empty($booking['points_awarded']) && (int)$booking['points_awarded'] === 1) {
         try {
-            $awardedStmt = $pdo->prepare("SELECT COALESCE(SUM(delta), 0) FROM points_log WHERE booking_id = ? AND user_id = ? AND delta > 0 AND reason IN ('Tích điểm đặt sân', 'Tích điểm hoàn tất ca đá')");
+            $awardedStmt = $pdo->prepare("SELECT COALESCE(SUM(delta), 0) FROM points_log WHERE booking_id = ? AND user_id = ? AND delta > 0 AND reason IN ('Tích điểm đặt sân', 'Tích điểm tất toán đơn', 'Tích điểm hoàn tất ca đá')");
             $awardedStmt->execute([$bookingId, $userId]);
             $awardedPts = (int)$awardedStmt->fetchColumn();
             if ($awardedPts <= 0) {
@@ -114,7 +263,9 @@ function restore_booking_resources_on_cancel(PDO $pdo, array $booking, bool $rev
                         $pdo->prepare("UPDATE users SET points = GREATEST(0, IFNULL(points, 0) - ?) WHERE id = ?")->execute([$awardedPts, $userId]);
                     }
                     if (db_table_has_column($pdo, 'bookings', 'points_awarded')) {
-                        $pdo->prepare("UPDATE bookings SET points_awarded = 0 WHERE id = ?")->execute([$bookingId]);
+                        $hasPtsAmtCol = db_table_has_column($pdo, 'bookings', 'points_awarded_amount');
+                        $sqlResetPts = $hasPtsAmtCol ? "UPDATE bookings SET points_awarded = 0, points_awarded_amount = 0 WHERE id = ?" : "UPDATE bookings SET points_awarded = 0 WHERE id = ?";
+                        $pdo->prepare($sqlResetPts)->execute([$bookingId]);
                     }
                 }
             }
@@ -179,6 +330,7 @@ function run_auto_release_expired_bookings(?PDO $pdo, bool $force = false): arra
         }
 
         $releasedRows = [];
+        $underpaidReleasedRows = [];
         $codes = [];
 
         try {
@@ -201,6 +353,23 @@ function run_auto_release_expired_bookings(?PDO $pdo, bool $force = false): arra
             ");
             $selStmt->execute([$holdMinutes]);
             $expiredRows = $selStmt->fetchAll(PDO::FETCH_ASSOC);
+
+            $underpaidGraceMinutes = $holdMinutes + 30;
+            $selUnderStmt = $pdo->prepare("
+                SELECT *
+                FROM bookings
+                WHERE payment_status IN ('Chờ duyệt cọc', 'Chờ cọc 30%')
+                  AND status IN ('Đã xác nhận', 'Giữ chỗ')
+                  AND paid_amount > 0
+                  AND paid_amount < deposit_amount
+                  AND (
+                      (expires_at IS NOT NULL AND DATE_ADD(expires_at, INTERVAL 30 MINUTE) <= NOW())
+                      OR (expires_at IS NULL AND created_at <= DATE_SUB(NOW(), INTERVAL ? MINUTE))
+                  )
+                FOR UPDATE
+            ");
+            $selUnderStmt->execute([$underpaidGraceMinutes]);
+            $expiredUnderpaidRows = $selUnderStmt->fetchAll(PDO::FETCH_ASSOC);
 
             if (!empty($expiredRows)) {
                 $noteSuffix = " [Tự động hủy do quá hạn {$holdMinutes}p chưa đặt cọc]";
@@ -229,6 +398,30 @@ function run_auto_release_expired_bookings(?PDO $pdo, bool $force = false): arra
                 }
             }
 
+            if (!empty($expiredUnderpaidRows)) {
+                $hasCancelCol = db_table_has_column($pdo, 'bookings', 'cancel_policy_applied');
+                $hasRefundCols = function_exists('refund_has_columns') && refund_has_columns($pdo);
+                $updUnderSql = "
+                    UPDATE bookings
+                    SET status = 'Đã hủy',
+                        payment_status = 'Chờ hoàn cọc 100%',
+                        remaining_amount = 0,
+                        refund_amount = paid_amount,
+                        " . ($hasCancelCol ? "cancel_policy_applied = 'underpaid_expired'," : "") . "
+                        " . ($hasRefundCols ? "refund_status = 'pending', refund_requested_at = NOW()," : "") . "
+                        note = CONCAT(IFNULL(note, ''), ?)
+                    WHERE id = ?
+                ";
+                $updUnder = $pdo->prepare($updUnderSql);
+                foreach ($expiredUnderpaidRows as $uRow) {
+                    $uNote = " [Tự động hủy do chuyển thiếu cọc và quá hạn bù +30p - Chờ hoàn " . number_format((int)$uRow['paid_amount'], 0, ',', '.') . "đ]";
+                    $updUnder->execute([$uNote, (int)$uRow['id']]);
+                    $codes[] = $uRow['code'];
+                    $underpaidReleasedRows[] = $uRow;
+                    restore_booking_resources_on_cancel($pdo, $uRow, true);
+                }
+            }
+
             $pdo->commit();
         } catch (Exception $e) {
             if ($pdo->inTransaction()) {
@@ -243,7 +436,7 @@ function run_auto_release_expired_bookings(?PDO $pdo, bool $force = false): arra
             ];
         }
 
-        if (!empty($releasedRows)) {
+        if (!empty($releasedRows) || !empty($underpaidReleasedRows)) {
             $systemActor = ['id' => null, 'full_name' => 'Hệ thống (Cron)', 'role' => 'system'];
             foreach ($releasedRows as $row) {
                 write_audit_log(
@@ -263,6 +456,26 @@ function run_auto_release_expired_bookings(?PDO $pdo, bool $force = false): arra
                     (string)($row['slot_time'] ?? ''),
                     $systemActor,
                     (string)$row['code']
+                );
+            }
+            foreach ($underpaidReleasedRows as $uRow) {
+                write_audit_log(
+                    $pdo,
+                    'AUTO_CANCEL_UNDERPAID_EXPIRED',
+                    $uRow['code'],
+                    ($uRow['status'] ?? '') . ' (' . ($uRow['payment_status'] ?? '') . ')',
+                    "Chờ hoàn cọc 100% (" . number_format((int)$uRow['paid_amount'], 0, ',', '.') . "đ - Quá hạn bù tiền thiếu +30p)",
+                    $systemActor
+                );
+
+                trigger_waitlist_notification(
+                    $pdo,
+                    (string)$uRow['pitch_id'],
+                    (string)$uRow['booking_date'],
+                    (string)$uRow['slot_id'],
+                    (string)($uRow['slot_time'] ?? ''),
+                    $systemActor,
+                    (string)$uRow['code']
                 );
             }
         }

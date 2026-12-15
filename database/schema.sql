@@ -129,6 +129,7 @@ CREATE TABLE IF NOT EXISTS `bookings` (
     `discount_amount` INT NOT NULL DEFAULT 0,
     `total_price` INT NOT NULL DEFAULT 0,
     `deposit_amount` INT NOT NULL DEFAULT 0,
+    `deposit_rate` INT NOT NULL DEFAULT 30,
     `paid_amount` INT NOT NULL DEFAULT 0,
     `remaining_amount` INT NOT NULL DEFAULT 0,
     `status` VARCHAR(50) NOT NULL DEFAULT 'Đã xác nhận',
@@ -136,13 +137,25 @@ CREATE TABLE IF NOT EXISTS `bookings` (
     `payment_method` VARCHAR(50) NOT NULL DEFAULT 'VietQR Chuyển khoản',
     `cancel_policy_applied` VARCHAR(50) NULL DEFAULT NULL,
     `refund_amount` INT NOT NULL DEFAULT 0,
+    `refund_status` ENUM('none', 'pending', 'done') NOT NULL DEFAULT 'none',
+    `refund_bank_name` VARCHAR(80) NULL DEFAULT NULL,
+    `refund_account_no` VARCHAR(30) NULL DEFAULT NULL,
+    `refund_account_name` VARCHAR(100) NULL DEFAULT NULL,
+    `refund_requested_at` DATETIME NULL DEFAULT NULL,
+    `refund_done_at` DATETIME NULL DEFAULT NULL,
+    `refund_done_by` INT NULL DEFAULT NULL,
+    `refund_transfer_ref` VARCHAR(100) NULL DEFAULT NULL,
     `weeks_count` INT NOT NULL DEFAULT 1,
     `booking_mode` VARCHAR(20) NOT NULL DEFAULT 'single',
     `recurring_schedule_id` INT NULL DEFAULT NULL,
     `points_used` INT NOT NULL DEFAULT 0,
     `redeemed_bottles` INT NOT NULL DEFAULT 0,
     `points_awarded` TINYINT(1) NOT NULL DEFAULT 0,
+    `points_awarded_amount` INT NOT NULL DEFAULT 0,
     `gift_deducted` TINYINT(1) NOT NULL DEFAULT 0,
+    `maintenance_affected` TINYINT(1) NOT NULL DEFAULT 0,
+    `maintenance_reason` VARCHAR(255) NULL DEFAULT NULL,
+    `rescheduled_from_booking_id` INT NULL DEFAULT NULL,
     `privacy_consent_at` DATETIME NULL DEFAULT NULL,
     `note` TEXT NULL,
     `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -160,6 +173,8 @@ CREATE TABLE IF NOT EXISTS `bookings` (
     INDEX `idx_bookings_user_points` (`user_id`, `points_awarded`),
     INDEX `idx_bookings_date_status` (`booking_date`, `status`),
     INDEX `idx_bookings_pitch_date` (`pitch_id`, `booking_date`),
+    INDEX `idx_bookings_refund_status` (`refund_status`, `refund_requested_at`),
+    INDEX `idx_bookings_maintenance_affected` (`maintenance_affected`, `booking_date`),
     UNIQUE INDEX `uniq_booking_idempotency` (`idempotency_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -248,10 +263,13 @@ CREATE TABLE IF NOT EXISTS `bank_transactions` (
     `sepay_tx_id` VARCHAR(80) NULL DEFAULT NULL,
     `tx_fingerprint` VARCHAR(64) NOT NULL,
     `gateway` VARCHAR(50) NOT NULL DEFAULT 'SePay',
+    `raw_gateway_env` VARCHAR(20) NULL DEFAULT NULL,
+    `account_number` VARCHAR(50) NULL DEFAULT NULL,
     `reference_code` VARCHAR(100) NULL DEFAULT NULL,
     `transaction_content` TEXT NOT NULL,
     `detected_booking_code` VARCHAR(40) NULL DEFAULT NULL,
     `matched_booking_code` VARCHAR(40) NULL DEFAULT NULL,
+    `original_booking_code` VARCHAR(32) NULL DEFAULT NULL,
     `transfer_amount` INT NOT NULL DEFAULT 0,
     `expected_amount` INT NOT NULL DEFAULT 0,
     `discrepancy_amount` INT NOT NULL DEFAULT 0,
@@ -265,6 +283,8 @@ CREATE TABLE IF NOT EXISTS `bank_transactions` (
     `resolved_at` DATETIME NULL DEFAULT NULL,
     UNIQUE KEY `uniq_sepay_tx_id` (`sepay_tx_id`),
     UNIQUE KEY `uniq_tx_fingerprint` (`tx_fingerprint`),
+    INDEX `idx_bank_tx_env_status` (`raw_gateway_env`, `match_status`, `created_at`),
+    INDEX `idx_bank_tx_original_code` (`original_booking_code`),
     INDEX `idx_bank_tx_status` (`match_status`),
     INDEX `idx_bank_tx_code` (`detected_booking_code`),
     INDEX `idx_bank_tx_created` (`created_at`)
@@ -625,7 +645,8 @@ INSERT IGNORE INTO `settings` (`setting_key`, `setting_value`) VALUES
 ('tg_event_review', '1'),
 ('loyalty_points_per_10k', '1'),
 ('loyalty_bottle_cost_points', '100'),
-('privacy_policy_version', '1.0');
+('privacy_policy_version', '1.0'),
+('manager_refund_limit_vnd', '500000');
 
 -- ===============================================================
 -- 17. TÀI KHOẢN HỆ THỐNG KHÁCH LẺ (WALK-IN) & VIEW ADMIN AUDIT LOGS

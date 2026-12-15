@@ -12,6 +12,7 @@ window.isCurrentPhoneBlacklisted = window.isCurrentPhoneBlacklisted || false;
 window.preselectedSlotId = window.preselectedSlotId || '';
 window.bookingTurnstileToken = window.bookingTurnstileToken || '';
 let _bookingNoShowTimer = null;
+const _bookingNoShowCache = new Map();
 function setProceedBlocked(blocked) {
   isCurrentPhoneBlacklisted = blocked;
   const btn = document.getElementById('proceed-checkout-btn');
@@ -32,6 +33,15 @@ async function checkBookingPhoneNoShow(rawPhone) {
     return;
   }
   const db = window.SanBongApp?.SanBongDB || window.SanBongDB;
+  const curUser = db && typeof db.getUser === 'function' ? db.getUser() : null;
+  const isPortalOp = Boolean(curUser && ['admin', 'manager', 'staff'].includes(String(curUser.role || '').toLowerCase()));
+  if (!isPortalOp) {
+    // Endpoint check_phone_noshow chỉ trả dữ liệu cho nhân viên/quản lý; không gọi liên tục từ phía khách để tránh 429
+    setProceedBlocked(false);
+    warningEl.classList.add('hidden');
+    warningEl.textContent = '';
+    return;
+  }
   const localStats = db && typeof db.getPhoneNoShowAndDebt === 'function'
     ? db.getPhoneNoShowAndDebt(clean)
     : { noShowCount: 0 };
@@ -41,22 +51,33 @@ async function checkBookingPhoneNoShow(rawPhone) {
   if (_bookingNoShowTimer) clearTimeout(_bookingNoShowTimer);
   _bookingNoShowTimer = setTimeout(async () => {
     try {
-      const apiPath = window.SanBongHelpers?.getRelativePath
-        ? window.SanBongHelpers.getRelativePath(`api/bookings.php?action=check_phone_noshow&phone=${encodeURIComponent(clean)}`)
-        : `/api/bookings.php?action=check_phone_noshow&phone=${encodeURIComponent(clean)}`;
-      const res = await fetch(apiPath);
-      if (res.ok) {
-        const json = await res.json();
-        if (json && json.success && json.data) {
-          if (json.restricted || json.data.restricted) {
-            isBlacklisted = Boolean(json.data.isBlacklisted);
-            adminNote = '';
-            noShowCount = 0;
-          } else {
-            noShowCount = Math.max(noShowCount, Number(json.data.noShowCount ?? json.data.no_show_count ?? 0));
-            isBlacklisted = Boolean(json.data.isBlacklisted);
-            adminNote = String(json.data.adminNote || '');
+      const cached = _bookingNoShowCache.get(clean);
+      const nowMs = Date.now();
+      let payloadData = null;
+      if (cached && (nowMs - cached.ts) < 300000) {
+        payloadData = cached.data;
+      } else {
+        const apiPath = window.SanBongHelpers?.getRelativePath
+          ? window.SanBongHelpers.getRelativePath(`api/bookings.php?action=check_phone_noshow&phone=${encodeURIComponent(clean)}`)
+          : `/api/bookings.php?action=check_phone_noshow&phone=${encodeURIComponent(clean)}`;
+        const res = await fetch(apiPath);
+        if (res.ok) {
+          const json = await res.json();
+          if (json && json.success && json.data) {
+            payloadData = json.data;
+            _bookingNoShowCache.set(clean, { ts: nowMs, data: payloadData });
           }
+        }
+      }
+      if (payloadData) {
+        if (payloadData.restricted) {
+          isBlacklisted = Boolean(payloadData.isBlacklisted);
+          adminNote = '';
+          noShowCount = 0;
+        } else {
+          noShowCount = Math.max(noShowCount, Number(payloadData.noShowCount ?? payloadData.no_show_count ?? 0));
+          isBlacklisted = Boolean(payloadData.isBlacklisted);
+          adminNote = String(payloadData.adminNote || '');
         }
       }
     } catch (e) {}
@@ -119,34 +140,55 @@ function selectQuickDate(iso) {
   updateBillSummary();
 }
 let serverBookedSlotsCache = {};
+const _bookedSlotsInFlight = {};
+const _bookedSlotsFetchedAt = {};
 async function fetchServerBookedSlots(pitchId, dateStr, force = false) {
   if (!pitchId || !dateStr) return { bookedList: [], maintenanceWindows: [] };
   const key = `${pitchId}__${dateStr}`;
-  try {
-    if (window.SanBongApp?.SanBongAPI?.fetchBookedSlots) {
-      const entry = await window.SanBongApp.SanBongAPI.fetchBookedSlots(pitchId, dateStr, force);
-      if (entry) {
-        serverBookedSlotsCache[key] = entry;
-        return entry;
-      }
-    } else {
-      const getRel = window.SanBongApp?.getRelativePath || (p => '/' + p.replace(/^\//, ''));
-      const url = getRel(`api/bookings.php?action=booked_slots&pitch_id=${encodeURIComponent(pitchId)}&date=${encodeURIComponent(dateStr)}`);
-      const res = await fetch(url, { cache: 'no-store', credentials: 'same-origin' });
-      if (res.ok) {
-        const json = await res.json();
-        if (json && json.success) {
-          const entry = {
-            bookedList: Array.isArray(json.data) ? json.data : [],
-            maintenanceWindows: Array.isArray(json.maintenanceWindows) ? json.maintenanceWindows : []
-          };
+  const now = Date.now();
+  if (!force && serverBookedSlotsCache[key] && (now - (_bookedSlotsFetchedAt[key] || 0)) < 2500) {
+    return serverBookedSlotsCache[key];
+  }
+  if (!force && _bookedSlotsInFlight[key]) {
+    return _bookedSlotsInFlight[key];
+  }
+
+  const reqPromise = (async () => {
+    try {
+      if (window.SanBongApp?.SanBongAPI?.fetchBookedSlots) {
+        const entry = await window.SanBongApp.SanBongAPI.fetchBookedSlots(pitchId, dateStr, force);
+        if (entry) {
           serverBookedSlotsCache[key] = entry;
+          _bookedSlotsFetchedAt[key] = Date.now();
           return entry;
         }
+      } else {
+        const getRel = window.SanBongApp?.getRelativePath || (p => '/' + p.replace(/^\//, ''));
+        const url = getRel(`api/bookings.php?action=booked_slots&pitch_id=${encodeURIComponent(pitchId)}&date=${encodeURIComponent(dateStr)}`);
+        const res = await fetch(url, { cache: 'no-store', credentials: 'same-origin' });
+        if (res.ok) {
+          const json = await res.json();
+          if (json && json.success) {
+            const entry = {
+              bookedList: Array.isArray(json.data) ? json.data : [],
+              maintenanceWindows: Array.isArray(json.maintenanceWindows) ? json.maintenanceWindows : []
+            };
+            serverBookedSlotsCache[key] = entry;
+            _bookedSlotsFetchedAt[key] = Date.now();
+            return entry;
+          }
+        }
       }
-    }
-  } catch (e) {}
-  return serverBookedSlotsCache[key] || { bookedList: [], maintenanceWindows: [] };
+    } catch (e) {}
+    return serverBookedSlotsCache[key] || { bookedList: [], maintenanceWindows: [] };
+  })();
+
+  _bookedSlotsInFlight[key] = reqPromise;
+  try {
+    return await reqPromise;
+  } finally {
+    delete _bookedSlotsInFlight[key];
+  }
 }
 
 function renderSlots(skipServerFetch = false) {
@@ -340,14 +382,25 @@ function renderSlots(skipServerFetch = false) {
     }
 
     let clickAttr = '';
-    if (isPast || isPlaying || isMaint || isOverlappingSelected) {
-      clickAttr = '';
+    let isSoftDisabled = false;
+    if (isPast) {
+      isSoftDisabled = true;
+      clickAttr = `onclick="window.SanBongApp?.showToast ? window.SanBongApp.showToast('Khung giờ này đã qua, vui lòng chọn khung giờ khác.', 'warning', 3000) : null"`;
+    } else if (isPlaying) {
+      isSoftDisabled = true;
+      clickAttr = `onclick="window.SanBongApp?.showToast ? window.SanBongApp.showToast('Khung giờ này đang diễn ra.', 'warning', 3000) : null"`;
+    } else if (isMaint) {
+      isSoftDisabled = true;
+      clickAttr = `onclick="window.SanBongApp?.showToast ? window.SanBongApp.showToast('Sân đang bảo trì trong khung giờ này.', 'warning', 3000) : null"`;
+    } else if (isOverlappingSelected) {
+      isSoftDisabled = true;
+      clickAttr = `onclick="window.SanBongApp?.showToast ? window.SanBongApp.showToast('Khung giờ này trùng với ca đang chọn.', 'warning', 3000) : null"`;
     } else if (isBooked && isDeposited) {
       if (isOwner) {
         clickAttr = `onclick="window.SanBongApp?.showToast ? window.SanBongApp.showToast('Bạn đã đặt cọc thành công khung giờ này!', 'success', 3000) : null"`;
       } else {
-        // Đã có người cọc thành công: Khóa cứng, không mở modal danh sách chờ (không ấy được)
-        clickAttr = '';
+        isSoftDisabled = true;
+        clickAttr = `onclick="window.SanBongApp?.showToast ? window.SanBongApp.showToast('Khung giờ này đã có người đặt cọc.', 'error', 3000) : null"`;
       }
     } else if (isBooked) {
       // Chỉ khi chưa cọc (đang giữ chỗ) và ca chưa qua giờ thì mới mở danh sách chờ
@@ -355,9 +408,8 @@ function renderSlots(skipServerFetch = false) {
     } else {
       clickAttr = `onclick="selectSlot(this.getAttribute('data-slot-id'))"`;
     }
-    const isDisabledBtn = !clickAttr;
     return `
-      <button type="button" data-slot-id="${safeId}" data-slot-time="${safeTime}" ${clickAttr} ${isDisabledBtn ? 'disabled' : ''} class="slot-chip w-full p-3 rounded-xl text-center flex flex-col justify-between ${chipCls}" title="${chipTitle}">
+      <button type="button" data-slot-id="${safeId}" data-slot-time="${safeTime}" ${clickAttr} ${isSoftDisabled ? 'aria-disabled="true"' : ''} class="slot-chip w-full p-3 rounded-xl text-center flex flex-col justify-between ${chipCls}" title="${chipTitle}">
         <div class="text-xs sm:text-sm font-extrabold">${safeTime}</div>
         <div class="mt-1">${statusBadge}</div>
       </button>
@@ -1137,6 +1189,10 @@ async function proceedToCheckout() {
   }
 
   if (missingFields.length > 0) {
+    const singleMsg = 'Vui lòng hoàn thiện: ' + missingFields.join(', ') + '.';
+    if (window.SanBongApp?.showToast) {
+      window.SanBongApp.showToast(singleMsg, 'warning', 4500);
+    }
     if (firstInvalidEl) {
       firstInvalidEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
       if (typeof firstInvalidEl.focus === 'function') {
@@ -1168,6 +1224,13 @@ async function proceedToCheckout() {
   }
 
   const prevHoldCode = sessionStorage.getItem('sb_active_hold_code');
+  if (prevHoldCode) {
+    const okReplace = window.confirm(`Bạn đang có đơn giữ chỗ #${prevHoldCode} chưa thanh toán. Đặt đơn mới sẽ hủy giữ chỗ đơn cũ. Bạn có muốn tiếp tục?`);
+    if (!okReplace) {
+      resetProceedState();
+      return;
+    }
+  }
   if (prevHoldCode && window.SanBongApp?.SanBongAPI?.requestJSON) {
     sessionStorage.removeItem('sb_active_hold_code');
     try {
@@ -1300,7 +1363,10 @@ async function proceedToCheckout() {
   if (checkoutBtn) {
     checkoutBtn.textContent = 'Đang chuyển sang thanh toán...';
   }
-  window.location.href = window.SanBongApp?.getRelativePath ? window.SanBongApp.getRelativePath('checkout') : '/checkout';
+  const targetCheckoutPath = bookingDraft.serverCreatedCode
+    ? `checkout?code=${encodeURIComponent(bookingDraft.serverCreatedCode)}`
+    : 'checkout';
+  window.location.href = window.SanBongApp?.getRelativePath ? window.SanBongApp.getRelativePath(targetCheckoutPath) : ('/' + targetCheckoutPath);
 }
 
 window.openWaitlistPrompt = function(slotId, slotTime) {

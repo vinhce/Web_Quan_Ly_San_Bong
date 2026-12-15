@@ -405,6 +405,75 @@ function ensureQaTestDataCleanupSchema(PDO $pdo, bool $force = false): void {
     }
 }
 
+function ensurePendingRefundWorkflowSchema(PDO $pdo, bool $force = false): void {
+    $v27Marker = dirname(__DIR__) . '/logs/.schema_v27_pending_refund_ready';
+    if (!$force && is_file($v27Marker)) {
+        return;
+    }
+    if ($pdo->inTransaction()) {
+        return;
+    }
+    try {
+        ensureColumnExists($pdo, 'bookings', 'refund_status', "ENUM('none','pending','done') NOT NULL DEFAULT 'none' AFTER `refund_amount`");
+        ensureColumnExists($pdo, 'bookings', 'refund_bank_name', 'VARCHAR(80) NULL DEFAULT NULL AFTER `refund_status`');
+        ensureColumnExists($pdo, 'bookings', 'refund_account_no', 'VARCHAR(30) NULL DEFAULT NULL AFTER `refund_bank_name`');
+        ensureColumnExists($pdo, 'bookings', 'refund_account_name', 'VARCHAR(100) NULL DEFAULT NULL AFTER `refund_account_no`');
+        ensureColumnExists($pdo, 'bookings', 'refund_requested_at', 'DATETIME NULL DEFAULT NULL AFTER `refund_account_name`');
+        ensureColumnExists($pdo, 'bookings', 'refund_done_at', 'DATETIME NULL DEFAULT NULL AFTER `refund_requested_at`');
+        ensureColumnExists($pdo, 'bookings', 'refund_done_by', 'INT NULL DEFAULT NULL AFTER `refund_done_at`');
+        ensureColumnExists($pdo, 'bookings', 'refund_transfer_ref', 'VARCHAR(100) NULL DEFAULT NULL AFTER `refund_done_by`');
+        ensureIndexExists($pdo, 'bookings', 'idx_bookings_refund_status', '`refund_status`, `refund_requested_at`');
+
+        $pdo->exec("INSERT IGNORE INTO `settings` (`setting_key`, `setting_value`) VALUES ('manager_refund_limit_vnd', '500000')");
+        $pdo->exec("UPDATE `bookings` SET `refund_status` = 'done' WHERE `refund_status` = 'none' AND `payment_status` LIKE 'Đã hoàn cọc%'");
+
+        $logDir = dirname($v27Marker);
+        if (!is_dir($logDir)) {
+            @mkdir($logDir, 0755, true);
+        }
+        @file_put_contents($v27Marker, date('c'));
+    } catch (Throwable $e) {
+        error_log("[SCHEMA V27 PENDING REFUND ERROR] " . $e->getMessage());
+    }
+}
+
+function ensurePaymentAndMaintenanceHardeningSchema(PDO $pdo) {
+    $markerFile = dirname(__DIR__) . '/logs/.schema_v28_payment_maint_ready';
+    if (file_exists($markerFile)) {
+        return;
+    }
+    try {
+        ensureColumnExists($pdo, 'bookings', 'deposit_rate', 'INT NOT NULL DEFAULT 30 AFTER `deposit_amount`');
+        ensureColumnExists($pdo, 'bookings', 'points_awarded_amount', 'INT NOT NULL DEFAULT 0 AFTER `points_awarded`');
+        ensureColumnExists($pdo, 'bookings', 'maintenance_affected', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER `gift_deducted`');
+        ensureColumnExists($pdo, 'bookings', 'maintenance_reason', 'VARCHAR(255) NULL DEFAULT NULL AFTER `maintenance_affected`');
+        ensureColumnExists($pdo, 'bookings', 'rescheduled_from_booking_id', 'INT NULL DEFAULT NULL AFTER `maintenance_reason`');
+        ensureIndexExists($pdo, 'bookings', 'idx_bookings_maintenance_affected', 'INDEX `idx_bookings_maintenance_affected` (`maintenance_affected`, `booking_date`)');
+
+        ensureColumnExists($pdo, 'bank_transactions', 'raw_gateway_env', 'VARCHAR(20) NULL DEFAULT NULL AFTER `gateway`');
+        ensureColumnExists($pdo, 'bank_transactions', 'account_number', 'VARCHAR(50) NULL DEFAULT NULL AFTER `raw_gateway_env`');
+        ensureColumnExists($pdo, 'bank_transactions', 'original_booking_code', 'VARCHAR(32) NULL DEFAULT NULL AFTER `matched_booking_code`');
+        ensureIndexExists($pdo, 'bank_transactions', 'idx_bank_tx_env_status', 'INDEX `idx_bank_tx_env_status` (`raw_gateway_env`, `match_status`, `created_at`)');
+        ensureIndexExists($pdo, 'bank_transactions', 'idx_bank_tx_original_code', 'INDEX `idx_bank_tx_original_code` (`original_booking_code`)');
+
+        $pdo->exec("
+            UPDATE `bookings`
+            SET `points_awarded_amount` = LEAST(`paid_amount`, `total_price`)
+            WHERE `points_awarded` = 1
+              AND `points_awarded_amount` = 0
+              AND `paid_amount` > 0
+        ");
+
+        $logsDir = dirname($markerFile);
+        if (!is_dir($logsDir)) {
+            @mkdir($logsDir, 0755, true);
+        }
+        @file_put_contents($markerFile, date('c'));
+    } catch (Throwable $e) {
+        error_log("[SCHEMA V28 PAYMENT/MAINT ERROR] " . $e->getMessage());
+    }
+}
+
 function ensureSchemaInitialized(PDO $pdo) {
     ensurePasswordResetsTable($pdo);
     ensureBookingIdempotencySchema($pdo);
@@ -413,6 +482,8 @@ function ensureSchemaInitialized(PDO $pdo) {
     ensureFixedPricingAndPaymentSplitSchema($pdo);
     ensureVoucherAndReviewDataFixSchema($pdo);
     ensureQaTestDataCleanupSchema($pdo);
+    ensurePendingRefundWorkflowSchema($pdo);
+    ensurePaymentAndMaintenanceHardeningSchema($pdo);
     $markerFile = dirname(__DIR__) . '/logs/.schema_v18_full_sync_ready';
     if (is_file($markerFile)) {
         return;
@@ -622,7 +693,7 @@ WHERE b.user_id IS NOT NULL",
             "UPDATE `bookings` SET `paid_amount` = `total_price` WHERE `payment_status` IN ('Đã thanh toán đủ', 'Đã thanh toán 100%') AND `paid_amount` = 0",
             "UPDATE `bookings` SET `paid_amount` = `deposit_amount` WHERE `payment_status` = 'Đã cọc 30%' AND `paid_amount` = 0",
             "UPDATE `bookings` SET `original_price` = `total_price` WHERE `original_price` = 0 AND `total_price` > 0",
-            "UPDATE `bookings` SET `status` = 'Đã hủy' WHERE `payment_status` IN ('Đã hủy', 'Tịch thu cọc 30%', 'Đã hoàn cọc 100%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc') AND (`status` IS NULL OR `status` = '' OR `status` = 'Đã xác nhận')",
+            "UPDATE `bookings` SET `status` = 'Đã hủy' WHERE `payment_status` IN ('Đã hủy', 'Tịch thu cọc 30%', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc') AND (`status` IS NULL OR `status` = '' OR `status` = 'Đã xác nhận')",
             "UPDATE `vouchers` SET `required_tier` = 'vip,regular' WHERE `code` = 'VIPGOLD' AND `required_tier` IS NULL",
             "UPDATE `vouchers` SET `max_per_user` = 1 WHERE `code` IN ('WELCOME10', 'SINHVIEN30K') AND (`max_per_user` IS NULL OR `max_per_user` = 0)",
             "UPDATE `vouchers` SET `max_per_user` = 1 WHERE `max_per_user` IS NULL OR `max_per_user` = 0",

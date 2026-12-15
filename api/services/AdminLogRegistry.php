@@ -53,9 +53,14 @@ final class AdminLogRegistry
         'WEBHOOK_UNDERPAID'             => ['label' => 'Giao dịch ngân hàng chuyển thiếu', 'category' => 'XH', 'data_group' => 'Tiền & đặt cọc'],
         'WEBHOOK_OVERPAID'              => ['label' => 'Giao dịch ngân hàng chuyển thừa', 'category' => 'CB', 'data_group' => 'Tiền & đặt cọc'],
         'WEBHOOK_UNMATCHED'             => ['label' => 'Giao dịch ngân hàng không khớp đơn', 'category' => 'CB', 'data_group' => 'Tiền & đặt cọc'],
+        'WEBHOOK_MAINTENANCE_REFUND'    => ['label' => 'Webhook sân bảo trì - chờ hoàn 100%', 'category' => 'CB', 'data_group' => 'Tiền & đặt cọc'],
         'CONFIRM_DEPOSIT'               => ['label' => 'Xác nhận đặt cọc', 'category' => 'TD', 'data_group' => 'Tiền & đặt cọc'],
         'APPROVE_DEPOSIT'               => ['label' => 'Duyệt đặt cọc', 'category' => 'TD', 'data_group' => 'Tiền & đặt cọc'],
         'REJECT_DEPOSIT'                => ['label' => 'Từ chối đặt cọc', 'category' => 'XH', 'data_group' => 'Tiền & đặt cọc'],
+        'REFUND_DONE'                   => ['label' => 'Xác nhận đã hoàn cọc', 'category' => 'XH', 'data_group' => 'Tiền & đặt cọc'],
+        'REFUND_UPDATE'                 => ['label' => 'Sửa thông tin hoàn cọc', 'category' => 'CN', 'data_group' => 'Tiền & đặt cọc'],
+        'REFUND_CANCEL'                 => ['label' => 'Hủy yêu cầu hoàn cọc', 'category' => 'XH', 'data_group' => 'Tiền & đặt cọc'],
+        'REFUND_OVERDUE_REMIND'         => ['label' => 'Nhắc hoàn cọc quá 24h', 'category' => 'TT', 'data_group' => 'Tiền & đặt cọc'],
         'EXPENSE_ADD'                   => ['label' => 'Thêm khoản chi', 'category' => 'XH', 'data_group' => 'Tiền & đặt cọc'],
         'EXPENSE_UPDATE'                => ['label' => 'Cập nhật khoản chi', 'category' => 'CN', 'data_group' => 'Tiền & đặt cọc'],
         'EXPENSE_DELETE'                => ['label' => 'Xóa khoản chi', 'category' => 'XH', 'data_group' => 'Tiền & đặt cọc'],
@@ -95,6 +100,7 @@ final class AdminLogRegistry
         'RESTORE_BOOKING'               => ['label' => 'Khôi phục đơn', 'category' => 'TD', 'data_group' => 'Sân & Lịch đặt'],
         'NOSHOW_RELEASE_SLOT'           => ['label' => 'Nhả sân khách vắng', 'category' => 'CB', 'data_group' => 'Sân & Lịch đặt'],
         'TRANSFER_PITCH'                => ['label' => 'Chuyển sân đặt', 'category' => 'CN', 'data_group' => 'Sân & Lịch đặt'],
+        'RESCHEDULE_BOOKING'            => ['label' => 'Dời lịch bảo lưu cọc', 'category' => 'CN', 'data_group' => 'Sân & Lịch đặt'],
         'ADD_SERVICE'                   => ['label' => 'Thêm dịch vụ vào đơn', 'category' => 'TD', 'data_group' => 'Sân & Lịch đặt'],
         'ADD_OVERTIME'                  => ['label' => 'Thêm giờ đá', 'category' => 'TD', 'data_group' => 'Sân & Lịch đặt'],
         'BOOKING_BATCH_OP'              => ['label' => 'Thao tác hàng loạt đơn đặt sân', 'category' => 'CN', 'data_group' => 'Sân & Lịch đặt'],
@@ -122,7 +128,9 @@ final class AdminLogRegistry
         'INVENTORY_RESTOCK'             => ['label' => 'Nhập thêm hàng tồn', 'category' => 'TD', 'data_group' => 'Sân & Lịch đặt'],
         'MAINTENANCE_ADD'               => ['label' => 'Thêm lịch bảo trì', 'category' => 'TD', 'data_group' => 'Sân & Lịch đặt'],
         'MAINTENANCE_UPDATE'            => ['label' => 'Cập nhật lịch bảo trì', 'category' => 'CN', 'data_group' => 'Sân & Lịch đặt'],
+        'MAINTENANCE_AUTO_CANCEL_HOLD'  => ['label' => 'Tự động hủy giữ chỗ do bảo trì', 'category' => 'TT', 'data_group' => 'Sân & Lịch đặt'],
         'AUTO_CANCEL_EXPIRED'           => ['label' => 'Tự động hủy đơn quá hạn', 'category' => 'TT', 'data_group' => 'Sân & Lịch đặt'],
+        'AUTO_CANCEL_UNDERPAID_EXPIRED' => ['label' => 'Tự động hủy đơn chuyển thiếu quá hạn', 'category' => 'TT', 'data_group' => 'Sân & Lịch đặt'],
         'AUTO_CLOSE_PAST_BOOKINGS'      => ['label' => 'Tự động đóng đơn quá ngày', 'category' => 'TT', 'data_group' => 'Sân & Lịch đặt'],
         'AUTO_NOSHOW_15M'               => ['label' => 'Tự động xử lý khách vắng mặt (quá 15p)', 'category' => 'TT', 'data_group' => 'Sân & Lịch đặt'],
         'AUTO_NOSHOW_15M_UNPAID'        => ['label' => 'Tự động hủy đơn chưa cọc quá giờ đá', 'category' => 'TT', 'data_group' => 'Sân & Lịch đặt'],
@@ -155,6 +163,7 @@ final class AdminLogRegistry
         'AUDIT_REVIEW'                  => ['label' => 'Hậu kiểm nhật ký quản trị', 'category' => 'TD', 'data_group' => 'Nhân sự & Bảo mật'],
         'EXPORT_CSV'                    => ['label' => 'Xuất dữ liệu CSV', 'category' => 'CB', 'data_group' => 'Nhân sự & Bảo mật'],
         'SENSITIVE_DATA_ACCESS'         => ['label' => 'Truy cập dữ liệu nhạy cảm', 'category' => 'CB', 'data_group' => 'Nhân sự & Bảo mật'],
+        'REFUND_ACCOUNT_VIEW'           => ['label' => 'Truy cập STK hoàn cọc', 'category' => 'CB', 'data_group' => 'Nhân sự & Bảo mật'],
     ];
 
     public const FIELDS = [
@@ -179,6 +188,10 @@ final class AdminLogRegistry
         'waitlist_hold_minutes'            => ['label' => 'Thời gian giữ chỗ chờ', 'format' => 'minutes'],
         'refund_full_hours'                => ['label' => 'Mốc hoàn cọc 100%', 'format' => 'hours'],
         'refund_partial_hours'             => ['label' => 'Mốc hoàn cọc một phần', 'format' => 'hours'],
+        'manager_refund_limit_vnd'         => ['label' => 'Hạn mức hoàn cọc Manager', 'format' => 'currency'],
+        'refund_transfer_ref'              => ['label' => 'Mã giao dịch hoàn cọc', 'format' => 'text'],
+        'refund_status'                    => ['label' => 'Trạng thái hoàn cọc', 'format' => 'text'],
+        'refund_bank_name'                 => ['label' => 'Ngân hàng hoàn cọc', 'format' => 'text'],
         'auto_cancel_enabled'              => ['label' => 'Tự động hủy đơn quá hạn', 'format' => 'boolean'],
         'reminder_enabled'                 => ['label' => 'Bật nhắc lịch', 'format' => 'boolean'],
         'reminder_hours_before'            => ['label' => 'Nhắc trước trận', 'format' => 'hours'],
@@ -780,6 +793,7 @@ final class AdminLogRegistry
                 mb_stripos($oldStr, 'Đã cọc') !== false
                 || mb_stripos($oldStr, 'Đã thanh toán') !== false
                 || mb_stripos($newStr, 'Đã hoàn cọc') !== false
+                || mb_stripos($newStr, 'Chờ hoàn cọc') !== false
                 || mb_stripos($newStr, 'Tịch thu cọc') !== false
                 || mb_stripos($newStr, 'Bảo lưu cọc') !== false
                 || mb_stripos($newStr, 'Phạt 50% cọc') !== false

@@ -104,6 +104,8 @@ function report_compute_period_core(PDO $pdo, string $fromDate, string $toDate, 
     $totalBookingsCount      = count($bookingsRows);
     $completedBookingsCount  = 0;
     $cancelledBookingsCount  = 0;
+    $pendingRefundAmount     = 0;
+    $pendingRefundCount      = 0;
     $uncollectedRevenue      = 0;
     $uncollectedUpcoming     = 0;
     $uncollectedOverdue      = 0;
@@ -139,6 +141,10 @@ function report_compute_period_core(PDO $pdo, string $fromDate, string $toDate, 
         $depAmt    = max(0, (int)($row['deposit_amount'] ?? 0));
 
         $eval = finance_evaluate_booking_row($row);
+        if (!empty($eval['isPendingRefund'])) {
+            $pendingRefundCount++;
+            $pendingRefundAmount += (int)($eval['pendingRefundAmount'] ?? 0);
+        }
         if ($eval['isCancelled']) {
             $cancelledBookingsCount++;
         }
@@ -163,10 +169,11 @@ function report_compute_period_core(PDO $pdo, string $fromDate, string $toDate, 
         $isDepositConfirmed    = $eval['isDepositConfirmed'];
         $isCompleted           = $eval['isCompleted'];
 
-        // Kiểm tra lệch cọc so với 30% (hoặc 60% gói tháng) để liệt kê trong mục đối soát
+        // Kiểm tra lệch cọc theo deposit_rate lưu trên từng đơn (fallback 30% / 60% gói tháng)
         if ($isMatchCounted && $includeDetails && $orderPitchRecognized > 0) {
+            $rowDepRate = (int)($row['deposit_rate'] ?? 0);
             $isMonthly = ((int)($row['weeks_count'] ?? 1) > 1) || (mb_stripos($payStatus, '60%') !== false) || (mb_stripos($noteStr, 'Gói') !== false);
-            $expectedRate = $isMonthly ? 0.60 : 0.30;
+            $expectedRate = ($rowDepRate > 0) ? ($rowDepRate / 100.0) : ($isMonthly ? 0.60 : 0.30);
             $expectedDep  = (int)round($totPrice * $expectedRate);
             $expectedDepPitch = (int)round($orderPitchRecognized * $expectedRate);
             $diffTot = abs($depAmt - $expectedDep);
@@ -426,6 +433,8 @@ function report_compute_period_core(PDO $pdo, string $fromDate, string $toDate, 
         'totalBookings'           => $totalBookingsCount,
         'completedBookings'       => $completedBookingsCount,
         'cancelledBookings'       => $cancelledBookingsCount,
+        'pendingRefundAmount'     => $pendingRefundAmount,
+        'pendingRefundCount'      => $pendingRefundCount,
         'byType'                  => $byType,
         'byPitch'                 => array_values($byPitchMap),
         'dailyRevenue'            => array_values($dailyMap),
@@ -502,27 +511,42 @@ function handle_admin_finance_reports(string $action, string $method, PDO $pdo, 
     }
 
     // === ĐỐI SOÁT ĐỘC LẬP 3 NGUỒN ===
-    // (a) Giao dịch ngân hàng đã khớp (bank_transactions) vs tiền chuyển khoản trong báo cáo
+    // (a) Giao dịch ngân hàng đã khớp (bank_transactions) theo cùng trục ngày đá (booking_date) vs chuyển khoản báo cáo
     $bankTotal = 0;
     $bankTxCount = 0;
     $bankUnmatchedCount = 0;
+    $bankOverpaidCount = 0;
+    $bankOverpaidAmount = 0;
     $bankSourceAvailable = true;
     try {
-        $bkWhere = ["match_status IN ('matched', 'resolved')"];
+        $bkWhere = ["bt.match_status IN ('matched', 'overpaid', 'resolved')"];
         $bkParams = [];
-        if ($fromDate !== '') {
-            $bkWhere[] = "DATE(COALESCE(transaction_date, created_at)) >= ?";
-            $bkParams[] = $fromDate;
+        if ($fromDate !== '' || $toDate !== '') {
+            if ($fromDate !== '') {
+                $bkWhere[] = "COALESCE(b.booking_date, DATE(COALESCE(bt.transaction_date, bt.created_at))) >= ?";
+                $bkParams[] = $fromDate;
+            }
+            if ($toDate !== '') {
+                $bkWhere[] = "COALESCE(b.booking_date, DATE(COALESCE(bt.transaction_date, bt.created_at))) <= ?";
+                $bkParams[] = $toDate;
+            }
         }
-        if ($toDate !== '') {
-            $bkWhere[] = "DATE(COALESCE(transaction_date, created_at)) <= ?";
-            $bkParams[] = $toDate;
-        }
-        $bkStmt = $pdo->prepare("SELECT COALESCE(SUM(transfer_amount), 0) AS total_amt, COUNT(*) AS cnt FROM bank_transactions WHERE " . implode(' AND ', $bkWhere));
+        $bkWhere[] = "(b.id IS NULL OR (b.status NOT IN ('Đã hủy', 'Khách chưa đến') AND b.payment_status NOT IN ('Đã hủy', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%')))";
+        $bkStmt = $pdo->prepare("
+            SELECT COALESCE(SUM(bt.transfer_amount), 0) AS total_amt,
+                   COUNT(*) AS cnt,
+                   SUM(CASE WHEN bt.match_status = 'overpaid' THEN 1 ELSE 0 END) AS overpaid_cnt,
+                   COALESCE(SUM(CASE WHEN bt.match_status = 'overpaid' THEN GREATEST(0, bt.discrepancy_amount) ELSE 0 END), 0) AS overpaid_amt
+            FROM bank_transactions bt
+            LEFT JOIN bookings b ON b.code = bt.matched_booking_code
+            WHERE " . implode(' AND ', $bkWhere)
+        );
         $bkStmt->execute($bkParams);
         $bkRow = $bkStmt->fetch();
         $bankTotal = (int)($bkRow['total_amt'] ?? 0);
         $bankTxCount = (int)($bkRow['cnt'] ?? 0);
+        $bankOverpaidCount = (int)($bkRow['overpaid_cnt'] ?? 0);
+        $bankOverpaidAmount = (int)($bkRow['overpaid_amt'] ?? 0);
 
         $umWhere = ["match_status IN ('unmatched', 'underpaid', 'overpaid')"];
         $umParams = [];
@@ -551,6 +575,8 @@ function handle_admin_finance_reports(string $action, string $method, PDO $pdo, 
         'absDiff'        => abs($bankDiff),
         'txCount'        => $bankTxCount,
         'unmatchedCount' => $bankUnmatchedCount,
+        'overpaidCount'  => $bankOverpaidCount,
+        'overpaidAmount' => $bankOverpaidAmount,
         'available'      => $bankSourceAvailable,
         'isMatched'      => ($bankSourceAvailable && $bankDiff === 0)
     ];
@@ -685,6 +711,7 @@ function handle_admin_finance_reports(string $action, string $method, PDO $pdo, 
                 ['Chưa thu (Đã đá chưa tất toán)', $core['uncollectedOverdue']],
                 ['Tổng chi phí vận hành', $core['totalExpenses']],
                 ['Lợi nhuận (Đã thu - Chi phí)', $core['netProfit']],
+                ['Tiền đang chờ hoàn cọc (trong kỳ)', $core['pendingRefundAmount']],
                 ['Cọc đã thu', $core['depositRevenue']],
                 ['Tiền sân còn lại đã thu', $core['remainingRevenue']],
                 ['Dịch vụ & nước (gồm quầy)', $core['servicesRevenue']],
@@ -719,6 +746,7 @@ function handle_admin_finance_reports(string $action, string $method, PDO $pdo, 
         fputcsv($out, ['Chưa thu - Đã đá chưa tất toán', $core['uncollectedOverdue']]);
         fputcsv($out, ['Tổng chi phí vận hành trong kỳ', $core['totalExpenses']]);
         fputcsv($out, ['Lợi nhuận (Đã thu - Chi phí)', $core['netProfit']]);
+        fputcsv($out, ['Tiền đang chờ hoàn cọc (trong kỳ)', $core['pendingRefundAmount']]);
         fputcsv($out, ['Tiền cọc đã thu', $core['depositRevenue']]);
         fputcsv($out, ['Tiền sân còn lại đã thu', $core['remainingRevenue']]);
         fputcsv($out, ['Doanh thu nước & dịch vụ (gồm bán lẻ quầy)', $core['servicesRevenue']]);
@@ -773,6 +801,18 @@ function handle_admin_finance_reports(string $action, string $method, PDO $pdo, 
     $byType['7']  = $byType['p7'];
     $byType['11'] = $byType['p11'];
 
+    $pendingRefundAllAmount = $core['pendingRefundAmount'];
+    $pendingRefundAllCount = $core['pendingRefundCount'];
+    try {
+        if (db_table_has_column($pdo, 'bookings', 'refund_status')) {
+            $prAll = $pdo->query("SELECT COUNT(*) AS cnt, COALESCE(SUM(refund_amount), 0) AS amt FROM bookings WHERE refund_status = 'pending'")->fetch(PDO::FETCH_ASSOC);
+            if ($prAll) {
+                $pendingRefundAllCount = (int)($prAll['cnt'] ?? 0);
+                $pendingRefundAllAmount = (int)($prAll['amt'] ?? 0);
+            }
+        }
+    } catch (Throwable $prex) {}
+
     $summary = [
         'recognizedRevenue'       => $core['recognizedRevenue'],
         'totalRevenue'            => $core['recognizedRevenue'],
@@ -780,6 +820,10 @@ function handle_admin_finance_reports(string $action, string $method, PDO $pdo, 
         'uncollectedRevenue'      => $core['uncollectedRevenue'],
         'uncollectedUpcoming'     => $core['uncollectedUpcoming'],
         'uncollectedOverdue'      => $core['uncollectedOverdue'],
+        'pendingRefundAmount'     => $core['pendingRefundAmount'],
+        'pendingRefundCount'      => $core['pendingRefundCount'],
+        'pendingRefundAllAmount'  => $pendingRefundAllAmount,
+        'pendingRefundAllCount'   => $pendingRefundAllCount,
         'pitchRecognizedRevenue'  => $core['pitchRecognizedRevenue'],
         'pitchCollectedRevenue'   => $core['pitchCollectedRevenue'],
         'totalExpenses'           => $core['totalExpenses'],

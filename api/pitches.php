@@ -1,12 +1,16 @@
 <?php
 
 require_once __DIR__ . '/security_helper.php';
+require_once __DIR__ . '/services/pitch_links.php';
 
 secure_session_start();
 $pdo = getDBConnection();
 
 $type = isset($_GET['type']) ? (int)$_GET['type'] : null;
 $includeHidden = !empty($_GET['include_hidden']) && is_portal_operator(get_authenticated_user($pdo));
+if (session_status() === PHP_SESSION_ACTIVE) {
+    session_write_close();
+}
 
 try {
     if ($type && in_array($type, [5, 7, 11])) {
@@ -88,7 +92,7 @@ try {
                 SELECT DISTINCT b.pitch_id, b.slot_id
                 FROM bookings b
                 WHERE b.status NOT IN ('Đã hủy', 'Khách chưa đến')
-                  AND b.payment_status NOT IN ('Đã hủy', 'Tịch thu cọc 30%', 'Đã hoàn cọc 100%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc')
+                  AND b.payment_status NOT IN ('Đã hủy', 'Tịch thu cọc 30%', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc')
                   AND (
                     b.paid_amount > 0
                     OR b.status IN ('Đã xác nhận', 'Đang đá', 'Hoàn thành', 'completed', 'Đã đá - chưa tất toán')
@@ -106,7 +110,10 @@ try {
             ");
             $bkAvailStmt->execute([$availableOn, $availableOn, $availableOn]);
             foreach ($bkAvailStmt->fetchAll(PDO::FETCH_ASSOC) as $bkRow) {
-                $bookedByPitch[(string)$bkRow['pitch_id']][(string)$bkRow['slot_id']] = true;
+                $bkSlotId = (string)$bkRow['slot_id'];
+                foreach (get_conflicting_pitch_ids((string)$bkRow['pitch_id']) as $conflictPid) {
+                    $bookedByPitch[$conflictPid][$bkSlotId] = true;
+                }
             }
         } catch (PDOException $bex) {}
 
@@ -115,7 +122,9 @@ try {
             $mtDateStmt = $pdo->prepare("SELECT pitch_id, start_time, end_time FROM pitch_maintenance WHERE status IN ('scheduled', 'in_progress') AND ? BETWEEN start_date AND end_date");
             $mtDateStmt->execute([$availableOn]);
             foreach ($mtDateStmt->fetchAll(PDO::FETCH_ASSOC) as $mRow) {
-                $maintByPitch[(string)$mRow['pitch_id']][] = $mRow;
+                foreach (get_conflicting_pitch_ids((string)$mRow['pitch_id']) as $conflictPid) {
+                    $maintByPitch[$conflictPid][] = $mRow;
+                }
             }
         } catch (PDOException $mex3) {}
 

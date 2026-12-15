@@ -98,7 +98,7 @@ function handleLogout() {
         tier: isAdmin ? 'Quản trị viên' : (isManager ? 'Quản lý sân' : (isStaff ? 'Nhân viên trực sân' : (currentUser.tier || 'Hội viên'))),
         points: Number(currentUser.points) || 0
       };
-      const userSubline = (isStaff || isManager) ? escapeHTML(user.tier) : `${escapeHTML(user.tier)} • ${user.points}đ`;
+      const userSubline = (isStaff || isManager) ? escapeHTML(user.tier) : `${escapeHTML(user.tier)} • ${user.points} điểm`;
 
       authSectionHtml = `
       <div class="flex items-center gap-2 sm:gap-3 shrink-0">
@@ -219,20 +219,21 @@ function handleLogout() {
 
         <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
           ${authSectionHtml}
-          <button type="button" id="mobile-nav-toggle-btn" aria-label="Mở menu điều hướng" aria-expanded="false" onclick="(function(btn){var m=document.getElementById('mobile-nav-drawer');if(!m)return;var open=m.classList.toggle('hidden');btn.setAttribute('aria-expanded',String(!open));})(this)" class="lg:hidden w-11 h-11 rounded-lg border border-[#E2E8F0] flex items-center justify-center text-[#334155] hover:bg-[#ECFDF3] hover:text-[#15803D] transition-colors shrink-0">
+          <button type="button" id="mobile-nav-toggle-btn" aria-label="Mở menu điều hướng" aria-expanded="false" onclick="(function(btn){var m=document.getElementById('mobile-nav-drawer');var tpl=document.getElementById('mobile-nav-drawer-tpl');if(!m)return;var isHidden=m.classList.contains('hidden');if(isHidden){if(tpl&&!m.childElementCount)m.innerHTML=tpl.innerHTML;m.classList.remove('hidden');btn.setAttribute('aria-expanded','true');}else{m.classList.add('hidden');m.innerHTML='';btn.setAttribute('aria-expanded','false');}})(this)" class="lg:hidden w-11 h-11 rounded-lg border border-[#E2E8F0] flex items-center justify-center text-[#334155] hover:bg-[#ECFDF3] hover:text-[#15803D] transition-colors shrink-0">
             <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
           </button>
         </div>
       </div>
 
-      <nav id="mobile-nav-drawer" aria-label="Điều hướng di động" class="hidden lg:hidden border-t border-[#E2E8F0] bg-white px-3 py-2.5 space-y-1 shadow-md">
+      <nav id="mobile-nav-drawer" aria-label="Điều hướng di động" class="hidden lg:hidden border-t border-[#E2E8F0] bg-white px-3 py-2.5 space-y-1 shadow-md"></nav>
+      <template id="mobile-nav-drawer-tpl">
         ${mobileNavHtml}
         ${!currentUser ? `
         <div class="sm:hidden pt-2 mt-2 border-t border-[#E2E8F0] grid grid-cols-2 gap-2">
           <a href="${getRelativePath('login')}" class="min-h-[44px] rounded-lg flex items-center justify-center text-xs font-bold text-[#15803D] border border-[#15803D] hover:bg-[#ECFDF3] hover:text-[#166534] transition-all">Đăng nhập</a>
           <a href="${getRelativePath('login')}?tab=register" class="min-h-[44px] rounded-lg flex items-center justify-center text-xs font-bold bg-[#15803D] text-white hover:bg-[#166534] shadow-sm transition-all">Đăng ký</a>
         </div>` : ''}
-      </nav>
+      </template>
     </header>`;
   }
 
@@ -307,9 +308,10 @@ function handleLogout() {
       <!-- FLOATING QUICK ACTIONS (ZALO & HOTLINE) -->
       ${(() => {
         const p = (typeof window !== 'undefined' && window.location && window.location.pathname) ? window.location.pathname.toLowerCase() : '';
-        if (/(?:\/|^)(booking|checkout|login|forgot-password)(?:\.html|\/|$)/.test(p)) return '';
+        if (/(?:\/|^)(booking|checkout|success|login|forgot-password)(?:\.html|\/|$)/.test(p)) return '';
+        const hideOnMobile = /(?:\/|^)(fields|history)(?:\.html|\/|$)/.test(p);
         return `
-      <div id="sb-floating-contact" class="fixed right-3 sm:right-5 bottom-16 sm:bottom-6 z-40 flex flex-col gap-2.5 pointer-events-auto transition-opacity duration-200">
+      <div id="sb-floating-contact" class="${hideOnMobile ? 'hidden sm:flex' : 'flex'} fixed right-3 sm:right-5 bottom-16 sm:bottom-6 z-40 flex-col gap-2.5 pointer-events-auto transition-opacity duration-200">
         <a href="https://zalo.me/0352313548" target="_blank" rel="noopener noreferrer" class="zalo-floating-btn w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-[#0068FF] text-white flex items-center justify-center font-bold text-[11px] sm:text-xs" aria-label="Chat Zalo hỗ trợ 24/7" title="Chat Zalo hỗ trợ 24/7">
           <span class="zalo-pulse-ring" aria-hidden="true"></span>
           <span class="zalo-pulse-wave" aria-hidden="true"></span>
@@ -321,6 +323,7 @@ function handleLogout() {
           <span class="hotline-icon-inner relative z-10 flex items-center justify-center">
             <svg aria-hidden="true" class="w-5 h-5 text-white fill-current drop-shadow-sm" viewBox="0 0 24 24"><path d="M6.62 10.79a15.053 15.053 0 006.59 6.59l2.2-2.2a1 1 0 011.02-.24c1.12.37 2.33.57 3.57.57a1 1 0 011 1V20a1 1 0 01-1 1A17 17 0 013 4a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.45.57 3.57a1 1 0 01-.25 1.02l-2.2 2.2z"/></svg>
           </span>
+          <span class="sr-only">Gọi Hotline 0352 313 548</span>
         </a>
       </div>`;
       })()}
@@ -753,6 +756,9 @@ Hệ thống áp dụng các biện pháp mã hóa đường truyền HTTPS/TLS,
           const rHero = heroBtn ? heroBtn.getBoundingClientRect() : null;
           const vouchersList = winW < 640 ? document.getElementById('vouchers-list') : null;
           const rV = vouchersList ? vouchersList.getBoundingClientRect() : null;
+          const footerEl = document.querySelector('#app-footer footer, footer');
+          const rFooter = footerEl ? footerEl.getBoundingClientRect() : null;
+          const matchesGrid = document.getElementById('matches-grid');
           const docEl = document.documentElement;
           const docScrollH = docEl ? docEl.scrollHeight : 0;
 
@@ -764,6 +770,18 @@ Hệ thống áp dụng các biện pháp mã hóa đường truyền HTTPS/TLS,
             if (rV.top <= rFab.bottom + pad && rV.bottom >= rFab.top - pad) {
               shouldHide = true;
             }
+          }
+          if (!shouldHide && matchesGrid && winW < 1024) {
+            const matchCards = matchesGrid.querySelectorAll('.ui-card, article, button, a');
+            for (let i = 0; i < matchCards.length; i++) {
+              if (overlapsRect(matchCards[i].getBoundingClientRect())) {
+                shouldHide = true;
+                break;
+              }
+            }
+          }
+          if (!shouldHide && rFooter && winW < 1024 && overlapsRect(rFooter)) {
+            shouldHide = true;
           }
           if (!shouldHide && docScrollH > winH + 120) {
             if (winH + scrollY >= docScrollH - 80) {
@@ -782,6 +800,10 @@ Hệ thống áp dụng các biện pháp mã hóa đường truyền HTTPS/TLS,
         window._sbSyncFabVisibility = scheduleSyncFab;
         window.addEventListener('scroll', scheduleSyncFab, { passive: true });
         window.addEventListener('resize', scheduleSyncFab, { passive: true });
+        window.addEventListener('load', scheduleSyncFab, { passive: true });
+        setTimeout(scheduleSyncFab, 80);
+        setTimeout(scheduleSyncFab, 450);
+        setTimeout(scheduleSyncFab, 1100);
       } catch (e) {}
     });
   }

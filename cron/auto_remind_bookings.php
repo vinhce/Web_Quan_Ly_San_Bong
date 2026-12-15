@@ -45,8 +45,15 @@ if (!$lockFp || !@flock($lockFp, LOCK_EX | LOCK_NB)) {
     exit(0);
 }
 
+$isDryRun = ($isCli && in_array('--dry-run', $argv ?? [], true))
+    || (!empty($_GET['dry_run']) && (string)$_GET['dry_run'] === '1');
+
 $pdo = getDBConnection(false);
-$result = check_and_send_match_reminders($pdo);
+$result = $isDryRun ? ['success' => true, 'dry_run' => true, 'reminded_count' => 0] : check_and_send_match_reminders($pdo);
+$refundResult = check_and_remind_overdue_pending_refunds($pdo, $isDryRun);
+if (is_array($result)) {
+    $result['pending_refund_reminders'] = $refundResult;
+}
 
 @flock($lockFp, LOCK_UN);
 @fclose($lockFp);

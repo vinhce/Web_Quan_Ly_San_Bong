@@ -521,6 +521,20 @@ function sanitize_string($str, $maxLength = 255) {
 }
 
 /**
+ * Sanitize plain-text user input (e.g. booking notes) without stripping literal '<', '>', or '[...]' characters.
+ * Output MUST always be HTML-escaped on render.
+ */
+function sanitize_plain_text($str, int $maxLength = 1000): string {
+    if ($str === null) return '';
+    $clean = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', (string)$str);
+    $clean = trim($clean === null ? (string)$str : $clean);
+    if (mb_strlen($clean, 'UTF-8') > $maxLength) {
+        $clean = mb_substr($clean, 0, $maxLength, 'UTF-8');
+    }
+    return $clean;
+}
+
+/**
  * Validate raw full name before stripping HTML tags so script/tag payloads are rejected with ERR_INVALID_NAME_CHARS.
  */
 function validate_clean_full_name(?string $rawInput, int $maxLength = 60, string $lengthErrorMsg = 'Họ và tên phải từ 2 đến 60 ký tự.'): string {

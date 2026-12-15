@@ -304,6 +304,10 @@ select.input-field.text-xs {
   max-width: 64rem;
 }
 
+.sb-breadcrumb-container--login {
+  max-width: 68rem;
+}
+
 .sb-breadcrumb-container--medium {
   max-width: 56rem;
 }
@@ -420,13 +424,11 @@ select.input-field.text-xs {
     min-width: 0;
   }
 
-  .sb-breadcrumb[data-crumb-count="4"] .sb-breadcrumb-mid,
-  .sb-breadcrumb[data-crumb-count="5"] .sb-breadcrumb-mid {
+  .sb-breadcrumb[data-crumb-count="4"] .sb-breadcrumb-mid {
     flex-shrink: 0;
   }
 
-  .sb-breadcrumb[data-crumb-count="4"] .sb-breadcrumb-mid .sb-breadcrumb-text,
-  .sb-breadcrumb[data-crumb-count="5"] .sb-breadcrumb-mid .sb-breadcrumb-text {
+  .sb-breadcrumb[data-crumb-count="4"] .sb-breadcrumb-mid .sb-breadcrumb-text {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -435,13 +437,21 @@ select.input-field.text-xs {
     white-space: nowrap;
   }
 
-  .sb-breadcrumb[data-crumb-count="4"] .sb-breadcrumb-mid .sb-breadcrumb-link::after,
-  .sb-breadcrumb[data-crumb-count="5"] .sb-breadcrumb-mid .sb-breadcrumb-link::after {
+  .sb-breadcrumb[data-crumb-count="4"] .sb-breadcrumb-mid .sb-breadcrumb-link::after {
     content: "\2026";
     display: inline-block;
     padding: 0 0.125rem;
     font-weight: 700;
     color: #334155;
+  }
+
+  .sb-breadcrumb[data-crumb-count="5"] .sb-breadcrumb-mid:not(:nth-last-child(2)) {
+    display: none;
+  }
+
+  .sb-breadcrumb[data-crumb-count="5"] .sb-breadcrumb-mid:nth-last-child(2) {
+    flex-shrink: 1;
+    min-width: 0;
   }
 }
 
@@ -449,6 +459,28 @@ select.input-field.text-xs {
   opacity: 0 !important;
   visibility: hidden !important;
   pointer-events: none !important;
+}
+
+@media (max-width: 640px) {
+  body {
+    padding-bottom: 92px;
+  }
+  #sb-floating-contact {
+    right: 0.5rem !important;
+    bottom: 0.625rem !important;
+    gap: 0.375rem !important;
+  }
+  #sb-floating-contact .zalo-floating-btn,
+  #sb-floating-contact .hotline-floating-btn {
+    width: 2rem !important;
+    height: 2rem !important;
+    font-size: 10px !important;
+    opacity: 0.88;
+  }
+  #sb-floating-contact .zalo-pulse-ring,
+  #sb-floating-contact .zalo-pulse-wave {
+    display: none !important;
+  }
 }
 
 /* ==========================================================================
@@ -526,4 +558,21 @@ select.input-field.text-xs {
 
 #app-footer {
   min-height: 320px;
+}
+
+#booking-pitch-select {
+  padding-left: 0.625rem;
+  padding-right: 2rem;
+  text-overflow: ellipsis;
+}
+
+.sb-detail-pitch-hero {
+  aspect-ratio: 15 / 8;
+}
+
+@media (min-width: 1024px) {
+  .sb-detail-pitch-hero {
+    aspect-ratio: auto;
+    min-height: 380px;
+  }
 }

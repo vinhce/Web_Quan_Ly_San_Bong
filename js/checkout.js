@@ -2,6 +2,8 @@
 let currentDraft = null;
 let generatedBookingCode = '';
 let sepayPollTimer = null;
+let sepayInitTimer = null;
+let isSepayPollInFlight = false;
 let isPaymentAlreadyConfirmed = false;
 let redeemedBottles = 0;
 let activeHoldMinutes = 15;
@@ -191,6 +193,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     backBtn._boundRelease = true;
     backBtn.addEventListener('click', async (e) => {
       e.preventDefault();
+      if (!isPaymentAlreadyConfirmed && !window.confirm('Quay lại chỉnh sửa sẽ hủy giữ chỗ đơn hiện tại. Bạn có muốn tiếp tục?')) {
+        return;
+      }
       if (sepayPollTimer) clearInterval(sepayPollTimer);
       if (countdownTimer) clearInterval(countdownTimer);
       const restoreObj = buildRestoreDraftFromCurrent(currentDraft);
@@ -333,14 +338,8 @@ async function createInitialBookingRecord() {
 
     const qrImg = document.getElementById('sepay-qr-img');
     const qrLoading = document.getElementById('sepay-qr-loading');
-    if (qrImg) {
-      const bank = db.getBankInfo();
-      const sepayBank = bank.bankCode || 'MB';
-      const sepayAcc = bank.accountNumber || bank.accountNo || '0352313548';
-      const sepayAmt = (!isNaN(srvDeposit) && srvDeposit > 0) ? srvDeposit : 0;
-      const qrUrl = `https://qr.sepay.vn/img?bank=${encodeURIComponent(sepayBank)}&acc=${encodeURIComponent(sepayAcc)}&template=compact&amount=${sepayAmt}&des=${encodeURIComponent(generatedBookingCode)}`;
-      qrImg.src = qrUrl;
-      if (qrLoading) qrLoading.classList.add('hidden');
+    if (qrImg && qrLoading && !qrImg.getAttribute('src')) {
+      qrLoading.classList.remove('hidden');
     }
 
     try {
@@ -634,7 +633,13 @@ function renderCheckoutDetails(shouldLoadQR = true) {
           qrLoading.innerHTML = '<span class="text-amber-700 font-semibold w-full whitespace-normal text-center px-2">Không tải được ảnh QR. Vui lòng chuyển khoản thủ công theo STK bên cạnh.</span>';
         }
       };
-      qrImg.src = qrUrl;
+      if (qrImg.getAttribute('src') !== qrUrl) {
+        qrImg.src = qrUrl;
+      }
+      if (qrImg.complete && qrImg.naturalWidth > 0) {
+        qrImg.classList.remove('hidden');
+        if (qrLoading) qrLoading.classList.add('hidden');
+      }
     }
   }
 
@@ -678,6 +683,13 @@ function renderCheckoutDetails(shouldLoadQR = true) {
 
   const chkDepPct = document.getElementById('checkout-deposit-pct');
   if (chkDepPct) chkDepPct.textContent = String(depPct);
+
+  const rewardPtsEl = document.getElementById('checkout-reward-points-text');
+  if (rewardPtsEl) {
+    const ptsPer10k = Math.max(1, Number(sysCfg2?.loyaltyPointsPer10k || 1));
+    const expectedRewardPts = Math.max(1, Math.floor(Math.max(0, Number(displayDeposit) || 0) / 10000) * ptsPer10k);
+    rewardPtsEl.textContent = `+${expectedRewardPts} điểm thưởng`;
+  }
 
   const chkRemNote = document.getElementById('checkout-remaining-note');
   if (chkRemNote) {
@@ -752,36 +764,99 @@ function renderCheckoutDetails(shouldLoadQR = true) {
   }
 }
 
-function startSePayAutoListener(bookingCode) {
-  if (sepayPollTimer) clearInterval(sepayPollTimer);
+function stopSePayAutoListener() {
+  if (sepayInitTimer) {
+    clearTimeout(sepayInitTimer);
+    sepayInitTimer = null;
+  }
+  if (sepayPollTimer) {
+    clearInterval(sepayPollTimer);
+    sepayPollTimer = null;
+  }
+  isSepayPollInFlight = false;
+}
 
-  sepayPollTimer = setInterval(async () => {
+function startSePayAutoListener(bookingCode) {
+  stopSePayAutoListener();
+
+  const runPoll = async () => {
     if (isPaymentAlreadyConfirmed) {
-      clearInterval(sepayPollTimer);
+      stopSePayAutoListener();
       return;
     }
+    if (isSepayPollInFlight) return;
+    isSepayPollInFlight = true;
 
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const abortTimer = controller ? setTimeout(() => controller.abort(), 8000) : null;
     try {
       const response = await fetch(getCheckPaymentUrl(bookingCode), {
         cache: 'no-store',
-        credentials: 'same-origin'
+        credentials: 'same-origin',
+        signal: controller ? controller.signal : undefined
       });
+      if (response.status === 401 || response.status === 403) {
+        stopSePayAutoListener();
+        const textEl = document.getElementById('payment-status-text');
+        if (textEl) {
+          textEl.textContent = 'Phiên đăng nhập đã hết hạn hoặc thay đổi — nếu bạn đã chuyển khoản, hãy đăng nhập lại và kiểm tra mục Lịch sử đặt sân.';
+        }
+        return;
+      }
       if (response.ok) {
         const result = await response.json();
         if (result && result.paid === true) {
           isPaymentAlreadyConfirmed = true;
-          clearInterval(sepayPollTimer);
+          stopSePayAutoListener();
           handleSePayPaymentSuccess(result);
+        } else if (result && result.underpaid === true) {
+          handleSePayUnderpaid(result);
         } else if (result && result.expired === true) {
+          stopSePayAutoListener();
           handleExpiredCheckout(bookingCode, result.message);
         }
       }
     } catch (e) {
+    } finally {
+      if (abortTimer) clearTimeout(abortTimer);
+      isSepayPollInFlight = false;
     }
-  }, 2500);
+  };
+
+  sepayInitTimer = setTimeout(() => {
+    sepayInitTimer = null;
+    runPoll();
+  }, 600);
+  sepayPollTimer = setInterval(runPoll, 2500);
+}
+
+function handleSePayUnderpaid(result) {
+  const badge = document.getElementById('payment-status-badge');
+  const text = document.getElementById('payment-status-text');
+  const paidAmt = Math.max(0, Number(result?.paidAmount || 0));
+  const expAmt = Math.max(0, Number(result?.expectedAmount || 0));
+  const missingAmt = Math.max(0, Number(result?.remainingDeposit ?? (expAmt - paidAmt)));
+  const fmt = window.SanBongApp?.formatVND || (n => Number(n || 0).toLocaleString('vi-VN') + 'đ');
+  const esc = window.SanBongApp?.escapeHTML || (s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])));
+
+  if (badge) {
+    badge.className = 'p-3 rounded-xl bg-amber-50 border-2 border-amber-400 text-amber-900 text-xs font-semibold flex items-start justify-center md:justify-start gap-2 shadow-sm';
+  }
+  if (text) {
+    const overduePrefix = result?.holdOverdue ? '⏰ <strong>Đã quá 15 phút giữ chỗ — </strong>' : '⚠️ ';
+    const codeLabel = esc(generatedBookingCode || result?.code || '');
+    text.innerHTML = `${overduePrefix}<strong>Chuyển thiếu tiền cọc!</strong> Đã nhận <strong>${esc(fmt(paidAmt))}</strong> / <strong>${esc(fmt(expAmt))}</strong>. Vui lòng chuyển bù thêm <strong class="text-rose-700">${esc(fmt(missingAmt))}</strong> với đúng nội dung <code>${codeLabel}</code> để hệ thống tự duyệt ngay.`;
+  }
+  if (result?.holdOverdue && countdownTimer) {
+    clearInterval(countdownTimer);
+    countdownTimer = null;
+    const timerEl = document.getElementById('countdown-timer');
+    if (timerEl) timerEl.textContent = '00:00';
+  }
 }
 
 function handleSePayPaymentSuccess(result) {
+  window._lastConfirmedPaymentStatus = String(result?.payment_status || '');
   const badge = document.getElementById('payment-status-badge');
   const text = document.getElementById('payment-status-text');
 
@@ -828,13 +903,26 @@ function startCountdown(seconds) {
       countdownTimer = null;
       if (sepayPollTimer) clearInterval(sepayPollTimer);
       timerEl.textContent = '00:00';
-      sessionStorage.removeItem('sb_booking_draft');
-      try {
-        localStorage.removeItem('sb_hold_expire_' + generatedBookingCode);
-      } catch (e) {}
-      localStorage.removeItem(holdKey);
-      if (window.SanBongApp?.showToast) { window.SanBongApp.showToast(`Khung giờ giữ chỗ ${activeHoldMinutes} phút đã hết hạn! Vui lòng thao tác lại.`, 'error', 3500); }
-      window.location.href = window.SanBongApp?.getRelativePath ? window.SanBongApp.getRelativePath('booking') : '/booking';
+      (async () => {
+        try {
+          if (generatedBookingCode && !isPaymentAlreadyConfirmed) {
+            const finalRes = await fetch(getCheckPaymentUrl(generatedBookingCode), { cache: 'no-store', credentials: 'same-origin' });
+            if (finalRes.ok) {
+              const finalJson = await finalRes.json().catch(() => null);
+              if (finalJson && finalJson.paid === true) {
+                isPaymentAlreadyConfirmed = true;
+                handleSePayPaymentSuccess(finalJson);
+                return;
+              }
+            }
+          }
+        } catch (e) {}
+        sessionStorage.removeItem('sb_booking_draft');
+        try { localStorage.removeItem('sb_hold_expire_' + generatedBookingCode); } catch (e) {}
+        localStorage.removeItem(holdKey);
+        if (window.SanBongApp?.showToast) { window.SanBongApp.showToast(`Khung giờ giữ chỗ ${activeHoldMinutes} phút đã hết hạn! Vui lòng thao tác lại.`, 'error', 3500); }
+        window.location.href = window.SanBongApp?.getRelativePath ? window.SanBongApp.getRelativePath('booking') : '/booking';
+      })();
       return;
     }
 
@@ -861,7 +949,7 @@ function setupLoyaltyWaterRedemption() {
     return;
   }
 
-  const userPoints = typeof user.points === 'number' ? user.points : 0;
+  const userPoints = Math.max(0, Number(user.points) || 0);
   const bottleCost = Math.max(1, Number(window.SanBongApp?.SanBongDB?.getSystemConfig?.()?.loyaltyBottleCostPoints || db?.getSystemConfig?.()?.loyaltyBottleCostPoints) || 100);
   const maxBottles = Math.floor(userPoints / bottleCost);
   redeemedBottles = Math.max(0, Math.min(20, Number(currentDraft?.redeemedBottles ?? redeemedBottles ?? 0)));
@@ -889,7 +977,11 @@ function setupLoyaltyWaterRedemption() {
 function copyText(elementId) {
   const el = document.getElementById(elementId);
   if (!el) return;
-  const text = el.innerText ? el.innerText.trim() : '';
+  let text = el.innerText ? el.innerText.trim() : '';
+  if (elementId === 'bank-amount') {
+    const rawDigits = text.replace(/[^\d]/g, '');
+    if (rawDigits) text = rawDigits;
+  }
   if (navigator.clipboard) {
     navigator.clipboard.writeText(text).then(() => {
       if (window.SanBongApp?.showToast) {
@@ -924,7 +1016,7 @@ async function confirmPayment(isAuto = false) {
     }
   }
 
-  if (sepayPollTimer) clearInterval(sepayPollTimer);
+  stopSePayAutoListener();
 
   const btn = document.getElementById('confirm-payment-btn');
 
@@ -944,6 +1036,18 @@ async function confirmPayment(isAuto = false) {
         if (result && result.paid === true) {
           isPaymentAlreadyConfirmed = true;
           handleSePayPaymentSuccess(result);
+          return;
+        }
+        if (result && result.underpaid === true) {
+          handleSePayUnderpaid(result);
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = '✓ Tôi đã chuyển khoản thành công';
+          }
+          startSePayAutoListener(generatedBookingCode);
+          if (window.SanBongApp?.showToast) {
+            window.SanBongApp.showToast(result.message || 'Bạn đã chuyển thiếu tiền cọc. Vui lòng chuyển bù phần còn thiếu!', 'warning', 5000);
+          }
           return;
         }
         if (result && result.expired === true) {
@@ -989,7 +1093,7 @@ async function confirmPayment(isAuto = false) {
   const weeks = Math.max(1, parseInt(currentDraft?.weeksCount, 10) || 1);
   const sysRate = Number(window._checkoutServerBooking?.depositRate || db?.getSystemConfig?.()?.depositRate || 30);
   const depPct = (weeks > 1 || currentDraft?.bookingMode === 'monthly') ? 60 : Math.max(10, Math.min(100, sysRate));
-  const payLabel = `Đã cọc ${depPct}%`;
+  const payLabel = window._lastConfirmedPaymentStatus || `Đã cọc ${depPct}%`;
   db.updateBookingStatus(generatedBookingCode, 'Đã xác nhận', payLabel);
 
   const bottleCost = Math.max(1, Number(window.SanBongApp?.SanBongDB?.getSystemConfig?.()?.loyaltyBottleCostPoints || db?.getSystemConfig?.()?.loyaltyBottleCostPoints) || 100);
@@ -1045,10 +1149,7 @@ function getCheckPaymentUrl(bookingCode) {
 }
 
 function handleExpiredCheckout(bookingCode, message) {
-  if (sepayPollTimer) {
-    clearInterval(sepayPollTimer);
-    sepayPollTimer = null;
-  }
+  stopSePayAutoListener();
   if (countdownTimer) {
     clearInterval(countdownTimer);
     countdownTimer = null;

@@ -1,6 +1,7 @@
 <?php
 // Dịch vụ khởi tạo đơn đặt sân trực tuyến & tại quầy
 require_once __DIR__ . '/booking_quote_service.php';
+require_once __DIR__ . '/pitch_links.php';
 
 function try_reuse_idempotent_booking(?PDO $pdo, string $idempotencyKey, ?int $actorUserId, bool $isWalkin): void {
     if ($pdo === null || $idempotencyKey === '' || !db_table_has_column($pdo, 'bookings', 'idempotency_key')) {
@@ -166,7 +167,7 @@ function handle_create_booking(?PDO $pdo, array $data): void {
     if (mb_strlen($userOnlyNote) > 300) {
         json_error('Ghi chú cho ban quản lý tối đa 300 ký tự.', 400, 'ERR_NOTE_TOO_LONG');
     }
-    $note = sanitize_string($rawNote, 1000);
+    $note = sanitize_plain_text($rawNote, 1000);
 
     $email = filter_var($data['email'] ?? 'khachhang@sanbongpro.vn', FILTER_VALIDATE_EMAIL) ?: 'khachhang@sanbongpro.vn';
     $pitchId = sanitize_string($data['pitchId'] ?? $data['pitch_id'] ?? '', 20);
@@ -351,13 +352,36 @@ function handle_create_booking(?PDO $pdo, array $data): void {
 
     try {
         $pdo->beginTransaction();
-        $pitchStmt = $pdo->prepare("SELECT id, name, type, base_price, peak_price, weekend_price, status FROM pitches WHERE id = ? FOR UPDATE");
-        $pitchStmt->execute([$pitchId]);
-        $pitch = $pitchStmt->fetch();
+        $conflictPitchIds = get_conflicting_pitch_ids($pitchId);
+        $sortedConflictIds = $conflictPitchIds;
+        sort($sortedConflictIds, SORT_STRING);
+        $pitchPlaceholders = sql_in_placeholders($sortedConflictIds);
+        $pitchStmt = $pdo->prepare("SELECT id, name, type, base_price, peak_price, weekend_price, status FROM pitches WHERE id IN ({$pitchPlaceholders}) ORDER BY id ASC FOR UPDATE");
+        $pitchStmt->execute($sortedConflictIds);
+        $lockedPitches = $pitchStmt->fetchAll(PDO::FETCH_ASSOC);
+        $pitch = null;
+        foreach ($lockedPitches as $lp) {
+            if (strcasecmp((string)$lp['id'], $pitchId) === 0) {
+                $pitch = $lp;
+                break;
+            }
+        }
+
+        $linkedMaintPitch = null;
+        foreach ($lockedPitches as $lp) {
+            if (strcasecmp((string)$lp['id'], $pitchId) !== 0 && ($lp['status'] ?? '') === 'Bảo trì') {
+                $linkedMaintPitch = $lp;
+                break;
+            }
+        }
 
         if (!$pitch || $pitch['status'] === 'Bảo trì' || $pitch['status'] === 'Ẩn') {
             $pdo->rollBack();
             json_error('Sân bóng này hiện đang bảo trì, tạm ẩn hoặc không tồn tại.', 400, 'ERR_PITCH_UNAVAILABLE');
+        }
+        if ($linkedMaintPitch !== null) {
+            $pdo->rollBack();
+            json_error('Sân liên kết (' . ($linkedMaintPitch['name'] ?? $linkedMaintPitch['id']) . ') hiện đang bảo trì nên không thể đặt sân này.', 400, 'ERR_PITCH_MAINTENANCE');
         }
 
         $slotStmt = $pdo->prepare("SELECT id, slot_time, start_time, end_time, is_peak, duration FROM time_slots WHERE id = ?");
@@ -393,10 +417,10 @@ function handle_create_booking(?PDO $pdo, array $data): void {
         for ($k = 0; $k < $weeksCount; $k++) {
             $checkDate = date('Y-m-d', strtotime("+{$k} week", $bookingDateTime));
             $checkDuplicateStmt = $pdo->prepare("
-                SELECT b.code, b.slot_id, b.slot_time
+                SELECT b.code, b.pitch_id, b.slot_id, b.slot_time
                 FROM bookings b
                 LEFT JOIN time_slots ts ON ts.id = b.slot_id
-                WHERE b.pitch_id = ?
+                WHERE b.pitch_id IN ({$pitchPlaceholders})
                   AND (
                     b.booking_date = ?
                     OR (
@@ -407,17 +431,20 @@ function handle_create_booking(?PDO $pdo, array $data): void {
                   AND SUBSTR(TRIM(IFNULL(NULLIF(ts.start_time, ''), SUBSTRING_INDEX(b.slot_time, '-', 1))), 1, 5) < ?
                   AND SUBSTR(TRIM(IFNULL(NULLIF(ts.end_time, ''), SUBSTRING_INDEX(b.slot_time, '-', -1))), 1, 5) > ?
                   AND b.status NOT IN ('Đã hủy', 'Khách chưa đến')
-                  AND b.payment_status NOT IN ('Đã hủy', 'Tịch thu cọc 30%', 'Đã hoàn cọc 100%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc')
+                  AND b.payment_status NOT IN ('Đã hủy', 'Tịch thu cọc 30%', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc')
                 LIMIT 1 FOR UPDATE
             ");
-            $checkDuplicateStmt->execute([$pitchId, $checkDate, $checkDate, $checkDate, $sEnd, $sStart]);
+            $checkDuplicateStmt->execute(array_merge($sortedConflictIds, [$checkDate, $checkDate, $checkDate, $sEnd, $sStart]));
             $existingBusy = $checkDuplicateStmt->fetch(PDO::FETCH_ASSOC);
             if ($existingBusy) {
                 $pdo->rollBack();
                 $weekNote = ($weeksCount > 1) ? (" (buổi tuần thứ " . ($k + 1) . ")") : "";
+                $conflictPitchNote = (!empty($existingBusy['pitch_id']) && strcasecmp((string)$existingBusy['pitch_id'], $pitchId) !== 0)
+                    ? " (trùng lịch sân liên kết {$existingBusy['pitch_id']})"
+                    : "";
                 json_response([
                     'success'  => false,
-                    'message'  => "Khung giờ {$slot['slot_time']} ngày {$checkDate}{$weekNote} tại {$pitch['name']} bị trùng thời gian với đơn đặt trước (#{$existingBusy['code']} - {$existingBusy['slot_time']}). Vui lòng chọn khung giờ khác!",
+                    'message'  => "Khung giờ {$slot['slot_time']} ngày {$checkDate}{$weekNote} tại {$pitch['name']} bị trùng thời gian với đơn đặt trước (#{$existingBusy['code']} - {$existingBusy['slot_time']}){$conflictPitchNote}. Vui lòng chọn khung giờ khác!",
                     'ref_code' => 'ERR_DOUBLE_BOOKING'
                 ], 409);
             }
@@ -590,16 +617,6 @@ function handle_create_booking(?PDO $pdo, array $data): void {
             $expiresAt = date('Y-m-d H:i:s', time() + ($holdMinutes * 60));
         }
 
-        $expectedFile = __DIR__ . '/../../logs/expected_orders.json';
-        $expectedOrders = [];
-        if (file_exists($expectedFile)) {
-            $decodedExpected = json_decode(@file_get_contents($expectedFile), true);
-            if (is_array($decodedExpected)) $expectedOrders = $decodedExpected;
-        }
-        $cleanCode = str_replace(['-', ' '], '', strtoupper($code));
-        $expectedOrders[$cleanCode] = ['code' => $code, 'deposit_amount' => $depositAmount, 'total_price' => $totalPrice, 'updated_at' => date('Y-m-d H:i:s')];
-        @file_put_contents($expectedFile, json_encode($expectedOrders, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
-
         $servicesJson = json_encode($cleanServices, JSON_UNESCAPED_UNICODE);
         $hasPtsUsedCol = db_table_has_column($pdo, 'bookings', 'points_used');
         $hasBottlesCol = db_table_has_column($pdo, 'bookings', 'redeemed_bottles');
@@ -612,6 +629,8 @@ function handle_create_booking(?PDO $pdo, array $data): void {
         $bCols = ['code', 'user_id', 'customer_name', 'phone', 'email', 'pitch_id', 'booking_date', 'slot_id', 'slot_time', 'services_json', 'voucher_code', 'original_price', 'discount_amount', 'total_price', 'deposit_amount', 'paid_amount', 'cash_paid_amount', 'transfer_paid_amount', 'remaining_amount', 'status', 'payment_status', 'payment_method', 'weeks_count', 'booking_mode', 'note', 'expires_at'];
         $bVals = [$code, $userId, $customerName, $phone, $email, $pitchId, $date, $slotId, $slot['slot_time'], $servicesJson, $appliedVoucher, $originalPrice, $discountAmount, $totalPrice, $depositAmount, $paidAmount, $initCashPaid, $initTransferPaid, $remainingAmount, $bookingStatus, $paymentStatus, $paymentMethod, $weeksCount, $bookingMode, $note, $expiresAt];
 
+        $hasDepRateCol = db_table_has_column($pdo, 'bookings', 'deposit_rate');
+        if ($hasDepRateCol) { $bCols[] = 'deposit_rate'; $bVals[] = (int)$depositRate; }
         if ($hasPtsUsedCol) { $bCols[] = 'points_used'; $bVals[] = $pointsUsed; }
         if ($hasBottlesCol) { $bCols[] = 'redeemed_bottles'; $bVals[] = $redeemedBottles; }
         if ($hasConsentCol && !$isWalkin) { $bCols[] = 'privacy_consent_at'; $bVals[] = date('Y-m-d H:i:s'); }
@@ -640,6 +659,38 @@ function handle_create_booking(?PDO $pdo, array $data): void {
 
         $pdo->commit();
 
+        try {
+            $expectedFile = __DIR__ . '/../../logs/expected_orders.json';
+            $cleanCode = str_replace(['-', ' '], '', strtoupper($code));
+            $fpExp = @fopen($expectedFile, 'c+');
+            if ($fpExp) {
+                if (@flock($fpExp, LOCK_EX)) {
+                    $rawExp = stream_get_contents($fpExp);
+                    $expectedOrders = is_string($rawExp) ? json_decode($rawExp, true) : null;
+                    if (!is_array($expectedOrders)) {
+                        $expectedOrders = [];
+                    }
+                    $expectedOrders[$cleanCode] = [
+                        'code'           => $code,
+                        'deposit_amount' => $depositAmount,
+                        'total_price'    => $totalPrice,
+                        'updated_at'     => date('Y-m-d H:i:s')
+                    ];
+                    if (count($expectedOrders) > 500) {
+                        $expectedOrders = array_slice($expectedOrders, -500, null, true);
+                    }
+                    ftruncate($fpExp, 0);
+                    rewind($fpExp);
+                    fwrite($fpExp, json_encode($expectedOrders, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+                    fflush($fpExp);
+                    @flock($fpExp, LOCK_UN);
+                }
+                @fclose($fpExp);
+            }
+        } catch (Throwable $expFileEx) {
+            error_log('[EXPECTED ORDERS LOG WARN] ' . $expFileEx->getMessage());
+        }
+
         if (!isset($_SESSION['owned_booking_codes']) || !is_array($_SESSION['owned_booking_codes'])) {
             $_SESSION['owned_booking_codes'] = [];
         }
@@ -648,9 +699,11 @@ function handle_create_booking(?PDO $pdo, array $data): void {
         }
 
         if ($isWalkin) {
-            write_audit_log($pdo, 'WALKIN_BOOKING', $code, null, "Tạo đơn tại quầy: {$pitch['name']} ({$date} {$slot['slot_time']}) - Gốc: {$originalPrice}đ - Giảm: {$discountAmount}đ - Tổng: {$totalPrice}đ - TT: {$paymentMethod}", $walkinActor ?? null);
+            $logPhone = normalize_phone($phone) ?: trim((string)$phone);
+            $logCustInfo = $logPhone !== '' ? " - Khách: {$customerName} ({$logPhone})" : " - Khách: {$customerName}";
+            write_audit_log($pdo, 'WALKIN_BOOKING', $code, null, "Tạo đơn tại quầy: {$pitch['name']} ({$date} {$slot['slot_time']}){$logCustInfo} - Gốc: {$originalPrice}đ - Giảm: {$discountAmount}đ - Tổng: {$totalPrice}đ - TT: {$paymentMethod}", $walkinActor ?? null);
             if ($isPastSlot) {
-                write_audit_log($pdo, 'WALKIN_PAST_SLOT', $code, null, "Duyệt đặt slot quá khứ: {$slot['slot_time']} ngày {$date}. Lý do: {$pastSlotReason}", $walkinActor ?? null);
+                write_audit_log($pdo, 'WALKIN_PAST_SLOT', $code, null, "Duyệt đặt slot quá khứ: {$slot['slot_time']} ngày {$date}{$logCustInfo}. Lý do: {$pastSlotReason}", $walkinActor ?? null);
             }
         }
 

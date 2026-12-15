@@ -452,7 +452,7 @@ function initBookingPage() {
             noteInput.value = restoredUserNote;
             if (noteCounter) noteCounter.textContent = String(restoredUserNote.length);
             if (noteWrapper) noteWrapper.classList.remove('hidden');
-            if (textToggleNote) textToggleNote.textContent = '- Thu gọn ghi chú';
+            if (textToggleNote) textToggleNote.textContent = 'Thu gọn ghi chú';
           }
         }
       }
@@ -622,14 +622,17 @@ function initBookingPage() {
     btnToggleNote._bound = true;
     btnToggleNote.addEventListener('click', () => {
       if (noteWrapper) {
+        const iconSvg = document.getElementById('icon-toggle-note');
         const isHidden = noteWrapper.classList.contains('hidden');
         if (isHidden) {
           noteWrapper.classList.remove('hidden');
-          if (textToggleNote) textToggleNote.textContent = '- Thu gọn ghi chú';
+          if (textToggleNote) textToggleNote.textContent = 'Thu gọn ghi chú';
+          if (iconSvg) iconSvg.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 12H4" />';
           noteInput?.focus();
         } else {
           noteWrapper.classList.add('hidden');
-          if (textToggleNote) textToggleNote.textContent = '+ Thêm ghi chú cho ban quản lý sân';
+          if (textToggleNote) textToggleNote.textContent = 'Thêm ghi chú cho ban quản lý sân';
+          if (iconSvg) iconSvg.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />';
         }
       }
     });
@@ -796,15 +799,29 @@ function initBookingPage() {
       initPitchSelect();
       renderSlots();
       renderServices();
-      _cachedEligibleVouchers = null;
-      renderVoucherQuickList();
+      if (_cachedEligibleVouchers === null) {
+        renderVoucherQuickList();
+      }
       updateBillSummary();
     });
   }
 
-  if (window.TURNSTILE_SITE_KEY) {
-    initBookingTurnstile(window.TURNSTILE_SITE_KEY);
-  } else {
+  const ensureTurnstileLoaded = async () => {
+    if (typeof window.TURNSTILE_SITE_KEY !== 'undefined') {
+      if (window.TURNSTILE_SITE_KEY) {
+        initBookingTurnstile(window.TURNSTILE_SITE_KEY);
+      }
+      return;
+    }
+    if (window.SanBongApp?.authReady) {
+      try { await window.SanBongApp.authReady; } catch (e) {}
+      if (typeof window.TURNSTILE_SITE_KEY !== 'undefined') {
+        if (window.TURNSTILE_SITE_KEY) {
+          initBookingTurnstile(window.TURNSTILE_SITE_KEY);
+        }
+        return;
+      }
+    }
     const meUrl = window.SanBongApp?.getRelativePath ? window.SanBongApp.getRelativePath('api/auth.php?action=me') : '/api/auth.php?action=me';
     fetch(meUrl, { credentials: 'same-origin', cache: 'no-store' })
       .then(r => r.json())
@@ -812,10 +829,13 @@ function initBookingPage() {
         if (d && d.turnstile_site_key) {
           window.TURNSTILE_SITE_KEY = d.turnstile_site_key;
           initBookingTurnstile(d.turnstile_site_key);
+        } else if (typeof window.TURNSTILE_SITE_KEY === 'undefined') {
+          window.TURNSTILE_SITE_KEY = '';
         }
       })
       .catch(() => {});
-  }
+  };
+  ensureTurnstileLoaded();
 }
 
 if (document.readyState === 'complete') {
@@ -932,9 +952,10 @@ function initPitchSelect() {
   const esc = window.SanBongApp?.escapeHTML || (s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])));
   select.innerHTML = pitches.map(p => {
     const isMaint = p.status === 'Bảo trì' || Boolean(p.inMaintenance);
+    const priceText = window.SanBongApp ? window.SanBongApp.formatVND(p.basePrice) : (Number(p.basePrice) || 0) + 'đ';
     return `
     <option value="${esc(p.id)}" ${p.id === selectedPitchId ? 'selected' : ''} ${isMaint ? 'disabled' : ''}>
-      ${esc(p.name)} - ${window.SanBongApp ? window.SanBongApp.formatVND(p.basePrice) : (Number(p.basePrice) || 0) + 'đ'}/ca 2h ${isMaint ? ' [ĐANG BẢO TRÌ]' : ''}
+      ${esc(p.name)} · ${priceText}/2h${isMaint ? ' [BẢO TRÌ]' : ''}
     </option>
   `;
   }).join('');

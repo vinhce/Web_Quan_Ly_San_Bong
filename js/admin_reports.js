@@ -19,7 +19,10 @@ const REPORT_SUBTABS = ['tong-quan', 'doi-soat', 'chi-tiet', 'chi-phi'];
 const REPORT_KPI_COLLAPSE_KEY = 'sb_rpt_kpi_collapsed_v1';
 const REPORT_FORFEIT_OR_CANCEL_PAY_STATUSES = new Set([
   'Đã hủy',
+  'Chờ hoàn cọc 100%',
+  'Chờ hoàn cọc 50%',
   'Đã hoàn cọc 100%',
+  'Đã hoàn cọc 50%',
   'Tịch thu cọc 30%',
   'Phạt 50% cọc',
   'Bảo lưu cọc 30%'
@@ -1040,6 +1043,10 @@ async function renderAdminReports() {
   setTxt('rpt-uncollected-revenue', fmtVNDReport(uncollected));
   setTxt('rpt-uncollected-upcoming', fmtVNDReport(uncolUpcoming));
   setTxt('rpt-uncollected-overdue', fmtVNDReport(uncolOverdue));
+  setTxt('rpt-pending-refund-amount', fmtVNDReport(Number(s.pendingRefundAmount ?? d.pendingRefundAmount ?? 0)));
+  setTxt('rpt-pending-refund-count', `${Number(s.pendingRefundCount ?? d.pendingRefundCount ?? 0)} đơn`);
+  setTxt('rpt-pending-refund-all-amount', fmtVNDReport(Number(s.pendingRefundAllAmount ?? d.pendingRefundAllAmount ?? 0)));
+  setTxt('rpt-pending-refund-all-count', `${Number(s.pendingRefundAllCount ?? d.pendingRefundAllCount ?? 0)} đơn`);
 
   const profitEl = document.getElementById('rpt-net-profit');
   const profitNoteEl = document.getElementById('rpt-profit-note');

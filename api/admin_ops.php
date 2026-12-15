@@ -190,11 +190,29 @@ if (in_array($action, ['manage_pitch', 'upsert_pitch'], true) && $method === 'PO
             write_audit_log($pdo, 'PITCH_UPSERT', $pitchId, null, $newPitchData, $mgr);
         }
 
+        $maintResult = ['autoCancelledCodes' => [], 'affectedBookings' => []];
+        if ($status === 'Bảo trì' && function_exists('process_maintenance_activation')) {
+            $maintResult = process_maintenance_activation(
+                $pdo,
+                $pitchId,
+                date('Y-m-d'),
+                date('Y-m-d', strtotime('+90 days')),
+                '05:30',
+                '23:00',
+                'Sân chuyển trạng thái Bảo trì',
+                $mgr
+            );
+        } elseif ($status === 'Hoạt động' && function_exists('clear_maintenance_flags_for_pitch')) {
+            clear_maintenance_flags_for_pitch($pdo, $pitchId);
+        }
+
         json_response([
-            'success'     => true,
-            'has_changed' => true,
-            'message'     => $oldPitch ? "Đã cập nhật thông tin sân {$name} ({$pitchId})!" : "Đã thêm mới sân {$name} ({$pitchId}) thành công!",
-            'data'        => $newPitchData
+            'success'            => true,
+            'has_changed'        => true,
+            'message'            => $oldPitch ? "Đã cập nhật thông tin sân {$name} ({$pitchId})!" : "Đã thêm mới sân {$name} ({$pitchId}) thành công!",
+            'data'               => $newPitchData,
+            'autoCancelledCodes' => $maintResult['autoCancelledCodes'] ?? [],
+            'affectedBookings'   => $maintResult['affectedBookings'] ?? [],
         ]);
     }
 

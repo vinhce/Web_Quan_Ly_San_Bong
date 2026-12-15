@@ -100,7 +100,7 @@ function renderStaffUsers(list) {
     const roleCellHtml = `
       <div class="space-y-1">
         <div>${roleBadge}</div>
-        <select onchange="handleChangeStaffRole(${staffId}, this.value)" aria-label="Đổi vai trò nhân sự" class="h-7 px-2 rounded-md border border-slate-200 bg-white text-[11px] font-semibold text-[#0F172A] cursor-pointer">
+        <select onchange="handleChangeStaffRole(${staffId}, this.value)" aria-label="Đổi vai trò nhân sự" class="h-7 w-full max-w-[136px] px-2 rounded-md border border-slate-200 bg-white text-[11px] font-semibold text-[#0F172A] cursor-pointer">
           <option value="staff" ${uRole === 'staff' ? 'selected' : ''}>Staff (Trực ca)</option>
           <option value="manager" ${uRole === 'manager' ? 'selected' : ''}>Manager (Quản lý)</option>
         </select>
@@ -117,7 +117,7 @@ function renderStaffUsers(list) {
       : 'px-2.5 py-1 rounded bg-red-50 hover:bg-red-100 text-red-600 font-bold text-[11px] border border-red-200 cursor-pointer whitespace-nowrap';
 
     const actionHtml = `
-      <div class="inline-flex items-center justify-end gap-1.5 flex-wrap">
+      <div class="inline-flex items-center justify-end gap-1 flex-wrap">
         <button type="button" onclick="openResetStaffPwModal(${staffId}, '${safeJsUsername}')" class="px-2.5 py-1 rounded bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-[11px] border border-blue-200 cursor-pointer whitespace-nowrap">🔑 Đổi MK</button>
         <button type="button" onclick="handleToggleStaffStatus(${staffId})" class="${toggleBtnClass}">${toggleBtnLabel}</button>
       </div>
@@ -126,34 +126,34 @@ function renderStaffUsers(list) {
     if (colCount === 5 && hasRoleCol) {
       return `
         <tr class="hover:bg-slate-50 transition-colors ${isLocked ? 'opacity-70 bg-rose-50/30' : ''}">
-          <td class="py-3 px-4">
+          <td class="py-2.5 px-2.5">
             <div class="font-mono font-bold text-[#0F172A]">@${safeUsername}</div>
-            <div class="text-[11px] text-[#64748B]">${safeEmail}</div>
+            <div class="text-[11px] text-[#64748B] truncate max-w-[165px]" title="${safeEmail}">${safeEmail}</div>
           </td>
-          <td class="py-3 px-4">
+          <td class="py-2.5 px-2.5">
             <div class="font-bold text-[#0F172A]">${safeFullName}</div>
             <div class="font-mono text-[11px] text-[#475569]">${safePhone}</div>
           </td>
-          <td class="py-3 px-4">${roleCellHtml}</td>
-          <td class="py-3 px-4">${statusBadge}</td>
-          <td class="py-3 px-4 text-right">${actionHtml}</td>
+          <td class="py-2.5 px-2.5">${roleCellHtml}</td>
+          <td class="py-2.5 px-2.5 whitespace-nowrap">${statusBadge}</td>
+          <td class="py-2.5 px-2.5 text-right">${actionHtml}</td>
         </tr>
       `;
     }
 
     return `
       <tr class="hover:bg-slate-50 transition-colors ${isLocked ? 'opacity-70 bg-rose-50/30' : ''}">
-        <td class="py-3 px-4">
+        <td class="py-2.5 px-2.5">
           <div class="font-mono font-bold text-[#0F172A]">@${safeUsername}</div>
-          <div class="text-[11px] text-[#64748B]">${safeEmail}</div>
+          <div class="text-[11px] text-[#64748B] truncate max-w-[165px]" title="${safeEmail}">${safeEmail}</div>
         </td>
-        <td class="py-3 px-4">
+        <td class="py-2.5 px-2.5">
           <div class="font-bold text-[#0F172A]">${safeFullName}</div>
           <div class="font-mono text-[11px] text-[#475569]">${safePhone}</div>
           <div class="mt-1">${roleBadge}</div>
         </td>
-        <td class="py-3 px-4">${statusBadge}</td>
-        <td class="py-3 px-4 text-right">${actionHtml}</td>
+        <td class="py-2.5 px-2.5 whitespace-nowrap">${statusBadge}</td>
+        <td class="py-2.5 px-2.5 text-right">${actionHtml}</td>
       </tr>
     `;
   }).join('');

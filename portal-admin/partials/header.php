@@ -1,6 +1,6 @@
     <header class="admin-header-bar sticky top-0 z-20 h-14 sm:h-16 bg-white border-b border-[#E2E8F0] px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3 shrink-0 select-none">
       <div class="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
-        <button type="button" id="admin-mobile-menu-btn" onclick="toggleAdminMobileDrawer()" class="md:hidden w-9 h-9 rounded-lg border border-[#CBD5E1] bg-white hover:bg-slate-50 active:bg-slate-100 flex items-center justify-center text-[#0F172A] shrink-0 cursor-pointer" aria-label="Mở menu">
+        <button type="button" id="admin-mobile-menu-btn" onclick="toggleAdminMobileDrawer()" class="lg:hidden w-9 h-9 rounded-lg border border-[#CBD5E1] bg-white hover:bg-slate-50 active:bg-slate-100 flex items-center justify-center text-[#0F172A] shrink-0 cursor-pointer" aria-label="Mở menu">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
         </button>
         <div class="min-w-0 flex items-center gap-2">

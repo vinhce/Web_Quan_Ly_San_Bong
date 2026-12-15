@@ -13,7 +13,7 @@ let currentPortalRole = (typeof window !== 'undefined' && window.sb_current_user
 const PORTAL_ALLOWED_TABS = {
   admin: ['overview', 'timeline', 'quick-booking', 'pitches', 'pricing', 'customers', 'payments', 'shifts', 'reports', 'settings', 'logs'],
   manager: ['overview', 'timeline', 'quick-booking', 'pitches', 'customers', 'payments', 'shifts', 'reports'],
-  staff: ['overview', 'timeline', 'quick-booking', 'pitches', 'customers', 'shifts'],
+  staff: ['overview', 'timeline', 'quick-booking', 'pitches', 'customers', 'payments', 'shifts'],
   user: ['overview', 'timeline', 'quick-booking', 'pitches', 'customers', 'shifts']
 };
 
@@ -485,8 +485,9 @@ function switchAdminTab(moduleKey) {
       if (btn) btn.className = 'w-full h-10 px-3 rounded-lg flex items-center gap-3 text-xs font-bold transition-all bg-[#DCFCE7] text-[#16A34A]';
       if (content) content.classList.remove('hidden');
     } else {
-      if (btn && allowed.includes(m)) {
-        btn.className = 'w-full h-10 px-3 rounded-lg flex items-center gap-3 text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC] transition-all';
+      if (btn) {
+        const keepHidden = btn.classList.contains('hidden') ? ' hidden' : '';
+        btn.className = 'w-full h-10 px-3 rounded-lg flex items-center gap-3 text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC] transition-all' + keepHidden;
       }
       if (content) content.classList.add('hidden');
     }
@@ -556,9 +557,12 @@ function switchAdminTab(moduleKey) {
   if (moduleKey === 'customers') {
     renderAdminCustomers();
   }
-  if (moduleKey === 'payments' && isManagerOrAdmin()) {
-    renderAdminPayments();
-    if (typeof loadBankTransactions === 'function') loadBankTransactions();
+  if (moduleKey === 'payments') {
+    if (typeof renderPendingRefunds === 'function') renderPendingRefunds();
+    if (isManagerOrAdmin()) {
+      renderAdminPayments();
+      if (typeof loadBankTransactions === 'function') loadBankTransactions();
+    }
   }
   if (moduleKey === 'shifts') {
     if (typeof loadShiftHandovers === 'function') loadShiftHandovers();

@@ -48,14 +48,7 @@ function handle_forgot_password(PDO $pdo, array $data): void {
     $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
     if (!$user || ($user['role'] ?? '') === 'walkin' || ($user['status'] ?? '') !== 'active') {
-        json_response([
-            'success' => false,
-            'error' => [
-                'code' => 'ERR_USER_NOT_FOUND',
-                'message' => 'Số điện thoại này chưa được đăng ký trong hệ thống.',
-            ],
-            'message' => 'Số điện thoại này chưa được đăng ký trong hệ thống.',
-        ], 404);
+        forgot_password_success_response();
     }
 
     $maskedPhone = substr($phone, 0, 4) . '***' . substr($phone, -3);
@@ -68,17 +61,14 @@ function handle_forgot_password(PDO $pdo, array $data): void {
         ['id' => (int)$user['id'], 'username' => $user['username'], 'role' => $user['role']],
         'user'
     );
-    forgot_password_success_response($maskedPhone);
+    forgot_password_success_response();
 }
 
-function forgot_password_success_response(string $maskedPhone = ''): void {
-    $msg = $maskedPhone !== ''
-        ? "Hệ thống đã gửi mã khôi phục mật khẩu qua SMS tới số điện thoại {$maskedPhone}. Vui lòng kiểm tra tin nhắn."
-        : 'Hệ thống đã gửi mã khôi phục mật khẩu qua SMS tới số điện thoại của bạn. Vui lòng kiểm tra tin nhắn.';
+function forgot_password_success_response(): void {
     json_response([
         'success' => true,
-        'data' => ['exists' => true, 'sms_sent' => true, 'cooldown_seconds' => 30],
-        'message' => $msg,
+        'data' => ['sms_sent' => true, 'cooldown_seconds' => 30],
+        'message' => 'Nếu số điện thoại đã đăng ký, mã khôi phục sẽ được gửi qua SMS trong ít phút.',
         'ref_code' => 'OK_FORGOT_PASSWORD_SMS_SENT',
     ], 200);
 }

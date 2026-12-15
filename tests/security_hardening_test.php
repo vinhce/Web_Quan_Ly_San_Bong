@@ -213,6 +213,11 @@ $loginConsentUnchecked = preg_match('/<input[^>]*id=["\']reg-privacy-consent["\'
 $isLoginPreticked = $loginConsentUnchecked ? (bool)preg_match('/\bchecked\b/i', $lMatches[0]) : true;
 report_test("2.6 html/login.html checkbox đồng ý điều khoản & bảo mật không bị checked sẵn (NĐ 13/2023)", !$isLoginPreticked);
 
+$plainSample = "  [TEST] <script>alert(1)</script> <24h & ' \"\0  ";
+$plainCleaned = sanitize_plain_text($plainSample, 100);
+$plainExpected = "[TEST] <script>alert(1)</script> <24h & ' \"";
+report_test("2.7 sanitize_plain_text() giữ nguyên ký tự đặc biệt <24h, [TEST], <script> và cắt control bytes", $plainCleaned === $plainExpected && mb_strlen(sanitize_plain_text(str_repeat('a', 50), 10), 'UTF-8') === 10);
+
 echo PHP_EOL;
 
 // ----------------------------------------------------------------------
@@ -281,6 +286,13 @@ $noIdentityRoleGrant = strpos($securityHelperContent, "\$_SESSION['user']['role'
                        strpos($portalAdminContent, "serverUser.username === 'vxyen0801'") === false &&
                        strpos($bookingsSource, "username'] ?? '') === 'vxyen0801'") === false;
 report_test("3.10 Không còn mật khẩu dự phòng hoặc cấp quyền admin theo định danh", ($noPasswordFallback && $noIdentityRoleGrant));
+
+// 3.11 Matchmaking public API must not select author_username or leak raw phones
+$matchmakingSource = file_get_contents($projectRoot . '/api/matchmaking.php');
+$noAuthorUsernameSql = strpos($matchmakingSource, 'AS author_username') === false;
+$stripsSensitiveFields = strpos($matchmakingSource, "unset(\$p['author_username'], \$p['opponent_phone'])") !== false
+    && strpos($matchmakingSource, "unset(\$p['phone'], \$p['booking_code'])") !== false;
+report_test("3.11 api/matchmaking.php không truy vấn author_username và ẩn SĐT/booking_code với người ngoài", ($noAuthorUsernameSql && $stripsSensitiveFields));
 
 echo PHP_EOL;
 
@@ -391,6 +403,19 @@ if (!$pdo) {
     }
     report_test("4.4 Giao dịch tăng điểm hội viên tuân thủ ACID và rollback sạch sẽ 100%", $rollbackClean);
 }
+
+$adminSettingsSrc = @file_get_contents($projectRoot . '/api/services/admin_settings.php') ?: '';
+$adminSettingsRbacOk = (bool)preg_match('/if\s*\(\s*\$action\s*===\s*\'settings\'\s*\)\s*\{\s*if\s*\(\s*\$method\s*===\s*\'GET\'\s*\)\s*\{\s*require_admin\(\s*\$pdo\s*\)\s*;/s', $adminSettingsSrc)
+    && strpos($adminSettingsSrc, 'require_staff_or_admin') === false;
+report_test("4.5 GET /api/admin.php?action=settings chỉ cho phép role admin (chặn staff/manager 403)", $adminSettingsRbacOk);
+
+require_once $projectRoot . '/api/services/AdminLogIndexer.php';
+$sampleWalkinLog = "Tạo đơn tại quầy: Sân 5 - Sân B (2026-12-29 05:30-07:30) - Khách: Test QA Log Phone (0911000277) - Tổng: 349000đ";
+$indexedTokens = array_map('strval', AdminLogIndexer::tokenizeText($sampleWalkinLog));
+$phoneIndexedOk = in_array('0911000277', $indexedTokens, true)
+    && in_array('0277', $indexedTokens, true)
+    && in_array('277', $indexedTokens, true);
+report_test("4.6 AdminLogIndexer::tokenizeText() lập chỉ mục SĐT đầy đủ và 3-4 số cuối từ log đặt tại quầy/webhook", $phoneIndexedOk);
 
 echo PHP_EOL;
 

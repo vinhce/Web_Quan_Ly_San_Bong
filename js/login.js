@@ -57,25 +57,35 @@ function syncStoredUser(user) {
   }
 }
 
-function handleLoginRedirect(user) {
+function handleLoginRedirect(user, serverRedirect = '') {
   syncStoredUser(user);
   const isPortalRole = Boolean(user && ['admin', 'manager', 'staff'].includes(user.role));
   const urlParams = new URLSearchParams(window.location.search);
   const redirectParam = urlParams.get('redirect');
+  const ALLOWED = new Set(['fields', 'booking', 'checkout', 'success', 'history', 'field-detail', 'matchmaking', 'portal-admin']);
+  const CUSTOMER_ONLY_ROUTES = new Set(['booking', 'checkout', 'success', 'history']);
 
-  if (redirectParam) {
-    const cleanParam = String(redirectParam).trim().replace(/^\/+/, '').replace(/^html\//, '');
-    const baseRoute = cleanParam.split(/[?#]/)[0].replace(/\.html$/, '').replace(/\/+$/, '');
-    const CUSTOMER_ONLY_ROUTES = new Set(['booking', 'checkout', 'success', 'history']);
+  const resolveAllowedTarget = (rawTarget) => {
+    if (!rawTarget) return null;
+    const cleanTarget = String(rawTarget).trim().replace(/^\/+/, '').replace(/^html\//, '');
+    const baseRoute = cleanTarget.split(/[?#]/)[0].replace(/\.html$/, '').replace(/\/+$/, '');
+    if (!baseRoute || !ALLOWED.has(baseRoute)) return null;
     if (isPortalRole && CUSTOMER_ONLY_ROUTES.has(baseRoute)) {
-      window.location.href = resolveAppUrl('portal-admin/');
-      return;
+      return 'portal-admin/';
     }
-    const ALLOWED = new Set(['fields', 'booking', 'checkout', 'success', 'history', 'field-detail', 'matchmaking', 'portal-admin']);
-    if (ALLOWED.has(baseRoute)) {
-      window.location.href = resolveAppUrl(cleanParam);
-      return;
-    }
+    return cleanTarget;
+  };
+
+  const paramTarget = resolveAllowedTarget(redirectParam);
+  if (paramTarget) {
+    window.location.href = resolveAppUrl(paramTarget);
+    return;
+  }
+
+  const serverTarget = resolveAllowedTarget(serverRedirect);
+  if (serverTarget) {
+    window.location.href = resolveAppUrl(serverTarget);
+    return;
   }
 
   if (isPortalRole) {
@@ -83,8 +93,7 @@ function handleLoginRedirect(user) {
     return;
   }
 
-  // Mặc định khách hàng thường chuyển về trang chủ
-  window.location.href = resolveAppUrl('');
+  window.location.href = resolveAppUrl('history');
 }
 
 function initLoginTurnstile(siteKey) {
@@ -324,20 +333,37 @@ document.addEventListener('DOMContentLoaded', () => {
         const apiBase = rootBase ? (String(rootBase).replace(/\/+$/, '') + '/') : '/';
         await window.SanBongApp.ensureCsrfToken(apiBase);
       }
-      const headers = window.SanBongApp?.getAuthFetchHeaders
-        ? window.SanBongApp.getAuthFetchHeaders()
-        : { 'Content-Type': 'application/json' };
+      const sendLoginRequest = () => {
+        const reqHeaders = window.SanBongApp?.getAuthFetchHeaders
+          ? window.SanBongApp.getAuthFetchHeaders()
+          : { 'Content-Type': 'application/json' };
+        return fetch(getAuthApiUrl('login'), {
+          method: 'POST',
+          headers: reqHeaders,
+          credentials: 'same-origin',
+          body: JSON.stringify({
+            username,
+            password,
+            turnstile_token: loginTurnstileToken || ''
+          })
+        });
+      };
 
-      const response = await fetch(getAuthApiUrl('login'), {
-        method: 'POST',
-        headers,
-        credentials: 'same-origin',
-        body: JSON.stringify({
-          username,
-          password,
-          turnstile_token: loginTurnstileToken || ''
-        })
-      });
+      let response = await sendLoginRequest();
+      if (response.status === 403) {
+        const peekText = await response.clone().text().catch(() => '');
+        if (peekText.includes('ERR_CSRF_INVALID') && window.SanBongApp?.ensureCsrfToken) {
+          if (window.SanBongApp?.clearCsrfToken) window.SanBongApp.clearCsrfToken();
+          const rootBase = (typeof window.SanBongApp?.getAppBase === 'function')
+            ? window.SanBongApp.getAppBase()
+            : ((typeof window.SanBongHelpers?.getAppBase === 'function')
+                ? window.SanBongHelpers.getAppBase()
+                : (window.location.pathname.includes('/Quan_Ly_San_Bong') ? '/Quan_Ly_San_Bong' : ''));
+          const apiBase = rootBase ? (String(rootBase).replace(/\/+$/, '') + '/') : '/';
+          await window.SanBongApp.ensureCsrfToken(apiBase, true);
+          response = await sendLoginRequest();
+        }
+      }
 
       const tokenHeader = response.headers ? response.headers.get('X-CSRF-Token') : null;
       if (tokenHeader && window.SanBongApp?.setCsrfToken) {
@@ -363,11 +389,19 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       if (response.ok && res.success) {
+        try {
+          const prevUser = JSON.parse(sessionStorage.getItem('sb_current_user') || 'null');
+          if (!prevUser || String(prevUser.id || '') !== String(res.user?.id || '')) {
+            sessionStorage.removeItem('sb_active_hold_code');
+          }
+        } catch (e) {
+          sessionStorage.removeItem('sb_active_hold_code');
+        }
         setAuthMessage('Đăng nhập thành công! Đang chuyển hướng...', 'success');
         syncStoredUser(res.user);
 
         setTimeout(() => {
-          handleLoginRedirect(res.user);
+          handleLoginRedirect(res.user, res.redirect);
         }, 350);
         return;
       } else {
@@ -521,7 +555,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const peekText = await response.clone().text().catch(() => '');
         if (peekText.includes('ERR_CSRF_INVALID') && window.SanBongApp?.ensureCsrfToken) {
           if (window.SanBongApp?.clearCsrfToken) window.SanBongApp.clearCsrfToken();
-          await window.SanBongApp.ensureCsrfToken(window._lastAuthApiBase || '/');
+          await window.SanBongApp.ensureCsrfToken(window._lastAuthApiBase || '/', true);
           response = await sendRegisterRequest();
         }
       }
@@ -552,7 +586,12 @@ document.addEventListener('DOMContentLoaded', () => {
       if (response.ok && res.success) {
         try {
           sessionStorage.removeItem('sb_current_user');
+          sessionStorage.removeItem('sb_active_hold_code');
           localStorage.removeItem('sb_current_user');
+          if (window.SanBongApp?.ensureCsrfToken) {
+            if (window.SanBongApp?.clearCsrfToken) window.SanBongApp.clearCsrfToken();
+            await window.SanBongApp.ensureCsrfToken(true);
+          }
         } catch (e) {}
         e.target.reset();
         switchAuthTab('login');
@@ -598,15 +637,40 @@ function switchAuthTab(tab) {
   const loginForm = document.getElementById('login-form');
   const regForm = document.getElementById('register-form');
 
+  const activeCls = 'py-2.5 md:py-3 min-h-[44px] rounded-lg bg-white text-[#16A34A] shadow-sm transition-all font-bold';
+  const inactiveCls = 'py-2.5 md:py-3 min-h-[44px] rounded-lg text-[#64748B] hover:text-[#0F172A] transition-all font-bold';
+
   if (tab === 'login') {
-    if (loginBtn) loginBtn.className = 'py-2.5 rounded-lg bg-white text-[#16A34A] shadow-sm transition-all';
-    if (regBtn) regBtn.className = 'py-2.5 rounded-lg text-[#64748B] hover:text-[#0F172A] transition-all';
+    if (loginBtn) loginBtn.className = activeCls;
+    if (regBtn) regBtn.className = inactiveCls;
     if (loginForm) loginForm.classList.remove('hidden');
     if (regForm) regForm.classList.add('hidden');
   } else {
-    if (regBtn) regBtn.className = 'py-2.5 rounded-lg bg-white text-[#16A34A] shadow-sm transition-all';
-    if (loginBtn) loginBtn.className = 'py-2.5 rounded-lg text-[#64748B] hover:text-[#0F172A] transition-all';
+    if (regBtn) regBtn.className = activeCls;
+    if (loginBtn) loginBtn.className = inactiveCls;
     if (regForm) regForm.classList.remove('hidden');
     if (loginForm) loginForm.classList.add('hidden');
   }
+  const renderBc = window.SanBongUI?.renderBreadcrumb || window.SanBongApp?.renderBreadcrumb;
+  if (typeof renderBc === 'function') {
+    renderBc([
+      { label: 'Trang chủ', url: '/' },
+      { label: tab === 'register' ? 'Đăng ký' : 'Đăng nhập', url: null }
+    ]);
+  }
 }
+
+function togglePasswordVisibility(inputId, btn) {
+  const inp = document.getElementById(inputId);
+  if (!inp) return;
+  const showing = inp.type === 'text';
+  inp.type = showing ? 'password' : 'text';
+  if (btn) {
+    btn.setAttribute('aria-label', showing ? 'Hiện mật khẩu' : 'Ẩn mật khẩu');
+    btn.setAttribute('aria-pressed', String(!showing));
+    btn.innerHTML = showing
+      ? '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>'
+      : '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>';
+  }
+}
+window.togglePasswordVisibility = togglePasswordVisibility;

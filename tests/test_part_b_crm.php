@@ -33,7 +33,7 @@ echo "1. Kiểm tra cấu trúc bảng CRM trong HTML:\n";
 $tab6Html = file_get_contents(__DIR__ . '/../portal-admin/partials/tab6_customers.php');
 assert_test(!str_contains($tab6Html, 'Lịch sử Bùng/No-Show'), 'Đã bỏ cột "Lịch sử Bùng/No-Show"');
 assert_test(!str_contains($tab6Html, 'Công nợ chưa thu</th>'), 'Đã bỏ cột "Công nợ chưa thu" khỏi thead CRM');
-assert_test(str_contains($tab6Html, 'Đặt gần nhất'), 'Đã có cột "Đặt gần nhất"');
+assert_test(str_contains($tab6Html, 'Gần nhất') || str_contains($tab6Html, 'Đặt gần nhất'), 'Đã có cột "Gần nhất" / "Đặt gần nhất"');
 assert_test(str_contains($tab6Html, 'Trận hoàn thành') || str_contains($tab6Html, 'Số lượt đặt'), 'Đã có cột "Trận hoàn thành"');
 assert_test(!str_contains($tab6Html, 'cust-filter-regular'), 'Đã bỏ nút lọc #cust-filter-regular ("Khách quen")');
 assert_test(!str_contains($tab6Html, 'value="regular"') && !str_contains($tab6Html, 'warning_noshow'), 'Đã bỏ 2 option regular & warning_noshow khỏi #crm-form-tier');

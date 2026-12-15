@@ -1,5 +1,5 @@
 ﻿async function loadAdminSettings() {
-  if (!isManagerOrAdmin()) return;
+  if (!isOwnerAdmin()) return;
   const db = window.SanBongApp?.SanBongDB;
   if (!db) return;
 
@@ -54,6 +54,7 @@
       matchmakingRequireApproval: boolVal(s.matchmakingRequireApproval ?? s.matchmaking_require_approval, false),
       refundFullHours: Math.max(1, Math.min(168, Number(s.refundFullHours ?? s.refund_full_hours ?? cfg.refundFullHours ?? 24))),
       refundPartialHours: Math.max(0, Math.min(48, Number(s.refundPartialHours ?? s.refund_partial_hours ?? cfg.refundPartialHours ?? 4))),
+      managerRefundLimitVnd: Math.max(0, Number(s.managerRefundLimitVnd ?? s.manager_refund_limit_vnd ?? cfg.managerRefundLimitVnd ?? 500000)),
       autoCancelEnabled: boolVal(autoRaw, cfg.autoCancelEnabled !== false),
       reminderEnabled: boolVal(s.reminderEnabled ?? s.reminder_enabled, false),
       reminderHoursBefore: Math.max(1, Math.min(24, Number(s.reminderHoursBefore ?? s.reminder_hours_before ?? 2))),
@@ -67,12 +68,19 @@
       telegramEvents: evObj
     };
     const acc = bInfo.accountNo || bInfo.accountNumber || bInfo.account_no || bank.accountNo || bank.accountNumber || '0123456789';
+    const accName = (bInfo.accountName || bInfo.account_holder || bank.accountName || 'CONG TY CP SAN BONG PRO').toUpperCase();
     bank = {
       bankName: bInfo.bankName || bInfo.bank_name || bank.bankName || 'Vietcombank',
       bankCode: (bInfo.bankCode || bInfo.bank_code || bank.bankCode || 'VCB').toUpperCase(),
       accountNo: acc,
       accountNumber: acc,
-      accountName: (bInfo.accountName || bInfo.account_holder || bank.accountName || 'CONG TY CP SAN BONG PRO').toUpperCase()
+      accountName: accName
+    };
+    window._loadedAdminBankInfo = {
+      bankName: bank.bankName,
+      bankCode: bank.bankCode,
+      accountNo: String(acc || '').replace(/\s+/g, ''),
+      accountName: bank.accountName
     };
     const safeCfgForStorage = Object.assign({}, cfg);
     delete safeCfgForStorage.telegramBotToken;
@@ -95,6 +103,7 @@
   setVal('cfg-hold-minutes', cfg.holdMinutes ?? 15);
   setVal('cfg-refund-full-hours', cfg.refundFullHours ?? 24);
   setVal('cfg-refund-partial-hours', cfg.refundPartialHours ?? 4);
+  setVal('cfg-manager-refund-limit', cfg.managerRefundLimitVnd ?? 500000);
   setChk('cfg-auto-cancel-enabled', cfg.autoCancelEnabled !== false);
 
   setVal('cfg-waitlist-hold-minutes', cfg.waitlistHoldMinutes ?? 15);
@@ -181,6 +190,7 @@ async function saveAdminSettings(e) {
   const refundFullHours = Math.max(1, Math.min(168, parseInt(document.getElementById('cfg-refund-full-hours')?.value || '24', 10) || 24));
   const rawPartial = parseInt(document.getElementById('cfg-refund-partial-hours')?.value || '4', 10);
   const refundPartialHours = Math.max(0, Math.min(48, isNaN(rawPartial) ? 4 : rawPartial));
+  const managerRefundLimitVnd = Math.max(0, Math.min(100000000, parseInt(document.getElementById('cfg-manager-refund-limit')?.value || '500000', 10) || 0));
   const autoCancelEnabled = Boolean(document.getElementById('cfg-auto-cancel-enabled')?.checked ?? true);
 
   const reminderEnabled = Boolean(document.getElementById('cfg-reminder-enabled')?.checked ?? false);
@@ -216,6 +226,7 @@ async function saveAdminSettings(e) {
     matchmakingRequireApproval,
     refundFullHours,
     refundPartialHours,
+    managerRefundLimitVnd,
     autoCancelEnabled,
     hold_minutes: holdMinutes,
     refund_full_hours: refundFullHours,
@@ -242,6 +253,27 @@ async function saveAdminSettings(e) {
 
   if (!clearTelegramBotToken && rawNewToken && !/^\*+$/.test(rawNewToken)) {
     payload.telegramBotToken = rawNewToken;
+  }
+
+  const prevBank = window._loadedAdminBankInfo || {};
+  const bankChanged = Boolean(prevBank.accountNo) && (
+    bankName !== (prevBank.bankName || '') ||
+    bankCode !== (prevBank.bankCode || '') ||
+    accountNo.replace(/\s+/g, '') !== (prevBank.accountNo || '') ||
+    accountName !== (prevBank.accountName || '')
+  );
+  if (bankChanged) {
+    const pwd = await adminPrompt(
+      'Xác thực đổi tài khoản ngân hàng',
+      'Bạn đang thay đổi thông tin tài khoản VietQR nhận cọc. Vui lòng nhập lại mật khẩu Admin để xác nhận:',
+      '',
+      'Nhập mật khẩu Admin...'
+    );
+    if (pwd === null || !pwd.trim()) {
+      if (window.SanBongApp?.showToast) window.SanBongApp.showToast('Đã hủy lưu vì chưa xác nhận mật khẩu.', 'warning', 3000);
+      return;
+    }
+    payload.confirm_password = pwd.trim();
   }
 
   const r = await adminFetchJson('../api/admin.php?action=settings', {
@@ -274,6 +306,7 @@ async function saveAdminSettings(e) {
     matchmakingRequireApproval,
     refundFullHours,
     refundPartialHours,
+    managerRefundLimitVnd,
     autoCancelEnabled,
     reminderEnabled,
     reminderHoursBefore,
@@ -286,6 +319,12 @@ async function saveAdminSettings(e) {
     telegramEvents
   };
   const bank = { bankName, bankCode, accountNo, accountNumber: accountNo, accountName };
+  window._loadedAdminBankInfo = {
+    bankName,
+    bankCode,
+    accountNo: accountNo.replace(/\s+/g, ''),
+    accountName
+  };
 
   try {
     localStorage.setItem('sb_system_config', JSON.stringify(cfg));
@@ -558,5 +597,37 @@ window.runAutoReleaseNow = runAutoReleaseNow;
 window.renderAdminCustomers = renderAdminCustomers;
 window.renderAdminReports = renderAdminReports;
 window.loadAdminSettings = loadAdminSettings;
+
+async function saveManagerRefundLimit(e) {
+  if (e && e.preventDefault) e.preventDefault();
+  if (!isOwnerAdmin()) {
+    if (window.SanBongApp?.showToast) window.SanBongApp.showToast('Chỉ Chủ sân (Admin) mới có quyền cấu hình hạn mức hoàn cọc!', 'error');
+    return;
+  }
+  const input = document.getElementById('cfg-manager-refund-limit');
+  const limitVal = Math.max(0, parseInt(input?.value || '0', 10) || 0);
+  const btn = document.getElementById('btn-save-refund-limit');
+  if (btn) btn.disabled = true;
+
+  const r = await adminFetchJson('../api/admin.php?action=settings', {
+    method: 'POST',
+    body: JSON.stringify({ managerRefundLimitVnd: limitVal })
+  });
+  if (btn) btn.disabled = false;
+  if (!r.ok) {
+    if (window.SanBongApp?.showToast) window.SanBongApp.showToast(r.message || 'Không thể lưu hạn mức hoàn cọc.', 'error');
+    return;
+  }
+  if (window.SanBongApp?.showToast) {
+    window.SanBongApp.showToast(
+      r.has_changed === false
+        ? 'Hạn mức hoàn cọc không thay đổi.'
+        : `Đã cập nhật hạn mức Manager xác nhận hoàn cọc: ${limitVal.toLocaleString('vi-VN')}đ`,
+      'success'
+    );
+  }
+  if (typeof renderPendingRefunds === 'function') renderPendingRefunds();
+}
+window.saveManagerRefundLimit = saveManagerRefundLimit;
 window.saveAdminSettings = saveAdminSettings;
 

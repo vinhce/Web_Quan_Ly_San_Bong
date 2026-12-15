@@ -38,11 +38,14 @@ function handle_admin_update_payment(PDO $pdo, array $data, string $method, arra
 
     $allowedStatuses = [
         'Chờ duyệt cọc', 'Đã cọc 30%', 'Đã cọc 60%', 'Đã cọc', 'Đã thanh toán đủ', 'Đã thanh toán 100%',
-        'Đã hoàn cọc 100%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc', 'Đã hủy',
+        'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc', 'Đã hủy',
         'Tịch thu cọc 30%', 'Chưa cọc (Khách quen)', 'completed', 'Hoàn thành'
     ];
     if (!in_array($status, $allowedStatuses, true)) {
         json_response(['success' => false, 'message' => 'Trạng thái thanh toán không hợp lệ.'], 400);
+    }
+    if (in_array($status, ['Đã hoàn cọc 100%', 'Đã hoàn cọc 50%'], true)) {
+        json_error('Vui lòng xác nhận hoàn cọc tại mục Danh sách Chờ hoàn cọc kèm mã giao dịch chuyển khoản.', 400, 'ERR_USE_CONFIRM_REFUND');
     }
 
     $pdo->beginTransaction();
@@ -129,15 +132,17 @@ function handle_admin_update_payment(PDO $pdo, array $data, string $method, arra
             $stmt->execute([$approvedPayLabel, $nextBookingStatus, $oldCash, $oldTransfer, $noteAdd, $code]);
             award_booking_loyalty_points($pdo, $oldRow);
             $status = $approvedPayLabel;
-        } elseif ($status === 'Đã hoàn cọc 100%') {
-            $stmt = $pdo->prepare("UPDATE bookings SET payment_status = ?, status = 'Đã hủy', remaining_amount = 0, cancel_policy_applied = 'refund_100', refund_amount = GREATEST(paid_amount, deposit_amount) WHERE code = ?");
-            $stmt->execute([$status, $code]);
+        } elseif ($status === 'Chờ hoàn cọc 100%') {
+            $reqAt = date('Y-m-d H:i:s');
+            $stmt = $pdo->prepare("UPDATE bookings SET payment_status = ?, status = 'Đã hủy', remaining_amount = 0, cancel_policy_applied = 'refund_100', refund_amount = GREATEST(paid_amount, deposit_amount), refund_status = 'pending', refund_requested_at = COALESCE(refund_requested_at, ?) WHERE code = ?");
+            $stmt->execute([$status, $reqAt, $code]);
             if (!$isTerminalStatus) {
                 restore_booking_resources_on_cancel($pdo, $oldRow, true);
             }
-        } elseif ($status === 'Phạt 50% cọc') {
-            $stmt = $pdo->prepare("UPDATE bookings SET payment_status = ?, status = 'Đã hủy', remaining_amount = 0, cancel_policy_applied = 'forfeit_50', refund_amount = ROUND(GREATEST(paid_amount, deposit_amount) * 0.5) WHERE code = ?");
-            $stmt->execute([$status, $code]);
+        } elseif ($status === 'Chờ hoàn cọc 50%' || $status === 'Phạt 50% cọc') {
+            $reqAt = date('Y-m-d H:i:s');
+            $stmt = $pdo->prepare("UPDATE bookings SET payment_status = 'Chờ hoàn cọc 50%', status = 'Đã hủy', remaining_amount = 0, cancel_policy_applied = 'forfeit_50', refund_amount = ROUND(GREATEST(paid_amount, deposit_amount) * 0.5), refund_status = 'pending', refund_requested_at = COALESCE(refund_requested_at, ?) WHERE code = ?");
+            $stmt->execute([$reqAt, $code]);
             if (!$isTerminalStatus) {
                 restore_booking_resources_on_cancel($pdo, $oldRow, true);
             }
@@ -403,7 +408,9 @@ function handle_admin_manage_booking(PDO $pdo, array $data, string $method, arra
             $diffLabel = ($adjustPrice && $diffPrice !== 0) ? (' ' . ($diffPrice > 0 ? '+' : '') . number_format($diffPrice, 0, ',', '.') . 'đ') : ($adjustPrice ? '' : ' Giữ nguyên giá');
             $noteAdd = " [Đổi sang sân {$targetPitch['name']} ({$newPitchId}){$diffLabel}" . ($reason ? ": {$reason}" : "") . "]";
 
-            $stmt = $pdo->prepare("UPDATE bookings SET pitch_id = ?, original_price = ?, total_price = ?, remaining_amount = ?, status = ?, payment_status = ?, note = CONCAT(IFNULL(note,''), ?) WHERE code = ?");
+            $hasMaintClear = db_table_has_column($pdo, 'bookings', 'maintenance_affected');
+            $maintClearSql = $hasMaintClear ? ', maintenance_affected = 0, maintenance_reason = NULL' : '';
+            $stmt = $pdo->prepare("UPDATE bookings SET pitch_id = ?, original_price = ?, total_price = ?, remaining_amount = ?, status = ?, payment_status = ?{$maintClearSql}, note = CONCAT(IFNULL(note,''), ?) WHERE code = ?");
             $stmt->execute([$newPitchId, $newOriginal, $newTotal, $newRemaining, $syncedState['status'], $syncedState['payment_status'], $noteAdd, $code]);
             $pdo->commit();
         } catch (Throwable $trEx) {
@@ -587,7 +594,7 @@ function handle_admin_manage_booking(PDO $pdo, array $data, string $method, arra
             $oldStateStr = ($lockedBooking['status'] ?? '') . ' (' . ($lockedBooking['payment_status'] ?? '') . ')';
 
             $sysSettings = get_system_settings_map($pdo);
-            $eval = evaluate_cancellation_policy($lockedBooking, $sysSettings);
+            $eval = evaluate_cancellation_policy($lockedBooking, $sysSettings, $pdo);
             $policyRecommended = $eval['policy'];
             $hoursBeforeMatch  = $eval['hours_before_match'];
             $paidBase          = $eval['paid_base'];
@@ -602,9 +609,13 @@ function handle_admin_manage_booking(PDO $pdo, array $data, string $method, arra
                 $appliedPolicy = 'noshow_forfeit';
                 $payStatus     = 'Tịch thu cọc 30%';
                 $refundAmount  = 0;
+            } elseif ($requestedPolicy === 'maintenance') {
+                $appliedPolicy = 'maintenance';
+                $payStatus     = 'Chờ hoàn cọc 100%';
+                $refundAmount  = $paidBase;
             } elseif ($requestedPolicy === 'refund_100') {
                 $appliedPolicy = 'refund_100';
-                $payStatus     = 'Đã hoàn cọc 100%';
+                $payStatus     = 'Chờ hoàn cọc 100%';
                 $refundAmount  = $paidBase;
             } elseif ($requestedPolicy === 'reserve') {
                 $appliedPolicy = 'reserve';
@@ -612,7 +623,7 @@ function handle_admin_manage_booking(PDO $pdo, array $data, string $method, arra
                 $refundAmount  = 0;
             } elseif ($requestedPolicy === 'forfeit_50') {
                 $appliedPolicy = 'forfeit_50';
-                $payStatus     = 'Phạt 50% cọc';
+                $payStatus     = 'Chờ hoàn cọc 50%';
                 $refundAmount  = (int)round($paidBase * 0.5);
             } elseif ($requestedPolicy === 'forfeit_100') {
                 $appliedPolicy = 'forfeit_100';
@@ -635,8 +646,9 @@ function handle_admin_manage_booking(PDO $pdo, array $data, string $method, arra
             $policyNoteMap = [
                 'unpaid_free_cancel'   => 'Chưa thanh toán cọc',
                 'unpaid_noshow_cancel' => 'Quá giờ chưa cọc',
-                'refund_100'           => 'Hoàn cọc 100%',
-                'forfeit_50'           => 'Phạt 50% cọc',
+                'maintenance'          => 'Sân bảo trì - Hoàn 100%',
+                'refund_100'           => 'Chờ hoàn cọc 100%',
+                'forfeit_50'           => 'Chờ hoàn cọc 50%',
                 'forfeit_100'          => 'Không hoàn cọc',
                 'reserve'              => 'Bảo lưu cọc',
             ];
@@ -645,8 +657,29 @@ function handle_admin_manage_booking(PDO $pdo, array $data, string $method, arra
                 ? " [Quá 15p khách chưa đến - Đã nhả sân trống: {$reason}]"
                 : " [Hủy trước hạn ({$policyNoteLabel}, hoàn " . number_format($refundAmount) . "đ) - {$payStatus}: {$reason}]";
 
-            $stmt = $pdo->prepare("UPDATE bookings SET status = ?, payment_status = ?, remaining_amount = 0, cancel_policy_applied = ?, refund_amount = ?, note = CONCAT(IFNULL(note,''), ?) WHERE code = ?");
-            $stmt->execute([$targetStatus, $payStatus, $appliedPolicy, $refundAmount, $noteAdd, $code]);
+            $refundStatusVal = ($refundAmount > 0 && $targetStatus === 'Đã hủy') ? 'pending' : 'none';
+            $refundReqAtVal = ($refundStatusVal === 'pending') ? date('Y-m-d H:i:s') : null;
+            $refundBankVal = null;
+            $refundAccVal = null;
+            $refundHolderVal = null;
+            if ($refundStatusVal === 'pending') {
+                $payoutTry = normalize_and_validate_refund_payout($data);
+                if (!empty($payoutTry['ok'])) {
+                    $refundBankVal = $payoutTry['bank_name'];
+                    $refundAccVal = $payoutTry['account_no'];
+                    $refundHolderVal = $payoutTry['account_name'];
+                } else {
+                    $refundBankVal = 'Tiền mặt tại quầy';
+                }
+            }
+
+            if (function_exists('refund_has_columns') && refund_has_columns($pdo)) {
+                $stmt = $pdo->prepare("UPDATE bookings SET status = ?, payment_status = ?, remaining_amount = 0, cancel_policy_applied = ?, refund_amount = ?, refund_status = ?, refund_bank_name = ?, refund_account_no = ?, refund_account_name = ?, refund_requested_at = ?, note = CONCAT(IFNULL(note,''), ?) WHERE code = ?");
+                $stmt->execute([$targetStatus, $payStatus, $appliedPolicy, $refundAmount, $refundStatusVal, $refundBankVal, $refundAccVal, $refundHolderVal, $refundReqAtVal, $noteAdd, $code]);
+            } else {
+                $stmt = $pdo->prepare("UPDATE bookings SET status = ?, payment_status = ?, remaining_amount = 0, cancel_policy_applied = ?, refund_amount = ?, note = CONCAT(IFNULL(note,''), ?) WHERE code = ?");
+                $stmt->execute([$targetStatus, $payStatus, $appliedPolicy, $refundAmount, $noteAdd, $code]);
+            }
 
             restore_booking_resources_on_cancel($pdo, $lockedBooking, ($paidBase > 0));
             write_audit_log($pdo, 'CANCEL_BOOKING', $code, $oldStateStr, "{$targetStatus} ({$payStatus}) | Chính sách: {$appliedPolicy} (Đề xuất: {$policyRecommended}, còn {$hoursBeforeMatch}h) | Hoàn: " . number_format($refundAmount) . "đ | Lý do: {$reason}", $actor);
@@ -663,11 +696,16 @@ function handle_admin_manage_booking(PDO $pdo, array $data, string $method, arra
         $pNameStmt->execute([$lockedBooking['pitch_id']]);
         $cancelPitchName = (string)($pNameStmt->fetchColumn() ?: $lockedBooking['pitch_id']);
 
+        $tgMaskedAcc = (!empty($refundAccVal) && function_exists('mask_refund_account_no')) ? mask_refund_account_no($refundAccVal) : '';
+        $tgRefundLine = ($refundAmount > 0)
+            ? ("• Trạng thái hoàn: ⏳ <b>Chờ hoàn cọc (trong 24h)</b> · " . tg_escape((string)($refundBankVal ?? 'Tiền mặt tại quầy')) . ($tgMaskedAcc !== '' ? (" (<code>" . tg_escape($tgMaskedAcc) . "</code>)") : '') . "\n")
+            : '';
         $tgMsg = "⚠️ <b>HỦY CA / NHẢ SÂN TỪ QUẦY</b>\n"
                . "• Mã vé: <code>" . tg_escape($code) . "</code>\n"
                . "• Khách: <b>" . tg_escape($lockedBooking['customer_name'] ?? '') . "</b> (" . tg_escape($lockedBooking['phone'] ?? '') . ")\n"
                . "• Sân: <b>" . tg_escape($cancelPitchName) . "</b> ngày <b>" . date('d/m/Y', strtotime((string)$lockedBooking['booking_date'])) . "</b> (" . tg_escape($lockedBooking['slot_time'] ?? '') . ")\n"
                . "• Kết quả: <b>" . tg_escape($targetStatus) . " (" . tg_escape($payStatus) . ")</b> | Hoàn: " . number_format($refundAmount) . " đ\n"
+               . $tgRefundLine
                . "• Lý do: <i>" . tg_escape($reason) . "</i>";
         send_telegram_notification($tgMsg, 'cancel', $pdo);
 
@@ -699,6 +737,25 @@ function handle_admin_manage_booking(PDO $pdo, array $data, string $method, arra
                 'hoursBeforeMatch'    => $hoursBeforeMatch,
                 'refundAmount'        => $refundAmount
             ]
+        ]);
+    }
+
+    if ($subAction === 'qa_set_test_expiry') {
+        require_admin($pdo);
+        $noteStr = (string)($oldBooking['note'] ?? '');
+        $custStr = (string)($oldBooking['customer_name'] ?? '');
+        if (strpos($noteStr, '[TEST]') === false || stripos($custStr, 'Test QA') === false) {
+            json_error('Chỉ áp dụng cho đơn kiểm thử [TEST] của Test QA.', 403, 'ERR_QA_TEST_ONLY');
+        }
+        $offsetSec = max(-7200, min(7200, (int)($data['offset_seconds'] ?? -60)));
+        $stmt = $pdo->prepare("UPDATE bookings SET expires_at = DATE_ADD(NOW(), INTERVAL ? SECOND) WHERE code = ?");
+        $stmt->execute([$offsetSec, $code]);
+        $expStmt = $pdo->prepare("SELECT expires_at FROM bookings WHERE code = ? LIMIT 1");
+        $expStmt->execute([$code]);
+        json_response([
+            'success'    => true,
+            'code'       => $code,
+            'expires_at' => $expStmt->fetchColumn(),
         ]);
     }
 
@@ -749,7 +806,7 @@ function handle_admin_manage_booking(PDO $pdo, array $data, string $method, arra
             $stmt = $pdo->prepare("UPDATE bookings SET status = 'completed', payment_status = 'Đã thanh toán 100%', paid_amount = total_price, cash_paid_amount = ?, transfer_paid_amount = ?, remaining_amount = 0, note = CONCAT(IFNULL(note,''), ?) WHERE code = ?");
             $stmt->execute([$existingCash, $existingTransfer, $appendNote, $code]);
 
-            award_booking_loyalty_points($pdo, $lockedBooking);
+            award_booking_loyalty_points($pdo, $lockedBooking, 'Tích điểm tất toán đơn');
             write_audit_log($pdo, 'COLLECT_PAYMENT', $code, (string)$remAmount, "Đã thu đủ 100% qua {$payMethod} (Số tiền: {$remAmount}đ)", $actor);
             $pdo->commit();
 
@@ -801,7 +858,7 @@ function handle_admin_manage_booking(PDO $pdo, array $data, string $method, arra
             }
             $stmt = $pdo->prepare("UPDATE bookings SET status = 'completed', remaining_amount = GREATEST(0, total_price - paid_amount) WHERE code = ?");
             $stmt->execute([$code]);
-            award_booking_loyalty_points($pdo, $lockedBooking);
+            award_booking_loyalty_points($pdo, $lockedBooking, 'Tích điểm tất toán đơn');
             write_audit_log($pdo, 'COMPLETE_BOOKING', $code, $curStatus, 'completed', $actor);
             $pdo->commit();
             json_response(['success' => true, 'message' => "Đã chuyển đơn {$code} sang trạng thái hoàn tất."]);
@@ -914,5 +971,598 @@ function handle_admin_adjust_discount(PDO $pdo, array $data, string $method, arr
         }
         error_log("[ADJUST_DISCOUNT ERROR] " . $e->getMessage());
         json_error('Lỗi hệ thống khi điều chỉnh giảm giá đơn.', 500, 'ERR_ADJUST_DISCOUNT_FAILED');
+    }
+}
+
+function get_manager_refund_limit_vnd(?PDO $pdo): int {
+    if (!$pdo) {
+        return 500000;
+    }
+    $settings = get_system_settings_map($pdo);
+    return max(0, (int)($settings['manager_refund_limit_vnd'] ?? 500000));
+}
+
+function handle_admin_pending_refunds(PDO $pdo, array $actor): void {
+    $actor = require_staff_or_admin($pdo);
+    $role = strtolower((string)($actor['role'] ?? 'staff'));
+    $filter = strtolower(sanitize_string($_GET['status'] ?? $_GET['filter'] ?? 'pending', 20));
+    if (!in_array($filter, ['pending', 'done', 'all'], true)) {
+        $filter = 'pending';
+    }
+
+    if (!function_exists('refund_has_columns') || !refund_has_columns($pdo)) {
+        json_response([
+            'success' => true,
+            'data'    => [],
+            'summary' => [
+                'pendingCount'          => 0,
+                'pendingAmount'         => 0,
+                'overdue24hCount'       => 0,
+                'managerRefundLimitVnd' => get_manager_refund_limit_vnd($pdo),
+                'actorRole'             => $role,
+            ]
+        ]);
+    }
+
+    $limitVnd = get_manager_refund_limit_vnd($pdo);
+    $whereClause = "b.refund_status = 'pending'";
+    if ($filter === 'done') {
+        $whereClause = "b.refund_status = 'done'";
+    } elseif ($filter === 'all') {
+        $whereClause = "b.refund_status IN ('pending', 'done')";
+    }
+
+    $stmt = $pdo->query("
+        SELECT b.id, b.code, b.customer_name, b.phone, b.pitch_id, COALESCE(p.name, b.pitch_id) AS pitch_name,
+               b.booking_date, b.slot_time, b.total_price, b.deposit_amount, b.paid_amount,
+               b.status, b.payment_status, b.cancel_policy_applied, b.refund_amount, b.refund_status,
+               b.refund_bank_name, b.refund_account_no, b.refund_account_name,
+               b.refund_requested_at, b.refund_done_at, b.refund_done_by, b.refund_transfer_ref,
+               u.full_name AS done_by_name, u.username AS done_by_username
+        FROM bookings b
+        LEFT JOIN pitches p ON p.id = b.pitch_id
+        LEFT JOIN users u ON u.id = b.refund_done_by
+        WHERE {$whereClause}
+        ORDER BY (b.refund_status = 'pending') DESC, COALESCE(b.refund_requested_at, b.created_at) ASC, b.id DESC
+        LIMIT 200
+    ");
+    $rows = $stmt ? ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
+
+    $nowTs = time();
+    $isMgrOrAdmin = in_array($role, ['admin', 'manager'], true);
+    $isAdmin = ($role === 'admin');
+    $list = [];
+    foreach ($rows as $r) {
+        $refundAmt = max(0, (int)($r['refund_amount'] ?? 0));
+        $reqAt = (string)($r['refund_requested_at'] ?? '');
+        $reqTs = $reqAt !== '' ? strtotime($reqAt) : false;
+        $hoursWaiting = ($reqTs !== false) ? round(max(0, ($nowTs - $reqTs) / 3600.0), 1) : 0.0;
+        $isPending = ((string)($r['refund_status'] ?? 'none') === 'pending');
+        $isOverdue24h = $isPending && ($hoursWaiting >= 24.0);
+        $bankName = (string)($r['refund_bank_name'] ?? '');
+        $isCash = (mb_strtolower($bankName, 'UTF-8') === 'tiền mặt tại quầy');
+        $overLimit = ($refundAmt >= $limitVnd);
+
+        $list[] = [
+            'id'                   => (int)$r['id'],
+            'code'                 => (string)$r['code'],
+            'customerName'         => (string)($r['customer_name'] ?? ''),
+            'phone'                => (string)($r['phone'] ?? ''),
+            'pitchName'            => (string)($r['pitch_name'] ?? $r['pitch_id']),
+            'bookingDate'          => (string)($r['booking_date'] ?? ''),
+            'slotTime'             => (string)($r['slot_time'] ?? ''),
+            'paymentStatus'        => (string)($r['payment_status'] ?? ''),
+            'refundAmount'         => $refundAmt,
+            'refundStatus'         => (string)($r['refund_status'] ?? 'none'),
+            'refundBankName'       => $bankName,
+            'refundAccountMasked'  => mask_refund_account_no($r['refund_account_no'] ?? null),
+            'refundAccountName'    => (string)($r['refund_account_name'] ?? ''),
+            'isCashRefund'         => $isCash,
+            'refundRequestedAt'    => $reqAt,
+            'refundDoneAt'         => (string)($r['refund_done_at'] ?? ''),
+            'refundDoneByName'     => (string)($r['done_by_name'] ?? $r['done_by_username'] ?? ''),
+            'refundTransferRef'    => (string)($r['refund_transfer_ref'] ?? ''),
+            'hoursWaiting'         => $hoursWaiting,
+            'isOverdue24h'         => $isOverdue24h,
+            'overManagerLimit'     => $overLimit,
+            'canRevealAccount'     => $isMgrOrAdmin,
+            'canConfirm'           => $isPending && ($isAdmin || ($role === 'manager' && !$overLimit)),
+            'canEditOrCancel'      => $isPending && $isAdmin,
+        ];
+    }
+
+    $aggRow = $pdo->query("
+        SELECT
+            COUNT(*) AS cnt,
+            COALESCE(SUM(refund_amount), 0) AS total_amt,
+            COALESCE(SUM(CASE WHEN refund_requested_at IS NOT NULL AND refund_requested_at <= DATE_SUB(NOW(), INTERVAL 24 HOUR) THEN 1 ELSE 0 END), 0) AS overdue_cnt
+        FROM bookings
+        WHERE refund_status = 'pending'
+    ")->fetch(PDO::FETCH_ASSOC) ?: [];
+
+    json_response([
+        'success' => true,
+        'data'    => $list,
+        'summary' => [
+            'pendingCount'          => (int)($aggRow['cnt'] ?? 0),
+            'pendingAmount'         => (int)($aggRow['total_amt'] ?? 0),
+            'overdue24hCount'       => (int)($aggRow['overdue_cnt'] ?? 0),
+            'managerRefundLimitVnd' => $limitVnd,
+            'actorRole'             => $role,
+        ]
+    ]);
+}
+
+function handle_admin_refund_reveal_account(PDO $pdo, array $data, array $actor): void {
+    $mgr = require_manager_or_admin($pdo);
+    $role = strtolower((string)($mgr['role'] ?? ''));
+    $code = sanitize_string($data['code'] ?? '', 40);
+    if ($code === '') {
+        json_error('Thiếu mã đơn đặt sân.', 400, 'ERR_MISSING_CODE');
+    }
+
+    $stmt = $pdo->prepare("SELECT id, code, customer_name, phone, refund_amount, refund_status, refund_bank_name, refund_account_no, refund_account_name, refund_requested_at, payment_status FROM bookings WHERE code = ? LIMIT 1");
+    $stmt->execute([$code]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$row) {
+        json_error('Không tìm thấy đơn đặt sân.', 404, 'ERR_BOOKING_NOT_FOUND');
+    }
+    if (!in_array((string)($row['refund_status'] ?? 'none'), ['pending', 'done'], true)) {
+        json_error('Đơn đặt sân này không có yêu cầu hoàn cọc.', 400, 'ERR_NO_REFUND_REQUEST');
+    }
+
+    $refundAmt = max(0, (int)($row['refund_amount'] ?? 0));
+    $bankName = (string)($row['refund_bank_name'] ?? '');
+    $fullAcc = (string)($row['refund_account_no'] ?? '');
+    $maskedAcc = mask_refund_account_no($fullAcc);
+    $accName = (string)($row['refund_account_name'] ?? '');
+    $isCash = (mb_strtolower($bankName, 'UTF-8') === 'tiền mặt tại quầy');
+    $limitVnd = get_manager_refund_limit_vnd($pdo);
+    $overLimit = ($refundAmt >= $limitVnd);
+
+    $auditNew = "Xem thông tin STK nhận hoàn cọc (" . ($isCash ? 'Tiền mặt tại quầy' : "{$bankName} - {$maskedAcc}") . ") | Số tiền: " . number_format($refundAmt) . "đ";
+    write_audit_log($pdo, 'REFUND_ACCOUNT_VIEW', $code, null, $auditNew, $mgr);
+
+    $transferContent = 'HOAN COC ' . $code;
+    $vietqrUrl = $isCash ? null : refund_build_vietqr_url($bankName, $fullAcc, $accName, $refundAmt, $code);
+
+    json_response([
+        'success' => true,
+        'data'    => [
+            'code'                  => $code,
+            'customerName'          => (string)($row['customer_name'] ?? ''),
+            'phone'                 => (string)($row['phone'] ?? ''),
+            'paymentStatus'         => (string)($row['payment_status'] ?? ''),
+            'refundAmount'          => $refundAmt,
+            'refundStatus'          => (string)$row['refund_status'],
+            'refundBankName'        => $bankName,
+            'refundAccountNo'       => $fullAcc,
+            'refundAccountMasked'   => $maskedAcc,
+            'refundAccountName'     => $accName,
+            'isCashRefund'          => $isCash,
+            'transferContent'       => $transferContent,
+            'vietqrUrl'             => $vietqrUrl,
+            'overManagerLimit'      => $overLimit,
+            'managerRefundLimitVnd' => $limitVnd,
+            'canConfirm'            => ((string)$row['refund_status'] === 'pending') && ($role === 'admin' || ($role === 'manager' && !$overLimit)),
+        ]
+    ]);
+}
+
+function handle_admin_confirm_refund(PDO $pdo, array $data, array $actor): void {
+    $mgr = require_manager_or_admin($pdo);
+    $role = strtolower((string)($mgr['role'] ?? ''));
+    $code = sanitize_string($data['code'] ?? '', 40);
+    $transferRef = sanitize_string((string)($data['refund_transfer_ref'] ?? $data['transferRef'] ?? $data['transfer_ref'] ?? ''), 100);
+
+    if ($code === '') {
+        json_error('Thiếu mã đơn đặt sân.', 400, 'ERR_MISSING_CODE');
+    }
+    if (mb_strlen($transferRef, 'UTF-8') < 2) {
+        json_error('Vui lòng nhập mã giao dịch chuyển khoản / số phiếu chi xác nhận đã hoàn.', 400, 'ERR_REFUND_REF_REQUIRED');
+    }
+
+    $pdo->beginTransaction();
+    try {
+        $stmt = $pdo->prepare("SELECT * FROM bookings WHERE code = ? LIMIT 1 FOR UPDATE");
+        $stmt->execute([$code]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            $pdo->rollBack();
+            json_error('Không tìm thấy đơn đặt sân.', 404, 'ERR_BOOKING_NOT_FOUND');
+        }
+        if ((string)($row['refund_status'] ?? 'none') !== 'pending') {
+            $pdo->rollBack();
+            json_error('Yêu cầu hoàn cọc này đã được xác nhận trước đó hoặc không ở trạng thái chờ hoàn.', 409, 'ERR_REFUND_NOT_PENDING');
+        }
+
+        $refundAmt = max(0, (int)($row['refund_amount'] ?? 0));
+        $limitVnd = get_manager_refund_limit_vnd($pdo);
+        if ($role === 'manager' && $refundAmt >= $limitVnd) {
+            $pdo->rollBack();
+            json_error('Đơn hoàn cọc từ ' . number_format($limitVnd, 0, ',', '.') . 'đ trở lên vượt hạn mức Quản lý — chỉ Chủ sân (Admin) được xác nhận.', 403, 'ERR_REFUND_LIMIT_EXCEEDED');
+        }
+
+        $curPayStatus = (string)($row['payment_status'] ?? '');
+        $isPartial50 = ((string)($row['cancel_policy_applied'] ?? '') === 'forfeit_50')
+            || (mb_stripos($curPayStatus, '50%') !== false);
+        $newPayStatus = $isPartial50 ? 'Đã hoàn cọc 50%' : 'Đã hoàn cọc 100%';
+        $doneAt = date('Y-m-d H:i:s');
+        $doneBy = !empty($mgr['id']) ? (int)$mgr['id'] : null;
+
+        $upd = $pdo->prepare("UPDATE bookings SET refund_status = 'done', payment_status = ?, refund_done_at = ?, refund_done_by = ?, refund_transfer_ref = ? WHERE id = ? AND refund_status = 'pending'");
+        $upd->execute([$newPayStatus, $doneAt, $doneBy, $transferRef, (int)$row['id']]);
+        if ($upd->rowCount() !== 1) {
+            $pdo->rollBack();
+            json_error('Yêu cầu hoàn cọc này vừa được xử lý trước đó.', 409, 'ERR_REFUND_NOT_PENDING');
+        }
+
+        $maskedAcc = mask_refund_account_no($row['refund_account_no'] ?? null);
+        $bankName = (string)($row['refund_bank_name'] ?? 'Tiền mặt tại quầy');
+        $auditNew = "{$newPayStatus} | Số tiền: " . number_format($refundAmt) . "đ | Mã GD: {$transferRef} | NH: {$bankName}" . ($maskedAcc !== '' ? " ({$maskedAcc})" : '');
+        write_audit_log($pdo, 'REFUND_DONE', $code, $curPayStatus . ' (pending)', $auditNew, $mgr);
+
+        $pdo->commit();
+
+        if (function_exists('send_telegram_notification')) {
+            $tgMsg = "✅ <b>ĐÃ HOÀN CỌC CHO KHÁCH</b>\n"
+                   . "• Mã đơn: <code>" . tg_escape($code) . "</code>\n"
+                   . "• Khách: <b>" . tg_escape($row['customer_name'] ?? '') . "</b>\n"
+                   . "• Số tiền: <b>" . number_format($refundAmt) . " đ</b> ({$newPayStatus})\n"
+                   . "• Kênh: " . tg_escape($bankName) . ($maskedAcc !== '' ? " (<code>" . tg_escape($maskedAcc) . "</code>)" : '') . "\n"
+                   . "• Mã GD: <code>" . tg_escape($transferRef) . "</code>\n"
+                   . "• Người xác nhận: " . tg_escape($mgr['full_name'] ?? $mgr['username'] ?? 'Quản lý');
+            send_telegram_notification($tgMsg, 'cancel', $pdo);
+        }
+
+        json_response([
+            'success' => true,
+            'message' => "Đã xác nhận hoàn cọc " . number_format($refundAmt, 0, ',', '.') . "đ cho đơn {$code} ({$newPayStatus}).",
+            'data'    => [
+                'code'              => $code,
+                'refundStatus'      => 'done',
+                'paymentStatus'     => $newPayStatus,
+                'refundAmount'      => $refundAmt,
+                'refundTransferRef' => $transferRef,
+                'refundDoneAt'      => $doneAt,
+            ]
+        ]);
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        error_log("[CONFIRM_REFUND ERROR] " . $e->getMessage());
+        json_error('Lỗi hệ thống khi xác nhận hoàn cọc.', 500, 'ERR_CONFIRM_REFUND_FAILED');
+    }
+}
+
+function handle_admin_update_refund_request(PDO $pdo, array $data, array $actor): void {
+    $admin = require_admin($pdo);
+    $code = sanitize_string($data['code'] ?? '', 40);
+    if ($code === '') {
+        json_error('Thiếu mã đơn đặt sân.', 400, 'ERR_MISSING_CODE');
+    }
+    $payout = normalize_and_validate_refund_payout($data);
+    if (empty($payout['ok'])) {
+        json_error($payout['message'] ?? 'Thông tin ngân hàng nhận hoàn cọc không hợp lệ.', 400, $payout['ref_code'] ?? 'ERR_INVALID_REFUND_ACCOUNT');
+    }
+
+    $pdo->beginTransaction();
+    try {
+        $stmt = $pdo->prepare("SELECT * FROM bookings WHERE code = ? LIMIT 1 FOR UPDATE");
+        $stmt->execute([$code]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            $pdo->rollBack();
+            json_error('Không tìm thấy đơn đặt sân.', 404, 'ERR_BOOKING_NOT_FOUND');
+        }
+        if ((string)($row['refund_status'] ?? 'none') !== 'pending') {
+            $pdo->rollBack();
+            json_error('Chỉ được sửa thông tin nhận hoàn khi đơn đang ở trạng thái chờ hoàn.', 409, 'ERR_REFUND_NOT_PENDING');
+        }
+
+        $oldMasked = mask_refund_account_no($row['refund_account_no'] ?? null);
+        $oldDesc = (string)($row['refund_bank_name'] ?? '') . ($oldMasked !== '' ? " ({$oldMasked})" : '');
+        $newMasked = mask_refund_account_no($payout['account_no']);
+        $newDesc = (string)$payout['bank_name'] . ($newMasked !== '' ? " ({$newMasked})" : '');
+
+        $upd = $pdo->prepare("UPDATE bookings SET refund_bank_name = ?, refund_account_no = ?, refund_account_name = ? WHERE id = ? AND refund_status = 'pending'");
+        $upd->execute([$payout['bank_name'], $payout['account_no'], $payout['account_name'], (int)$row['id']]);
+        write_audit_log($pdo, 'REFUND_UPDATE', $code, $oldDesc, $newDesc, $admin);
+        $pdo->commit();
+
+        json_response([
+            'success' => true,
+            'message' => "Đã cập nhật thông tin nhận hoàn cọc cho đơn {$code}.",
+            'data'    => [
+                'code'                => $code,
+                'refundBankName'      => $payout['bank_name'],
+                'refundAccountMasked' => $newMasked,
+                'refundAccountName'   => $payout['account_name'],
+            ]
+        ]);
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        error_log("[UPDATE_REFUND_REQUEST ERROR] " . $e->getMessage());
+        json_error('Lỗi hệ thống khi cập nhật yêu cầu hoàn cọc.', 500, 'ERR_UPDATE_REFUND_FAILED');
+    }
+}
+
+function handle_admin_cancel_refund_request(PDO $pdo, array $data, array $actor): void {
+    $admin = require_admin($pdo);
+    $code = sanitize_string($data['code'] ?? '', 40);
+    $reason = sanitize_string((string)($data['reason'] ?? ''), 255);
+    if ($code === '') {
+        json_error('Thiếu mã đơn đặt sân.', 400, 'ERR_MISSING_CODE');
+    }
+    if (mb_strlen(trim($reason), 'UTF-8') < 5) {
+        json_error('Vui lòng nhập lý do hủy yêu cầu hoàn cọc (tối thiểu 5 ký tự).', 400, 'ERR_REASON_REQUIRED');
+    }
+
+    $pdo->beginTransaction();
+    try {
+        $stmt = $pdo->prepare("SELECT * FROM bookings WHERE code = ? LIMIT 1 FOR UPDATE");
+        $stmt->execute([$code]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            $pdo->rollBack();
+            json_error('Không tìm thấy đơn đặt sân.', 404, 'ERR_BOOKING_NOT_FOUND');
+        }
+        if ((string)($row['refund_status'] ?? 'none') !== 'pending') {
+            $pdo->rollBack();
+            json_error('Chỉ được hủy yêu cầu hoàn cọc khi đơn đang ở trạng thái chờ hoàn.', 409, 'ERR_REFUND_NOT_PENDING');
+        }
+
+        $oldAmt = max(0, (int)($row['refund_amount'] ?? 0));
+        $oldMasked = mask_refund_account_no($row['refund_account_no'] ?? null);
+        $oldVal = (string)($row['payment_status'] ?? '') . " | " . number_format($oldAmt) . "đ" . ($oldMasked !== '' ? " ({$oldMasked})" : '');
+        $noteAdd = " [Admin hủy yêu cầu hoàn cọc: {$reason}]";
+
+        $upd = $pdo->prepare("UPDATE bookings SET refund_status = 'none', refund_amount = 0, payment_status = 'Đã hủy', note = CONCAT(IFNULL(note,''), ?) WHERE id = ? AND refund_status = 'pending'");
+        $upd->execute([$noteAdd, (int)$row['id']]);
+        write_audit_log($pdo, 'REFUND_CANCEL', $code, $oldVal, "Đã hủy yêu cầu hoàn cọc | Lý do: {$reason}", $admin);
+        $pdo->commit();
+
+        json_response([
+            'success' => true,
+            'message' => "Đã hủy yêu cầu hoàn cọc của đơn {$code}.",
+            'data'    => ['code' => $code, 'refundStatus' => 'none', 'paymentStatus' => 'Đã hủy']
+        ]);
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        error_log("[CANCEL_REFUND_REQUEST ERROR] " . $e->getMessage());
+        json_error('Lỗi hệ thống khi hủy yêu cầu hoàn cọc.', 500, 'ERR_CANCEL_REFUND_FAILED');
+    }
+}
+
+function process_maintenance_activation(PDO $pdo, string $pitchId, string $startDate, string $endDate, string $startTime, string $endTime, string $reason, array $actor): array {
+    $autoCancelledCodes = [];
+    $affectedBookings = [];
+    try {
+        $mStart = parse_time_to_minutes($startTime) ?? (5 * 60 + 30);
+        $mEnd   = parse_time_to_minutes($endTime) ?? (23 * 60);
+        $conflictIds = get_conflicting_pitch_ids($pitchId);
+        $ph = sql_in_placeholders($conflictIds);
+        $hasMaintCols = db_table_has_column($pdo, 'bookings', 'maintenance_affected');
+
+        $stmt = $pdo->prepare("
+            SELECT b.*, p.name AS pitch_name
+            FROM bookings b
+            LEFT JOIN pitches p ON p.id = b.pitch_id
+            WHERE b.pitch_id IN ({$ph})
+              AND b.booking_date BETWEEN ? AND ?
+              AND b.status NOT IN ('Đã hủy', 'Khách chưa đến', 'Hoàn thành')
+              AND b.payment_status NOT IN ('Đã hủy', 'Tịch thu cọc 30%', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc')
+            ORDER BY b.booking_date ASC, b.slot_time ASC
+        ");
+        $stmt->execute(array_merge($conflictIds, [$startDate, $endDate]));
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        foreach ($rows as $row) {
+            $slotRange = parse_slot_time_range((string)($row['slot_time'] ?? ''));
+            if ($slotRange !== null && $mEnd > $mStart && !time_ranges_overlap($slotRange['startMin'], $slotRange['endMin'], $mStart, $mEnd)) {
+                continue;
+            }
+            $paidAmt = max(0, (int)($row['paid_amount'] ?? 0));
+            $paySt   = (string)($row['payment_status'] ?? '');
+            $payMeth = (string)($row['payment_method'] ?? '');
+            $isPaid  = $paidAmt > 0
+                || (mb_stripos($paySt, 'Đã cọc') !== false)
+                || in_array($paySt, ['Đã thanh toán đủ', 'Đã thanh toán 100%', 'deposited', 'completed', 'paid'], true);
+            $isWalkinUnpaidHold = (mb_stripos($payMeth, 'Khách quen') !== false || mb_stripos($payMeth, 'Chưa cọc') !== false);
+
+            if (!$isPaid && !$isWalkinUnpaidHold && in_array($paySt, ['Chờ duyệt cọc', 'Chờ cọc 30%'], true)) {
+                $pdo->prepare("UPDATE bookings SET status = 'Đã hủy', payment_status = 'Đã hủy', remaining_amount = 0, refund_amount = 0, cancel_policy_applied = 'maintenance_auto_cancel', note = CONCAT(IFNULL(note, ''), ?) WHERE id = ? AND status NOT IN ('Đã hủy', 'Khách chưa đến')")
+                    ->execute([" [Tự động hủy do sân bảo trì: {$reason}]", (int)$row['id']]);
+                if (function_exists('restore_booking_resources_on_cancel')) {
+                    restore_booking_resources_on_cancel($pdo, $row, false);
+                }
+                write_audit_log($pdo, 'MAINTENANCE_AUTO_CANCEL_HOLD', (string)$row['code'], "{$row['status']} ({$paySt})", "Đã hủy tự động giữ chỗ chưa cọc do bảo trì {$pitchId}: {$reason}", $actor);
+                $autoCancelledCodes[] = (string)$row['code'];
+            } else {
+                if ($hasMaintCols) {
+                    $pdo->prepare("UPDATE bookings SET maintenance_affected = 1, maintenance_reason = ? WHERE id = ?")
+                        ->execute([mb_substr($reason, 0, 250), (int)$row['id']]);
+                }
+                if (function_exists('send_customer_notification_deferred')) {
+                    send_customer_notification_deferred($pdo, 'maintenance_affected', [
+                        'booking_id'    => (int)$row['id'],
+                        'booking_code'  => (string)$row['code'],
+                        'code'          => (string)$row['code'],
+                        'customer_name' => (string)($row['customer_name'] ?? ''),
+                        'phone'         => (string)($row['phone'] ?? ''),
+                        'pitch_name'    => (string)($row['pitch_name'] ?? $row['pitch_id']),
+                        'date'          => date('d/m/Y', strtotime((string)$row['booking_date'])),
+                        'slot_time'     => (string)($row['slot_time'] ?? ''),
+                        'reason'        => $reason,
+                    ]);
+                }
+                $affectedBookings[] = [
+                    'id'                => (int)$row['id'],
+                    'code'              => (string)$row['code'],
+                    'pitchId'           => (string)$row['pitch_id'],
+                    'pitchName'         => (string)($row['pitch_name'] ?? $row['pitch_id']),
+                    'customerName'      => (string)($row['customer_name'] ?? ''),
+                    'phone'             => (string)($row['phone'] ?? ''),
+                    'bookingDate'       => (string)$row['booking_date'],
+                    'slotId'            => (string)$row['slot_id'],
+                    'slotTime'          => (string)($row['slot_time'] ?? ''),
+                    'status'            => (string)$row['status'],
+                    'paymentStatus'     => $paySt,
+                    'totalPrice'        => (int)($row['total_price'] ?? 0),
+                    'paidAmount'        => $paidAmt,
+                    'maintenanceReason' => $reason,
+                ];
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('[PROCESS MAINTENANCE ACTIVATION WARN] ' . $e->getMessage());
+    }
+    return [
+        'autoCancelledCodes' => $autoCancelledCodes,
+        'affectedBookings'   => $affectedBookings,
+    ];
+}
+
+function clear_maintenance_flags_for_pitch(PDO $pdo, string $pitchId): void {
+    try {
+        if (!db_table_has_column($pdo, 'bookings', 'maintenance_affected')) {
+            return;
+        }
+        $conflictIds = get_conflicting_pitch_ids($pitchId);
+        $ph = sql_in_placeholders($conflictIds);
+        $stmt = $pdo->prepare("SELECT id, pitch_id, booking_date, slot_id, slot_time, weeks_count FROM bookings WHERE pitch_id IN ({$ph}) AND maintenance_affected = 1 AND status NOT IN ('Đã hủy', 'Khách chưa đến', 'Hoàn thành')");
+        $stmt->execute($conflictIds);
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $stillInMaint = false;
+            foreach (booking_occurrence_dates($row) as $occDate) {
+                if (is_pitch_in_maintenance($pdo, (string)$row['pitch_id'], $occDate, (string)($row['slot_time'] ?? ''), (string)($row['slot_id'] ?? ''))) {
+                    $stillInMaint = true;
+                    break;
+                }
+            }
+            if (!$stillInMaint) {
+                $pdo->prepare("UPDATE bookings SET maintenance_affected = 0, maintenance_reason = NULL WHERE id = ?")->execute([(int)$row['id']]);
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('[CLEAR MAINTENANCE FLAGS WARN] ' . $e->getMessage());
+    }
+}
+
+function handle_admin_reschedule_booking(PDO $pdo, array $data, array $actor): void {
+    $code      = strtoupper(sanitize_string($data['code'] ?? '', 40));
+    $newDate   = sanitize_string($data['new_date'] ?? $data['date'] ?? '', 15);
+    $newSlotId = sanitize_string($data['new_slot_id'] ?? $data['slot_id'] ?? '', 20);
+    $newPitch  = sanitize_string($data['new_pitch_id'] ?? $data['pitch_id'] ?? '', 20);
+    $reason    = sanitize_string($data['reason'] ?? 'Dời lịch do bảo trì sân', 150);
+
+    if ($code === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $newDate) || $newSlotId === '') {
+        json_error('Thiếu mã đơn, ngày mới hoặc khung giờ mới hợp lệ.', 400, 'ERR_INVALID_PARAMS');
+    }
+    if ($newDate < date('Y-m-d')) {
+        json_error('Không thể dời lịch về ngày trong quá khứ.', 400, 'ERR_PAST_DATE');
+    }
+
+    try {
+        $pdo->beginTransaction();
+        $bStmt = $pdo->prepare("SELECT * FROM bookings WHERE code = ? LIMIT 1 FOR UPDATE");
+        $bStmt->execute([$code]);
+        $booking = $bStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$booking) {
+            $pdo->rollBack();
+            json_error('Không tìm thấy đơn đặt sân.', 404, 'ERR_BOOKING_NOT_FOUND');
+        }
+        if (in_array((string)$booking['status'], ['Đã hủy', 'Khách chưa đến', 'Hoàn thành', 'completed'], true)) {
+            $pdo->rollBack();
+            json_error('Không thể dời lịch đơn ở trạng thái hiện tại.', 400, 'ERR_INVALID_BOOKING_STATUS');
+        }
+
+        $targetPitchId = $newPitch !== '' ? $newPitch : (string)$booking['pitch_id'];
+        $pStmt = $pdo->prepare("SELECT id, name, type, status FROM pitches WHERE id = ? LIMIT 1 FOR UPDATE");
+        $pStmt->execute([$targetPitchId]);
+        $pitch = $pStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$pitch || in_array($pitch['status'], ['Bảo trì', 'Ẩn'], true)) {
+            $pdo->rollBack();
+            json_error('Sân đích không tồn tại hoặc đang bảo trì/tạm ẩn.', 400, 'ERR_PITCH_UNAVAILABLE');
+        }
+
+        $sStmt = $pdo->prepare("SELECT id, slot_time, start_time FROM time_slots WHERE id = ? LIMIT 1");
+        $sStmt->execute([$newSlotId]);
+        $slot = $sStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$slot) {
+            $pdo->rollBack();
+            json_error('Khung giờ mới không hợp lệ.', 400, 'ERR_INVALID_SLOT');
+        }
+
+        if ($newDate === date('Y-m-d')) {
+            $sStart = substr(trim((string)($slot['start_time'] ?? explode('-', (string)$slot['slot_time'])[0])), 0, 5);
+            if ($sStart !== '' && $sStart <= date('H:i')) {
+                $pdo->rollBack();
+                json_error('Khung giờ mới hôm nay đã qua.', 400, 'ERR_SLOT_IN_PAST');
+            }
+        }
+
+        $weeksCount = max(1, (int)($booking['weeks_count'] ?? 1));
+        $baseTs = strtotime($newDate);
+        for ($k = 0; $k < $weeksCount; $k++) {
+            $checkDate = date('Y-m-d', strtotime("+{$k} week", $baseTs));
+            $conflict = find_booking_conflict($pdo, $targetPitchId, $checkDate, $newSlotId, $code);
+            if ($conflict) {
+                $pdo->rollBack();
+                json_error("Khung giờ {$slot['slot_time']} ngày {$checkDate} tại {$pitch['name']} đã có đơn #{$conflict['code']}.", 409, 'ERR_DOUBLE_BOOKING');
+            }
+            if (is_pitch_in_maintenance($pdo, $targetPitchId, $checkDate, (string)$slot['slot_time'], $newSlotId)) {
+                $pdo->rollBack();
+                json_error("Sân {$pitch['name']} đang có lịch bảo trì vào ngày {$checkDate} khung giờ {$slot['slot_time']}.", 400, 'ERR_PITCH_MAINTENANCE');
+            }
+        }
+
+        $oldInfo = "{$booking['pitch_id']} | {$booking['booking_date']} ({$booking['slot_time']})";
+        $newInfo = "{$targetPitchId} | {$newDate} ({$slot['slot_time']})";
+        $hasMaintCols = db_table_has_column($pdo, 'bookings', 'maintenance_affected');
+        $maintSql = $hasMaintCols ? ', maintenance_affected = 0, maintenance_reason = NULL' : '';
+        $noteAdd = " [Dời lịch từ {$oldInfo} sang {$newInfo}: {$reason}]";
+
+        $upd = $pdo->prepare("UPDATE bookings SET pitch_id = ?, booking_date = ?, slot_id = ?, slot_time = ?{$maintSql}, note = CONCAT(IFNULL(note, ''), ?) WHERE id = ?");
+        $upd->execute([$targetPitchId, $newDate, $newSlotId, $slot['slot_time'], $noteAdd, (int)$booking['id']]);
+        $pdo->commit();
+
+        write_audit_log($pdo, 'RESCHEDULE_BOOKING', $code, $oldInfo, "{$newInfo} | Bảo lưu cọc (" . number_format((int)$booking['paid_amount'], 0, ',', '.') . "đ) | {$reason}", $actor);
+        if (function_exists('send_customer_notification_deferred')) {
+            send_customer_notification_deferred($pdo, 'reschedule_booking', [
+                'booking_id'    => (int)$booking['id'],
+                'booking_code'  => $code,
+                'code'          => $code,
+                'customer_name' => (string)($booking['customer_name'] ?? ''),
+                'phone'         => (string)($booking['phone'] ?? ''),
+                'pitch_name'    => (string)$pitch['name'],
+                'date'          => date('d/m/Y', strtotime($newDate)),
+                'slot_time'     => (string)$slot['slot_time'],
+            ]);
+        }
+
+        json_response([
+            'success' => true,
+            'message' => "Đã dời lịch đơn {$code} sang ngày {$newDate} ({$slot['slot_time']}) tại {$pitch['name']} và bảo lưu cọc.",
+            'data'    => [
+                'code'        => $code,
+                'pitchId'     => $targetPitchId,
+                'pitchName'   => $pitch['name'],
+                'bookingDate' => $newDate,
+                'slotId'      => $newSlotId,
+                'slotTime'    => $slot['slot_time'],
+            ]
+        ]);
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        error_log('[RESCHEDULE_BOOKING ERROR] ' . $e->getMessage());
+        json_error('Lỗi hệ thống khi dời lịch đơn đặt sân.', 500, 'ERR_RESCHEDULE_FAILED');
     }
 }
