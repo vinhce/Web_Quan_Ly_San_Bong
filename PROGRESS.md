@@ -15,13 +15,41 @@
     - Vòng 1 (Tự động): **12/12 bộ test PASS**, `0` lỗi lint PHP/JS (`qa_evidence/a01d50a/round1/`).
     - Vòng 2 (API & Sandbox live): **27/27 ca PASS** (`qa_evidence/a01d50a/round2/`).
     - Vòng 3 (Trình duyệt thật 1440×900 / 768×1024 / 390×844): **15/16 ca PASS**, **còn 1 lỗi ở mục `3.9` (Tab 7)** chưa sửa và chưa chạy lại 3 vòng sau sửa:
-      1. `portal-admin/partials/tab7_deposits.php` đang trùng 3 thẻ `id="bank-tx-pagination"` (ở Khối 1, Khối 2 và Khối 3) khiến `document.getElementById('bank-tx-pagination')` trỏ sai khối.
+      1. `portal-admin/partials/tab7_deposits.php` đang trùng 3 thẻ `id="bank-tx-pagination"` (ở dòng 32, dòng 88 và dòng 183) khiến `document.getElementById('bank-tx-pagination')` trỏ sai khối.
       2. `renderBankTransactions()` trong `js/admin_payments.js` đang thiếu đoạn render nút phân trang vào `#bank-tx-pagination`; đồng thời dòng phụ ngày đá (`item.bookingDate`) ở bảng Chờ hoàn cọc chưa qua `formatBankDateTimeVN(...)` (vẫn hiện `YYYY-MM-DD`).
       3. Cần chép ảnh Vòng 3 sau khi chạy lại sạch vào `qa_evidence/<commit>/round3/` và ghi bổ sung mã `[TEST]` mới phát sinh vào [docs/test_data_registry.md](docs/test_data_registry.md).
 
 ---
 
-## 2. Danh sách Task theo Giai đoạn
+## 2. Rà soát toàn repo: Những gì còn cần sửa / hoàn thiện (2026-12-15)
+
+Kết quả kiểm tra trực tiếp mã nguồn, test và cấu hình hiện tại (khi rà soát: `php -l` / `node --check` 0 lỗi, **12/12 bộ test tự động PASS** lúc 20:51 GMT+7, riêng `test_pending_refund_workflow.php` còn `1 SKIP` do MySQL local tắt):
+
+### 2.1 Lỗi chức năng & giao diện cần sửa trước khi chốt phát hành (Ưu tiên Cao)
+1. **Tab 7 — Trùng ID phân trang & định dạng ngày phụ (`3.9`):**
+   - `portal-admin/partials/tab7_deposits.php`: gỡ 2 thẻ trùng `id="bank-tx-pagination"` (dòng 32, 183), chỉ giữ 1 thẻ duy nhất ở Khối 2 (dòng 88).
+   - `js/admin_payments.js`: khôi phục đoạn render thanh phân trang `#bank-tx-pagination` trong `renderBankTransactions()` và định dạng `item.bookingDate` (dòng 763) qua `formatBankDateTimeVN(...)`.
+2. **Tab 10 (`tab9_settings.php` ↔ `js/admin_settings.js` ↔ `api/services/admin_settings.php`) — Nguy cơ ghi đè mất 18 cấu hình khi Lưu:**
+   - `js/admin_settings.js` (dòng 184–212) đọc **18 trường `cfg-*` hiện không có trong DOM của `portal-admin/partials/tab9_settings.php`** (`cfg-hotline`, `cfg-open-hours`, `cfg-waitlist-hold-minutes`, `cfg-matchmaking-enabled`, `cfg-matchmaking-require-approval`, `cfg-refund-full-hours`, `cfg-refund-partial-hours`, `cfg-auto-cancel-enabled`, `cfg-reminder-enabled`, `cfg-reminder-hours-before`, `cfg-customer-notify-enabled`, `cfg-customer-notify-webhook`, `cfg-booking-confirm-template`, `cfg-reminder-template`, `cfg-tg-notify-enabled`, `cfg-tg-chat-id`, `cfg-tg-bot-token`, `cfg-tg-clear-token`).
+   - Khi Admin bấm **"Lưu cấu hình hệ thống & VietQR"**, `saveAdminSettings()` gửi giá trị fallback mặc định/rỗng của các trường thiếu lên server, làm `api/services/admin_settings.php` **ghi đè mất cấu hình cũ** (như tắt Telegram/Nhắc lịch, xóa webhook thông báo khách). Cần sửa để chỉ gửi trường đang hiển thị trên form (hoặc giữ nguyên giá trị từ `loadedSettings` / bổ sung lại các ô cấu hình bị thiếu vào `tab9_settings.php`).
+
+### 2.2 Vấn đề kỹ thuật, đồng bộ & bảo trì (Ưu tiên Trung bình)
+3. **`index.html` lệch phiên bản cache-busting:** `html/*.html` và `portal-admin/index.php` đã ở `?v=20261214_v163`, nhưng `index.html` (dòng 181, 182, 521, 522) vẫn trỏ `?v=20261213_v159` (`site.min.css`, `core.bundle.js`) và `?v=20261130_v150` (`js/index.js`). Cần chạy `node scripts/bump_version.js <version>` cho cả `index.html` ở lần build/deploy kế tiếp.
+4. **`tests/test_admin_log_ui.js` phụ thuộc múi giờ UTC (dòng 222):** Mock timestamp dùng `new Date().toISOString().slice(0, 10)` (UTC), trong khi UI nhóm ngày theo `Asia/Ho_Chi_Minh` (GMT+7), nên test sẽ FAIL nếu chạy từ `00:00` đến `06:59` sáng giờ Việt Nam.
+5. **Hoàn tất chu kỳ 3 vòng QA sạch & dọn dữ liệu `[TEST]`:** Sau khi sửa mục (1) và (2) ở trên, cần deploy lên `https://fxzioyr.id.vn`, chạy lại trọn vẹn **Vòng 1 → Vòng 2 → Vòng 3** trên cùng 1 commit, lưu ảnh Vòng 3 vào `qa_evidence/<commit>/round3/`, cập nhật bổ sung các mã `[TEST]` của đợt `a01d50a` (`ASFF502469`, `ASFF406221`...) vào [docs/test_data_registry.md](docs/test_data_registry.md), rồi xin xác nhận chủ sân để dọn sạch dữ liệu `[TEST]`.
+6. **Đồng bộ nhánh Git & dọn tài liệu lịch sử:**
+   - Nhánh `feat/vinh-luong-sepay` đang chứa toàn bộ thay đổi mới nhất so với `main`; sau khi chốt 3 vòng QA sạch cần tạo PR/merge vào `main`.
+   - Kiểm thử DB local trong `tests/test_pending_refund_workflow.php` đang bị `SKIP` khi MySQL local tắt; cần bật MySQL local nếu muốn chạy kiểm chứng cục bộ trước khi đẩy live.
+   - `docs/BAO_CAO_SCAN_CONG_NO.md` (dòng 68) vẫn còn ghi chú lịch sử trỏ tên `TASKS.md` (cũ).
+
+### 2.3 Vận hành Live, SEO & Tính năng mở rộng (Backlog)
+7. **Cấu hình SePay Live trên `my.sepay.vn` (`Task 6.7`):** Chủ sân tự thêm tiền tố `ASFF`/`ASFS`/`ASFE` vào cấu trúc mã thanh toán chế độ Live trên `my.sepay.vn` (để webhook thật tự bắn khi khách chuyển khoản thật).
+8. **SEO Google Search Central (`S2`–`S6`):** Sau mốc `S1` (`sitemap.php`, `seo_helper.php`, `noindex`), còn các nhóm tối ưu dài hạn: thay `<button onclick>` thẻ sân sang `<a href>` thật, bổ sung `<h1>` chuẩn ở `/booking`, tăng nội dung SSR + JSON-LD (`BreadcrumbList`, `SportsActivityLocation`), ảnh sân thật thay SVG placeholder và bỏ số liệu tĩnh.
+9. **Tính năng mở rộng (`Task 6.8`–`6.10`):** Zalo ZNS / SMS Brandname, PWA offline quét QR tại quầy, biểu đồ SVG dự báo doanh thu & tỷ lệ lấp đầy.
+
+---
+
+## 3. Danh sách Task theo Giai đoạn
 
 ### Giai đoạn 1: Hạ tầng & Cơ sở dữ liệu
 - [x] **Task 1.1:** Thiết kế CSDL 26 sân bóng (9 sân 5, 10 sân 7, 7 sân 11) trong `database/schema.sql`.
@@ -62,7 +90,7 @@
 ### Giai đoạn 6: Đã vá bổ sung & Backlog mở
 - [x] **Task 6.1–6.6 (`SRC-01` → `SRC-06`):** Vá xong IDOR, Lost Update, fail-closed session/DB, chuẩn hóa SĐT.
 - [x] **Task 6.6b (`027`–`028`):** Hoàn thành quy trình Chờ hoàn cọc 3 cấp quyền, khóa chéo & bảo vệ đơn khi sân bảo trì, SePay dual-mode Sandbox/Live + tích điểm cộng dồn.
-- [ ] **Task 6.6c (Ưu tiên ngay):** Sửa lỗi `3.9` Tab 7 (gỡ trùng `#bank-tx-pagination`, render phân trang & `formatBankDateTimeVN` cho ngày đá) → commit/deploy → chạy lại đủ **3 vòng kiểm thử sạch liên tiếp** trên 1 commit → đối chiếu & dọn dữ liệu `[TEST]` (chỉ xóa khi chủ sân đồng ý).
+- [ ] **Task 6.6c (Ưu tiên ngay):** Sửa lỗi `3.9` Tab 7 (gỡ trùng `#bank-tx-pagination`, render phân trang & `formatBankDateTimeVN` cho ngày đá) + sửa lỗi Tab 10 ghi đè 18 trường cấu hình thiếu trên DOM + đồng bộ `?v=` cho `index.html` → commit/deploy → chạy lại đủ **3 vòng kiểm thử sạch liên tiếp** trên 1 commit → cập nhật & dọn dữ liệu `[TEST]` khi chủ sân đồng ý → merge về `main`.
 - [ ] **Task 6.7:** Hoàn tất cấu hình tiền tố `ASFF`/`ASFS`/`ASFE` ở chế độ Live trên `my.sepay.vn` và chuyển `SEPAY_ENV=production` khi kích hoạt vận hành thật 100%.
 - [ ] **Task 6.8:** Tích hợp gửi tin nhắn Zalo ZNS / SMS Brandname tự động khi cọc thành công.
 - [ ] **Task 6.9:** Bổ sung Service Worker PWA hỗ trợ quét vé QR offline tại quầy.
@@ -70,7 +98,7 @@
 
 ---
 
-## 3. Lịch sử phát hành & nâng cấp kỹ thuật
+## 4. Lịch sử phát hành & nâng cấp kỹ thuật
 
 | Đợt / Mốc | Nội dung trọng tâm | Kết quả kiểm chứng |
 | :--- | :--- | :--- |
@@ -85,7 +113,7 @@
 
 ---
 
-## 4. Bảng ánh xạ 11 Tab (`/portal-admin/` — `portal-admin/partials/sidebar.php`)
+## 5. Bảng ánh xạ 11 Tab (`/portal-admin/` — `portal-admin/partials/sidebar.php`)
 
 | Tab | Tên hiển thị | Mã tab (`?tab=`) | File Partial |
 | :---: | :--- | :--- | :--- |
@@ -103,7 +131,7 @@
 
 ---
 
-## 5. Tóm tắt 29 file Database Migrations (`001`..`028`, gồm 2 file `018`)
+## 6. Tóm tắt 29 file Database Migrations (`001`..`028`, gồm 2 file `018`)
 
 Hệ thống tự kiểm chuẩn cấu trúc DB qua `config/database.php` (`ensureSchemaInitialized()` tới `logs/.schema_v28_payment_maint_ready`):
 - **`001`–`014`:** Nâng cấp cốt lõi đặt sân, thanh toán, phản hồi, ca trực (`010`), phân quyền, `points_log` (`013`) và danh mục 26 sân (`014`).
@@ -117,7 +145,7 @@ Hệ thống tự kiểm chuẩn cấu trúc DB qua `config/database.php` (`ensu
 
 ---
 
-## 6. Dữ liệu mẫu / `[TEST]` & Ghi chú dọn dẹp
+## 7. Dữ liệu mẫu / `[TEST]` & Ghi chú dọn dẹp
 
 - **Dữ liệu mẫu cũ:** Gồm ca Sân 5 (`P5-C`, `P5-D`, `P5-E`), ca Sân 11 (`P11-A`, `P11-B`, `P11-C` có bán nước và lệch tiền), 4 khoản chi mẫu và ca trực phát sinh. Lệnh dọn an toàn: `php tests/test_v5_sample_data.php --clean` (hoặc API `manage_sample_data?sub_action=clean`).
 - **Dữ liệu `[TEST]` đợt kiểm thử SePay & Bảo trì sân:** Được ghi riêng tại [docs/test_data_registry.md](docs/test_data_registry.md) — **không tự xóa khi chưa có xác nhận từ chủ sân**.
