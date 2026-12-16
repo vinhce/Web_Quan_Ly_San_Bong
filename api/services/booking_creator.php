@@ -648,6 +648,19 @@ function handle_create_booking(?PDO $pdo, array $data): void {
         if ($pointsUsed > 0 && $userId) {
             $plStmt = $pdo->prepare("INSERT IGNORE INTO points_log (user_id, booking_id, delta, reason, created_at) VALUES (?, ?, ?, 'Đổi điểm lấy nước khi đặt sân', NOW())");
             $plStmt->execute([(int)$userId, $bookingId, -$pointsUsed]);
+            if ($plStmt->rowCount() > 0) {
+                require_once __DIR__ . '/AdminLogService.php';
+                AdminLogService::record(
+                    $pdo,
+                    0,
+                    'ADJUST_POINTS',
+                    'user',
+                    (string)$phone,
+                    null,
+                    ['delta' => -$pointsUsed, 'booking_code' => $code, 'reason' => 'Đổi điểm lấy nước khi đặt sân'],
+                    function_exists('get_client_ip') ? get_client_ip() : '127.0.0.1'
+                );
+            }
         }
 
         $staffActorId = isset($walkinActor['id']) ? (int)$walkinActor['id'] : ($userId ? (int)$userId : null);

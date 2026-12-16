@@ -902,8 +902,15 @@ async function saveCustomerCrm(e) {
     }
   }
 
-  // Validate lý do điều chỉnh điểm tích lũy
+  // Validate lý do điều chỉnh điểm tích lũy & ngưỡng hợp lý
   if (diffPoints !== 0) {
+    if (newPoints > 100000 || Math.abs(diffPoints) > 50000) {
+      if (window.SanBongApp?.showToast) {
+        window.SanBongApp.showToast('Số dư điểm chỉnh tay tối đa 100.000 điểm và mức điều chỉnh mỗi lần không vượt quá ±50.000 điểm!', 'warning');
+      }
+      document.getElementById('crm-form-points')?.focus();
+      return;
+    }
     const ptsCheck = validateCrmReasonClient(pointsReason, 10);
     if (!ptsCheck.valid) {
       if (window.SanBongApp?.showToast) {

@@ -242,6 +242,17 @@ function award_booking_loyalty_points(?PDO $pdo, array $bookingRow, string $reas
         $logStmt->execute([$userId, $bookingId, $deltaPts, $effectiveReason]);
         if ($logStmt->rowCount() > 0 && db_table_has_column($pdo, 'users', 'points')) {
             $pdo->prepare("UPDATE users SET points = IFNULL(points, 0) + ? WHERE id = ?")->execute([$deltaPts, $userId]);
+            require_once __DIR__ . '/AdminLogService.php';
+            AdminLogService::record(
+                $pdo,
+                0,
+                'ADJUST_POINTS',
+                'user',
+                'USER-' . $userId,
+                null,
+                ['delta' => $deltaPts, 'booking_id' => $bookingId, 'reason' => $effectiveReason],
+                '127.0.0.1'
+            );
         }
 
         if (db_table_has_column($pdo, 'bookings', 'points_awarded')) {

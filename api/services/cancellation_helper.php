@@ -236,6 +236,17 @@ function restore_booking_resources_on_cancel(PDO $pdo, array $booking, bool $rev
             $insPtsLog->execute([$userId, $bookingId, $ptsUsed]);
             if ($insPtsLog->rowCount() > 0 && $hasUserPoints) {
                 $pdo->prepare("UPDATE users SET points = IFNULL(points, 0) + ? WHERE id = ?")->execute([$ptsUsed, $userId]);
+                require_once __DIR__ . '/AdminLogService.php';
+                AdminLogService::record(
+                    $pdo,
+                    0,
+                    'ADJUST_POINTS',
+                    'user',
+                    (string)($booking['phone'] ?? ('USER-' . $userId)),
+                    null,
+                    ['delta' => $ptsUsed, 'booking_code' => (string)($booking['code'] ?? ''), 'reason' => 'Hoàn điểm do hủy đơn'],
+                    '127.0.0.1'
+                );
             }
         } catch (Throwable $pe) {
             error_log("[CANCEL POINTS RESTORE WARN] " . $pe->getMessage());
@@ -267,6 +278,17 @@ function restore_booking_resources_on_cancel(PDO $pdo, array $booking, bool $rev
                         $sqlResetPts = $hasPtsAmtCol ? "UPDATE bookings SET points_awarded = 0, points_awarded_amount = 0 WHERE id = ?" : "UPDATE bookings SET points_awarded = 0 WHERE id = ?";
                         $pdo->prepare($sqlResetPts)->execute([$bookingId]);
                     }
+                    require_once __DIR__ . '/AdminLogService.php';
+                    AdminLogService::record(
+                        $pdo,
+                        0,
+                        'ADJUST_POINTS',
+                        'user',
+                        (string)($booking['phone'] ?? ('USER-' . $userId)),
+                        null,
+                        ['delta' => -$awardedPts, 'booking_code' => (string)($booking['code'] ?? ''), 'reason' => 'Thu hồi điểm do hủy đơn'],
+                        '127.0.0.1'
+                    );
                 }
             }
         } catch (Throwable $re) {

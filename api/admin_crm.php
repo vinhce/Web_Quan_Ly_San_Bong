@@ -42,6 +42,13 @@ if (!defined('SANBONG_ADMIN_ROUTER')) {
     }
 }
 
+if (!defined('CRM_MAX_MANUAL_POINTS_BALANCE')) {
+    define('CRM_MAX_MANUAL_POINTS_BALANCE', 100000);
+}
+if (!defined('CRM_MAX_MANUAL_POINTS_DELTA')) {
+    define('CRM_MAX_MANUAL_POINTS_DELTA', 50000);
+}
+
 if (!function_exists('crm_normalize_tier')) {
     function crm_normalize_tier(string $tier): string {
         $t = strtolower(trim($tier));
@@ -709,11 +716,15 @@ if (!function_exists('admin_map_booking')) {
                 }
                 json_error('Điểm tích lũy không được âm.', 400, 'ERR_NEGATIVE_POINTS');
             }
-            if ($newPoints > 10000000) {
+            if (abs($delta) > CRM_MAX_MANUAL_POINTS_DELTA || $newPoints > CRM_MAX_MANUAL_POINTS_BALANCE) {
                 if ($pdo->inTransaction()) {
                     $pdo->rollBack();
                 }
-                json_error('Điểm tích lũy không được vượt quá 10.000.000 điểm.', 400, 'ERR_POINTS_TOO_HIGH');
+                json_error(
+                    'Mỗi lần chỉnh điểm thủ công tối đa ±50.000 điểm và tổng điểm chỉnh tay không vượt quá 100.000 điểm.',
+                    400,
+                    'ERR_POINTS_TOO_HIGH'
+                );
             }
 
             // Ghi vào points_log trong cùng transaction
@@ -972,11 +983,15 @@ if (!function_exists('admin_map_booking')) {
                 }
                 json_error('Điểm tích lũy không được âm.', 400, 'ERR_NEGATIVE_POINTS');
             }
-            if ($newPoints > 10000000) {
+            if ($delta !== 0 && (abs($delta) > CRM_MAX_MANUAL_POINTS_DELTA || $newPoints > CRM_MAX_MANUAL_POINTS_BALANCE)) {
                 if ($pdo->inTransaction()) {
                     $pdo->rollBack();
                 }
-                json_error('Điểm tích lũy không được vượt quá 10.000.000 điểm.', 400, 'ERR_POINTS_TOO_HIGH');
+                json_error(
+                    'Mỗi lần chỉnh điểm thủ công tối đa ±50.000 điểm và tổng điểm chỉnh tay không vượt quá 100.000 điểm.',
+                    400,
+                    'ERR_POINTS_TOO_HIGH'
+                );
             }
 
             if ($delta !== 0) {
@@ -1110,6 +1125,18 @@ if (!function_exists('admin_map_booking')) {
                 $newValues,
                 get_client_ip()
             );
+            if ($delta !== 0) {
+                AdminLogService::record(
+                    $pdo,
+                    (int)$admin['id'],
+                    'ADJUST_POINTS',
+                    'user',
+                    $cleanPhone,
+                    ['points' => $currentPoints],
+                    ['points' => $newPoints, 'delta' => $delta, 'reason' => $pointsReason],
+                    get_client_ip()
+                );
+            }
 
             $pdo->commit();
 

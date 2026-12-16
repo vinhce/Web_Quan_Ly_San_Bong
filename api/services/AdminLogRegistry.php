@@ -750,10 +750,13 @@ final class AdminLogRegistry
             }
         }
 
-        // (b) Chỉnh điểm thủ công (mạnh |Δ| >= points_strong)
-        $hasPointsChange = ($action === 'ADJUST_POINTS')
+        // (b) Chỉnh điểm thủ công (mạnh |Δ| >= points_strong; bỏ qua cộng/trừ điểm tự động của hệ thống)
+        $isSystemActor = strtolower(trim((string)($log['actor_role'] ?? ''))) === 'system';
+        $hasPointsChange = !$isSystemActor && (
+            ($action === 'ADJUST_POINTS')
             || (in_array($action, ['CRM_CUSTOMER_UPDATE', 'CRM_UPDATE', 'UPDATE_MEMBER', 'USER_EDIT'], true)
-                && (isset($newArr['points']) || isset($newArr['points_delta'])));
+                && (isset($newArr['points']) || isset($newArr['points_delta'])))
+        );
         if ($hasPointsChange) {
             $delta = null;
             if (isset($newArr['delta'])) {
