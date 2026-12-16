@@ -33,6 +33,8 @@ test('field-detail.js, fields.js, and index.js use getRelativePath for /booking 
   assert(!fl.includes('=> `/booking?pitchId='), 'fields.js buildBookingHref must use getRelativePath');
   assert(!fl.includes('const bookingHref = `/booking?pitchId='), 'fields.js modal bookingHref must use getRelativePath');
   assert(!idx.includes('href="/booking?pitchId='), 'index.js modal booking link must use getRelativePath');
+  assert(!idx.includes('href="/booking?mode=monthly"'), 'index.js monthly CTA link must use getRelativePath');
+  assert(!idx.includes('href="/history"'), 'index.js review CTA link must use getRelativePath');
 });
 
 test('admin_pitches.js formats maintenance booking dates with formatDateVN instead of raw YYYY-MM-DD', () => {

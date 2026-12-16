@@ -146,7 +146,7 @@
             </div>
             <div class="flex flex-wrap items-center gap-2 shrink-0">
               ${monthlyCopyBtn}
-              <a href="/booking?mode=monthly" class="btn-sm btn-primary !h-7 !px-3 text-[11px] shrink-0 font-bold">Đặt gói →</a>
+              <a href="${window.SanBongApp?.getRelativePath ? window.SanBongApp.getRelativePath('booking?mode=monthly') : '/booking?mode=monthly'}" class="btn-sm btn-primary !h-7 !px-3 text-[11px] shrink-0 font-bold">Đặt gói →</a>
             </div>
           </div>`;
 
@@ -426,7 +426,7 @@
         <div class="text-[#475569] text-center sm:text-left">${msg}</div>
         <div class="flex flex-wrap items-center justify-center gap-2 shrink-0">
           ${isError ? '<button type="button" id="home-reviews-retry-btn" class="btn-sm btn-secondary !h-7 !px-3 text-[11px] font-bold hover:border-[#16A34A] hover:text-[#16A34A]">Thử lại</button>' : ''}
-          <a href="/history" class="btn-sm btn-secondary !h-7 !px-3 text-[11px] font-bold hover:border-[#16A34A] hover:text-[#16A34A]">Đánh giá trận đã đá →</a>
+          <a href="${window.SanBongApp?.getRelativePath ? window.SanBongApp.getRelativePath('history') : '/history'}" class="btn-sm btn-secondary !h-7 !px-3 text-[11px] font-bold hover:border-[#16A34A] hover:text-[#16A34A]">Đánh giá trận đã đá →</a>
         </div>
       </div>`;
     document.getElementById('home-reviews-retry-btn')?.addEventListener('click', () => {
