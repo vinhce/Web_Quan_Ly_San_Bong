@@ -369,7 +369,6 @@ function ensureQaTestDataCleanupSchema(PDO $pdo, bool $force = false): void {
     $qaBookingCodesSql = "'ASFF696837','ASFF625476','ASFF930520','ASFF199932','ASFF364595','ASFF123031','ASFF660929','ASFF309424'";
     $cleanupStatements = [
         "DELETE FROM `booking_services` WHERE `booking_id` IN (SELECT `id` FROM `bookings` WHERE `code` IN ({$qaBookingCodesSql}))",
-        "DELETE FROM `team_bill_splits` WHERE `booking_id` IN (SELECT `id` FROM `bookings` WHERE `code` IN ({$qaBookingCodesSql}))",
         "DELETE FROM `service_sales` WHERE `booking_code` IN ({$qaBookingCodesSql})",
         "DELETE FROM `bank_transactions` WHERE `matched_booking_code` IN ({$qaBookingCodesSql}) OR `detected_booking_code` IN ({$qaBookingCodesSql})",
         "DELETE FROM `reviews` WHERE `booking_code` IN ({$qaBookingCodesSql})",
