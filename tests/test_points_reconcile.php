@@ -15,7 +15,7 @@ $pdo->exec($sql);
 echo "[PASS] Bảng points_log đã sẵn sàng trong MySQL local.\n";
 
 // 2. Kiểm tra Unique Key chống tích điểm trùng (idempotency)
-$testUserId = 1; // Admin user
+$testUserId = (int)($pdo->query("SELECT id FROM users ORDER BY id ASC LIMIT 1")->fetchColumn() ?: 1);
 $testBookingId = 999999;
 
 // Xóa dữ liệu test cũ nếu có

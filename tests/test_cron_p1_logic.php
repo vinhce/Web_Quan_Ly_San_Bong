@@ -26,8 +26,8 @@ test_assert($tzVal === '+07:00', "Database session time_zone phải là +07:00 (
 // 2. Kiểm tra truy vấn doanh thu hôm nay tại api/admin.php (Overview Stats)
 // Test logic: Đơn 'Chờ duyệt cọc' KHÔNG được tính vào today_deposit, chỉ tính khi cọc đã xác nhận.
 $today = date('Y-m-d');
-$pitchRow = $pdo->query("SELECT id FROM pitches LIMIT 1")->fetch();
-$pitchId = $pitchRow ? $pitchRow['id'] : 'P5-01';
+$pitchRow = $pdo->query("SELECT p.id FROM pitches p WHERE p.status = 'Hoạt động' AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.pitch_id = p.id AND b.booking_date = CURDATE() AND b.slot_id IN ('S01','S02') AND b.active_slot_key IS NOT NULL) LIMIT 1")->fetch();
+$pitchId = $pitchRow ? $pitchRow['id'] : 'P11-A';
 
 // Tạo 2 đơn test: 1 đơn 'Chờ duyệt cọc' và 1 đơn 'Đã cọc 30%'
 $testCode1 = 'TEST-REV-UNCONFIRMED-' . time();
@@ -35,10 +35,10 @@ $testCode2 = 'TEST-REV-CONFIRMED-' . time();
 
 $insStmt = $pdo->prepare("
     INSERT INTO bookings (code, pitch_id, customer_name, phone, booking_date, slot_id, slot_time, total_price, deposit_amount, status, payment_status, created_at)
-    VALUES (?, ?, 'Test Doanh Thu', '0999000111', ?, 'S01', '05:30 - 06:30', 300000, 100000, 'Chờ duyệt cọc', ?, NOW())
+    VALUES (?, ?, 'Test Doanh Thu', '0999000111', ?, ?, '05:30 - 06:30', 300000, 100000, 'Chờ duyệt cọc', ?, NOW())
 ");
-$insStmt->execute([$testCode1, $pitchId, $today, 'Chờ duyệt cọc']);
-$insStmt->execute([$testCode2, $pitchId, $today, 'Đã cọc 30%']);
+$insStmt->execute([$testCode1, $pitchId, $today, 'S01', 'Chờ duyệt cọc']);
+$insStmt->execute([$testCode2, $pitchId, $today, 'S02', 'Đã cọc 30%']);
 
 // Query chuẩn hóa từ api/admin.php
 require_once __DIR__ . '/../api/services/booking_conflict_helper.php';
@@ -92,7 +92,7 @@ try {
     // 2: hôm nay, đã thanh toán đủ, ca đá đã kết thúc 30 phút trước (quá 15 phút) -> quá hạn
     $insInPlay->execute([$codeOverdueToday, $pitchId, $today, 'STEST_P', "{$timePastStart} - {$timePastEnd}", 350000, 'Đã thanh toán đủ']);
     // 3: ngày hôm qua, quá hạn nhưng chưa thanh toán đủ (paid_amount < total_price) -> chuyển 'Đã đá - chưa tất toán'
-    $insInPlay->execute([$codeOverdueUnpaid, $pitchId, $yesterday, 'S01', '05:30 - 06:30', 100000, 'Đã cọc 30%']);
+    $insInPlay->execute([$codeOverdueUnpaid, $pitchId, $yesterday, 'S02', '07:30 - 09:30', 100000, 'Đã cọc 30%']);
     // 4: hôm nay, ca đá tương lai -> không được hoàn thành
     $insInPlay->execute([$codeActiveFuture, $pitchId, $today, 'STEST_F', "{$timeFutStart} - {$timeFutEnd}", 100000, 'Đã cọc 30%']);
 

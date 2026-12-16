@@ -49,6 +49,14 @@ check('Header mobile có avatar chữ viết tắt #mobile-header-avatar >= 44px
 
 const navGuest = makeUiSandbox(null).window.SanBongUI.renderNavbar('Trang chủ');
 check('Header mobile khách vãng lai có nút #mobile-header-avatar trỏ /login', /id="mobile-header-avatar"[^>]*href="\/login"/.test(navGuest));
+const mainNavLogged = (navLogged.match(/<nav aria-label="Điều hướng chính"[\s\S]*?<\/nav>/) || [''])[0];
+const mainNavGuest = (navGuest.match(/<nav aria-label="Điều hướng chính"[\s\S]*?<\/nav>/) || [''])[0];
+check('Top navbar đã bỏ "Đặt sân nhanh" và "Lịch sử & Hội viên"',
+  !mainNavLogged.includes('Đặt sân nhanh') &&
+  !mainNavLogged.includes('Lịch sử & Hội viên') &&
+  !mainNavGuest.includes('Đặt sân nhanh') &&
+  !mainNavGuest.includes('Lịch sử & Hội viên')
+);
 
 // 2. index.html: thẻ tối "Đặt sân nhanh trong 30 giây" trên mobile & section LỊCH SẮP TỚI & giữ nguyên desktop 3 bước
 check('index.html có tiêu đề mobile "Đặt sân nhanh trong 30 giây" và thẻ tối bg-[#0F172A] sm:bg-white',

@@ -49,9 +49,9 @@ try {
     $code1 = '[TEST]V3_AUTO_' . time();
     $insB1 = $pdo->prepare("
         INSERT INTO bookings (code, customer_name, phone, pitch_id, slot_id, booking_date, slot_time, total_price, deposit_amount, paid_amount, remaining_amount, status, payment_status, payment_method, expires_at)
-        VALUES (?, 'Khách V3 Auto', '0912345678', ?, ?, CURDATE(), '17:30 - 19:00', 300000, 90000, 0, 300000, 'Chờ duyệt cọc', 'Chờ duyệt cọc', 'VietQR SePay', DATE_ADD(NOW(), INTERVAL 15 MINUTE))
+        VALUES (?, 'Khách V3 Auto', '0912345678', ?, 'S01', DATE_ADD(CURDATE(), INTERVAL 40 DAY), '17:30 - 19:00', 300000, 90000, 0, 300000, 'Chờ duyệt cọc', 'Chờ duyệt cọc', 'VietQR SePay', DATE_ADD(NOW(), INTERVAL 15 MINUTE))
     ");
-    $insB1->execute([$code1, $firstPitchId, $firstSlotId]);
+    $insB1->execute([$code1, $firstPitchId]);
 
     // Giả lập webhook SePay nhận đủ 90.000đ cho đơn 1
     $sepayPayload1 = [
@@ -96,9 +96,9 @@ try {
     $code2 = '[TEST]V3_UNDER_' . time();
     $insB2 = $pdo->prepare("
         INSERT INTO bookings (code, customer_name, phone, pitch_id, slot_id, booking_date, slot_time, total_price, deposit_amount, paid_amount, remaining_amount, status, payment_status, payment_method, expires_at)
-        VALUES (?, 'Khách V3 Under', '0912345679', ?, ?, CURDATE(), '19:00 - 20:30', 300000, 90000, 50000, 250000, 'Chờ duyệt cọc', 'Chờ duyệt cọc', 'VietQR SePay', DATE_ADD(NOW(), INTERVAL 15 MINUTE))
+        VALUES (?, 'Khách V3 Under', '0912345679', ?, 'S02', DATE_ADD(CURDATE(), INTERVAL 40 DAY), '19:00 - 20:30', 300000, 90000, 50000, 250000, 'Chờ duyệt cọc', 'Chờ duyệt cọc', 'VietQR SePay', DATE_ADD(NOW(), INTERVAL 15 MINUTE))
     ");
-    $insB2->execute([$code2, $firstPitchId, $firstSlotId]);
+    $insB2->execute([$code2, $firstPitchId]);
 
     $insTx2 = $pdo->prepare("
         INSERT INTO bank_transactions (sepay_tx_id, tx_fingerprint, gateway, reference_code, transaction_content, detected_booking_code, matched_booking_code, transfer_amount, expected_amount, discrepancy_amount, match_status, mismatch_reason, transaction_date)
@@ -121,9 +121,9 @@ try {
     $code3 = '[TEST]V3_OVER_' . time();
     $insB3 = $pdo->prepare("
         INSERT INTO bookings (code, customer_name, phone, pitch_id, slot_id, booking_date, slot_time, total_price, deposit_amount, paid_amount, remaining_amount, status, payment_status, payment_method, expires_at)
-        VALUES (?, 'Khách V3 Over', '0912345680', ?, ?, CURDATE(), '20:30 - 22:00', 300000, 90000, 150000, 150000, 'Chờ duyệt cọc', 'Chờ duyệt cọc', 'VietQR SePay', DATE_ADD(NOW(), INTERVAL 15 MINUTE))
+        VALUES (?, 'Khách V3 Over', '0912345680', ?, 'S03', DATE_ADD(CURDATE(), INTERVAL 40 DAY), '20:30 - 22:00', 300000, 90000, 150000, 150000, 'Chờ duyệt cọc', 'Chờ duyệt cọc', 'VietQR SePay', DATE_ADD(NOW(), INTERVAL 15 MINUTE))
     ");
-    $insB3->execute([$code3, $firstPitchId, $firstSlotId]);
+    $insB3->execute([$code3, $firstPitchId]);
 
     $insTx3 = $pdo->prepare("
         INSERT INTO bank_transactions (sepay_tx_id, tx_fingerprint, gateway, reference_code, transaction_content, detected_booking_code, matched_booking_code, transfer_amount, expected_amount, discrepancy_amount, match_status, mismatch_reason, transaction_date)
@@ -140,9 +140,9 @@ try {
     $code4 = '[TEST]V3_UNPAID_' . time();
     $insB4 = $pdo->prepare("
         INSERT INTO bookings (code, customer_name, phone, pitch_id, slot_id, booking_date, slot_time, total_price, deposit_amount, paid_amount, remaining_amount, status, payment_status, payment_method, expires_at)
-        VALUES (?, 'Khách V3 Unpaid', '0912345681', ?, ?, CURDATE(), '06:00 - 07:30', 300000, 90000, 0, 300000, 'Chờ duyệt cọc', 'Chờ duyệt cọc', 'VietQR SePay', DATE_ADD(NOW(), INTERVAL 15 MINUTE))
+        VALUES (?, 'Khách V3 Unpaid', '0912345681', ?, 'S04', DATE_ADD(CURDATE(), INTERVAL 40 DAY), '06:00 - 07:30', 300000, 90000, 0, 300000, 'Chờ duyệt cọc', 'Chờ duyệt cọc', 'VietQR SePay', DATE_ADD(NOW(), INTERVAL 15 MINUTE))
     ");
-    $insB4->execute([$code4, $firstPitchId, $firstSlotId]);
+    $insB4->execute([$code4, $firstPitchId]);
 
     $stmtPend->execute([$code4]);
     $r4 = $stmtPend->fetch();
@@ -154,17 +154,17 @@ try {
     $code5 = '[TEST]V3_EXP_WAIT_' . time();
     $insB5 = $pdo->prepare("
         INSERT INTO bookings (code, customer_name, phone, pitch_id, slot_id, booking_date, slot_time, total_price, deposit_amount, paid_amount, remaining_amount, status, payment_status, payment_method, expires_at)
-        VALUES (?, 'Khách V3 Exp Wait', '0912345682', ?, ?, CURDATE(), '07:30 - 09:00', 300000, 90000, 0, 300000, 'Chờ duyệt cọc', 'Chờ duyệt cọc', 'VietQR SePay', DATE_SUB(NOW(), INTERVAL 30 MINUTE))
+        VALUES (?, 'Khách V3 Exp Wait', '0912345682', ?, 'S05', DATE_ADD(CURDATE(), INTERVAL 40 DAY), '07:30 - 09:00', 300000, 90000, 0, 300000, 'Chờ duyệt cọc', 'Chờ duyệt cọc', 'VietQR SePay', DATE_SUB(NOW(), INTERVAL 30 MINUTE))
     ");
-    $insB5->execute([$code5, $firstPitchId, $firstSlotId]);
+    $insB5->execute([$code5, $firstPitchId]);
 
     // Tạo đơn 6 hết hạn nhưng ở trạng thái 'Chờ cọc 30%' chưa có tiền
     $code6 = '[TEST]V3_EXP_UNPAID_' . time();
     $insB6 = $pdo->prepare("
         INSERT INTO bookings (code, customer_name, phone, pitch_id, slot_id, booking_date, slot_time, total_price, deposit_amount, paid_amount, remaining_amount, status, payment_status, payment_method, expires_at)
-        VALUES (?, 'Khách V3 Exp Unpaid', '0912345683', ?, ?, CURDATE(), '09:00 - 10:30', 300000, 90000, 0, 300000, 'Giữ chỗ', 'Chờ cọc 30%', 'VietQR SePay', DATE_SUB(NOW(), INTERVAL 30 MINUTE))
+        VALUES (?, 'Khách V3 Exp Unpaid', '0912345683', ?, 'S06', DATE_ADD(CURDATE(), INTERVAL 40 DAY), '09:00 - 10:30', 300000, 90000, 0, 300000, 'Giữ chỗ', 'Chờ cọc 30%', 'VietQR SePay', DATE_SUB(NOW(), INTERVAL 30 MINUTE))
     ");
-    $insB6->execute([$code6, $firstPitchId, $firstSlotId]);
+    $insB6->execute([$code6, $firstPitchId]);
 
     // Chạy cron auto release
     $releaseResult = run_auto_release_expired_bookings($pdo, true);

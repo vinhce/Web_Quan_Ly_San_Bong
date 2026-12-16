@@ -160,8 +160,8 @@ $payloadS10 = [
 ];
 $resS10 = callBookingApi($sessionA, 'POST', $payloadS10);
 echo "  [DEBUG 4.2] " . json_encode($resS10, JSON_UNESCAPED_UNICODE) . "\n";
-$isS10Blocked = (isset($resS10['success']) && $resS10['success'] === false && ($resS10['ref_code'] ?? '') === 'ERR_DOUBLE_BOOKING');
-assertTest($isS10Blocked, "4.2 Đặt ca S10 (17:30 - 19:00) chồng giờ bị từ chối 409 ERR_DOUBLE_BOOKING");
+$isS10Blocked = (isset($resS10['success']) && $resS10['success'] === false && (($resS10['code'] ?? '') === 'ERR_SLOT_HELD' || ($resS10['ref_code'] ?? '') === 'ERR_SLOT_HELD'));
+assertTest($isS10Blocked, "4.2 Đặt ca S10 (17:30 - 19:00) chồng giờ bị từ chối 409 ERR_SLOT_HELD");
 
 // 4.3 Đặt tiếp ca S11 (18:00 - 19:00) liền kề S09 -> PHẢI ĐƯỢC CHẤP NHẬN
 $payloadS11 = [

@@ -64,16 +64,16 @@ try {
     $plus15 = date('Y-m-d H:i:s', time() + 900);
     $minus10 = date('Y-m-d H:i:s', time() - 600);
 
-    // 1. Hợp lệ chờ duyệt cọc 30%
-    $ins->execute([$prefix . 'OK30_' . $ts, 'Khách 1', $pitchId, $d1, $slotId, $slotTime, 'Giữ chỗ', 'Chờ duyệt cọc', 'VietQR SePay', 1, 'single', $plus15, $now]);
+    // 1. Hợp lệ chờ duyệt cọc 30% (dùng các slot khác nhau để tuân thủ UNIQUE active_slot_key)
+    $ins->execute([$prefix . 'OK30_' . $ts, 'Khách 1', $pitchId, $d1, 'S01', '05:30 - 07:30', 'Giữ chỗ', 'Chờ duyệt cọc', 'VietQR SePay', 1, 'single', $plus15, $now]);
     // 2. Hợp lệ chờ cọc 60% (gói tuần)
-    $ins->execute([$prefix . 'OK60_' . $ts, 'Khách 2', $pitchId, $d1, $slotId, $slotTime, 'Giữ chỗ', 'Chờ cọc 60%', 'VietQR SePay', 4, 'monthly', $plus15, $now]);
+    $ins->execute([$prefix . 'OK60_' . $ts, 'Khách 2', $pitchId, $d1, 'S02', '07:30 - 09:30', 'Giữ chỗ', 'Chờ cọc 60%', 'VietQR SePay', 4, 'monthly', $plus15, $now]);
     // 3. Hết hạn giữ chỗ chưa cọc -> KHÔNG được đếm
-    $ins->execute([$prefix . 'EXP_' . $ts, 'Khách 3', $pitchId, $d1, $slotId, $slotTime, 'Giữ chỗ', 'Chờ duyệt cọc', 'VietQR SePay', 1, 'single', $minus10, $minus10]);
+    $ins->execute([$prefix . 'EXP_' . $ts, 'Khách 3', $pitchId, $d1, 'S03', '09:30 - 11:30', 'Giữ chỗ', 'Chờ duyệt cọc', 'VietQR SePay', 1, 'single', $minus10, $minus10]);
     // 4. Hoàn thành nhưng payment_status còn Chờ duyệt cọc -> KHÔNG được đếm
-    $ins->execute([$prefix . 'DONE_' . $ts, 'Khách 4', $pitchId, $d1, $slotId, $slotTime, 'Hoàn thành', 'Chờ duyệt cọc', 'VietQR SePay', 1, 'single', $plus15, $now]);
+    $ins->execute([$prefix . 'DONE_' . $ts, 'Khách 4', $pitchId, $d1, 'S04', '14:30 - 16:30', 'Hoàn thành', 'Chờ duyệt cọc', 'VietQR SePay', 1, 'single', $plus15, $now]);
     // 5. Khách quen (Chưa cọc) -> KHÔNG được đếm vào hàng duyệt VietQR
-    $ins->execute([$prefix . 'REG_' . $ts, 'Khách 5', $pitchId, $d1, $slotId, $slotTime, 'Đã xác nhận', 'Chờ duyệt cọc', 'Khách quen (Chưa cọc)', 1, 'walkin', null, $now]);
+    $ins->execute([$prefix . 'REG_' . $ts, 'Khách 5', $pitchId, $d1, 'S05', '16:30 - 18:30', 'Đã xác nhận', 'Chờ duyệt cọc', 'Khách quen (Chưa cọc)', 1, 'walkin', null, $now]);
 
     $dashRes = f11_call_endpoint($manager, 'api/dashboard_summary.php');
     $ovRes   = f11_call_endpoint($manager, 'api/admin.php', ['action' => 'overview']);

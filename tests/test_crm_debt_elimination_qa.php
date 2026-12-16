@@ -45,10 +45,15 @@ function invoke_admin_api(string $action, string $method, array $payload = [], a
         $phpPath = 'php';
     }
 
+    global $pdo;
+    static $cachedAdminId = null;
+    if ($cachedAdminId === null) {
+        $cachedAdminId = (int)($pdo ? ($pdo->query("SELECT id FROM users WHERE role = 'admin' AND COALESCE(status, 'active') = 'active' ORDER BY id ASC LIMIT 1")->fetchColumn() ?: 1) : 1);
+    }
     $defaultSession = [
-        'user_id' => 1,
+        'user_id' => $cachedAdminId,
         'user' => [
-            'id' => 1,
+            'id' => $cachedAdminId,
             'username' => 'admin',
             'full_name' => 'Ban Quản Trị Sân',
             'role' => 'admin'
@@ -443,7 +448,8 @@ qa_assert((int)$chkPtsDb2['version'] >= 2, "Cột version tăng lên để phụ
 $chkLog2 = $pdo->query("SELECT * FROM points_log WHERE user_id = {$ptsUserId} ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
 qa_assert($chkLog2 !== false, "Ghi nhận 1 dòng thành công vào bảng points_log trong cùng một transaction");
 qa_assert((int)$chkLog2['delta'] === 50, "delta trong points_log là +50");
-qa_assert((int)$chkLog2['admin_id'] === 1, "admin_id được ghi nhận chính xác");
+$expectedAdminId = (int)($pdo->query("SELECT id FROM users WHERE role = 'admin' AND COALESCE(status, 'active') = 'active' ORDER BY id ASC LIMIT 1")->fetchColumn() ?: 1);
+qa_assert((int)$chkLog2['admin_id'] === $expectedAdminId, "admin_id được ghi nhận chính xác");
 qa_assert(str_contains((string)$chkLog2['reason'], 'Thưởng điểm hội viên thi đấu xuất sắc'), "Lý do trong points_log khớp 100%");
 
 // ======================================================================

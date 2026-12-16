@@ -57,10 +57,10 @@ try {
     $codeB = $prefix . 'B' . time();
     $insB = $pdo->prepare("
         INSERT INTO bookings (code, customer_name, phone, pitch_id, slot_id, booking_date, slot_time, total_price, deposit_amount, paid_amount, remaining_amount, status, payment_status, payment_method)
-        VALUES (?, ?, '0900000301', ?, 'S01', DATE_ADD(CURDATE(), INTERVAL 30 DAY), '05:30 - 07:30', 300000, 90000, ?, ?, ?, ?, 'VietQR SePay')
+        VALUES (?, ?, '0900000301', ?, ?, DATE_ADD(CURDATE(), INTERVAL 30 DAY), '05:30 - 07:30', 300000, 90000, ?, ?, ?, ?, 'VietQR SePay')
     ");
-    $insB->execute([$codeA, 'Khách test P3 A', $pitchId, 0, 300000, 'Chờ duyệt cọc', 'Chờ duyệt cọc']);
-    $insB->execute([$codeB, 'Khách test P3 B', $pitchId, 0, 300000, 'Chờ duyệt cọc', 'Chờ duyệt cọc']);
+    $insB->execute([$codeA, 'Khách test P3 A', $pitchId, 'S01', 0, 300000, 'Chờ duyệt cọc', 'Chờ duyệt cọc']);
+    $insB->execute([$codeB, 'Khách test P3 B', $pitchId, 'S02', 0, 300000, 'Chờ duyệt cọc', 'Chờ duyệt cọc']);
 
     // 1. RBAC: nhân viên (staff) không được xem đối soát ngân hàng
     $res = p3_call($staff, 'bank_transactions', 'GET', [], ['filter' => 'pending']);
@@ -126,7 +126,7 @@ try {
 
     // 7. Danh sách chờ cọc: giao dịch bị bỏ qua không được tính là đã nhận tiền
     $codeC = $prefix . 'C' . time();
-    $insB->execute([$codeC, 'Khách test P3 C', $pitchId, 0, 300000, 'Chờ duyệt cọc', 'Chờ duyệt cọc']);
+    $insB->execute([$codeC, 'Khách test P3 C', $pitchId, 'S03', 0, 300000, 'Chờ duyệt cọc', 'Chờ duyệt cọc']);
     p3r_insert_tx($pdo, $prefix . 'CK coc ' . $codeC, 90000, 'ignored', $codeC);
     $res = p3_call($manager, 'pending_deposits', 'GET');
     $rowC = null;

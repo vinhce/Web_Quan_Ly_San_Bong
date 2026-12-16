@@ -31,3 +31,12 @@
   - Dải tài khoản tạm Vòng 2 & Vòng 3: SĐT `0987002001`..`0987002009`, `0987003001`..`0987003002`
   - Mã đơn tạm Vòng 2/3: `ASFR2EXP`, `ASFR2MNT`, `ASFR2C24`, `ASFR2CMI`, `ASFR2CNR`, `ASFR3OK1`, `ASFR3HLD`, `ASFR3MNT`, `ASFR3CMP`, `ASFR3CAN`
   - Giao dịch SePay Webhook giả lập (local): `QA_R2_UND_*`, `QA_R2_PAR_*`, `QA_R2_OVR_*`, `QA_R2_MNT_*`
+
+## 5. Đợt QA Hold Race, Grace/Buffer & Slot States (Local, 2026-12-16, v189)
+- **Vòng 2 (`tests/test_hold_race_and_slot_states.php`, local, tự dọn sạch sau khi chạy):**
+  - Tài khoản tạm (đã dọn, bảng `users` giữ nguyên 5 tài khoản demo): `0986003001`..`0986003005`, `0986003011`..`0986003013`
+  - Dải mã đơn & giao dịch giả lập: `ASFUQ*`, `ASFBUF*`, `ASFPH*`, `ASFPC*`, `ASFE91*`, `QA_HR_LATEA_*`, `QA_HR_LATEB_*`, `QA_HR_LATEC_*`, `QA_HR_PAR5_*`
+- **Vòng 3 (Playwright 2-Session Browser Race, local):**
+  - Tài khoản tạm khách B (đã tách khỏi đơn và xóa khỏi `users`): `tmp_race_b_0199` / SĐT `0968000199`
+  - Mã đơn `[TEST] Race Browser Check` (đã hủy giải phóng `P5-A` ngày `2026-12-17`): `ASFF949989`, `ASFF366697`
+  - Giao dịch SePay Webhook giả lập (local): `QA_V3_BRW_1797418913` (`sepay_tx_id: 998913`), `QA_V3_BRW_1797418997` (`sepay_tx_id: 998997`)

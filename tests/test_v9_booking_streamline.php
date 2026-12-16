@@ -233,15 +233,15 @@ $jsCheckout = file_get_contents(__DIR__ . '/../js/checkout.js');
 $jsMatchmaking = file_get_contents(__DIR__ . '/../js/matchmaking.js');
 $jsLoginSrc = file_get_contents(__DIR__ . '/../js/login.js');
 
-$hasFriendToggleHtml = (strpos($htmlBooking, 'id="booking-for-friend-checkbox"') !== false)
-    && (strpos($htmlBooking, 'id="booking-friend-fields-wrap"') !== false)
+$noFriendToggleHtml = (strpos($htmlBooking, 'id="booking-for-friend-checkbox"') === false)
+    && (strpos($htmlBooking, 'id="booking-friend-fields-wrap"') === false)
+    && (strpos($htmlBooking, 'Đặt sân hộ bạn bè') === false)
     && (strpos($htmlBooking, 'id="booking-missing-phone-wrap"') !== false);
-assertTest($hasFriendToggleHtml, "6.1 html/booking.html có chế độ Đặt hộ bạn bè và giữ nguyên #booking-missing-phone-wrap");
+assertTest($noFriendToggleHtml, "6.1 html/booking.html đã gỡ bỏ hoàn toàn phần Đặt sân hộ bạn bè và giữ nguyên #booking-missing-phone-wrap");
 
-$hasFriendJs = (strpos($jsBookingSrc, 'booking-for-friend-checkbox') !== false)
-    && (strpos($jsBookingSrc, 'isBookingForFriend') !== false)
-    && (strpos($jsBookingUISrc, 'booking-for-friend-checkbox') !== false);
-assertTest($hasFriendJs, "6.2 js/booking.js & js/booking_ui.js đồng bộ logic Đặt hộ bạn bè");
+$friendRemovedJs = (strpos($jsBookingSrc, 'isBookingForFriend = false') !== false)
+    && (strpos($jsBookingUISrc, 'booking-for-friend-checkbox') === false);
+assertTest($friendRemovedJs, "6.2 js/booking.js (isBookingForFriend = false) & js/booking_ui.js đồng bộ gỡ Đặt sân hộ bạn bè");
 
 // Tài khoản thiếu SĐT đặt sân -> lưu SĐT hợp lệ và vẫn gán đúng user_id
 $pdo->prepare("UPDATE users SET phone = '' WHERE id = ?")->execute([$userBId]);
@@ -306,6 +306,8 @@ assertTest($savedUserId === $userAId, "7.1 Server bỏ qua user_id client gửi 
 // -------------------------------------------------------------
 // TEST 8: Áp mã voucher: mã hợp lệ giảm đúng, mã hết hạn/không đủ điều kiện báo lỗi rõ
 echo "\n--- Test 8: Kiểm tra Voucher hợp lệ & hết hạn ---\n";
+// Dọn các đơn giữ chỗ tạm của Test 6 & 7 trước khi test voucher để không chạm giới hạn 2 giữ chỗ theo client_ip
+$pdo->prepare("DELETE FROM bookings WHERE user_id IN (?, ?) AND payment_status IN ('Chờ duyệt cọc', 'Chờ cọc 30%')")->execute([$userAId, $userBId]);
 $pdo->prepare("REPLACE INTO vouchers (code, description, discount_type, discount_value, min_order, valid_from, valid_to, is_active, max_usage, used_count) VALUES ('TEST_EXPIRED', 'Voucher hết hạn', 'percent', 10, 0, '2020-01-01', '2021-01-01', 1, 100, 0)")->execute();
 $pdo->prepare("REPLACE INTO vouchers (code, description, discount_type, discount_value, min_order, valid_from, valid_to, is_active, max_usage, used_count) VALUES ('TEST_VALID10', 'Voucher hợp lệ', 'percent', 10, 0, '2025-01-01', '2027-01-01', 1, 100, 0)")->execute();
 

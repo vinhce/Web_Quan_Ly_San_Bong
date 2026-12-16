@@ -375,9 +375,9 @@ t_assert(strtotime($expPlus1) > $nowTs, '1.15a', 'expires_at = now + 1s vẫn c�
 t_assert(
     strtotime($expNow) <= $nowTs
     && strpos($webhookSrc, 'strtotime((string)$booking[\'expires_at\']) <= time()') !== false
-    && strpos($checkPaySrc, 'strtotime((string)$booking[\'expires_at\']) <= time()') !== false,
+    && strpos($checkPaySrc, '$expTs <= $nowTs') !== false,
     '1.15b',
-    'expires_at = now dùng chung quy tắc <= time() ở webhook, check_payment và cron (expires_at <= NOW())'
+    'expires_at = now dùng chung quy tắc <= time() / <= $nowTs ở webhook, check_payment và cron (kèm release buffer)'
 );
 t_assert(strtotime($expMinus1) <= $nowTs && strpos($webhookSrc, 'original_booking_code') !== false, '1.15c', 'expires_at = now - 1s hết hạn giữ original_booking_code');
 

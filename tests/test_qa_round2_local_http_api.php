@@ -219,7 +219,11 @@ try {
     $httpPair = [$raceRes['u1']['http'], $raceRes['u2']['http']];
     sort($httpPair);
     $winCode = (string)($raceRes['u1']['json']['data']['code'] ?? $raceRes['u2']['json']['data']['code'] ?? '');
-    if ($winCode !== '') $createdCodes[] = $winCode;
+    if ($winCode !== '') {
+        $createdCodes[] = $winCode;
+        // Giả lập mỗi user test thuộc IP riêng để không vướng 2-hold cap theo client_ip=127.0.0.1 giữa các kịch bản độc lập
+        $pdo->prepare("UPDATE bookings SET client_ip = '10.99.0.1' WHERE code = ?")->execute([$winCode]);
+    }
     check('2 tài khoản đặt cùng sân cùng giờ cùng lúc: 1 thành công (201) và 1 nhận 409',
         $httpPair === [201, 409] && $winCode !== '',
         json_encode([$raceRes['u1']['http'], $raceRes['u2']['http'], $winCode])
@@ -231,14 +235,20 @@ try {
         'pitchId' => 'P7-A', 'date' => $targetDate2, 'slotId' => 'S05', 'bookingMode' => 'single', 'weeksCount' => 1, 'privacy_consent' => true, 'idempotencyKey' => 'qa-r2-p7a-' . time()
     ], $cookieFiles['u3'], ["X-CSRF-Token: {$csrfTokens['u3']}"]);
     $p7aCode = (string)($p7aBook['json']['data']['code'] ?? '');
-    if ($p7aCode !== '') $createdCodes[] = $p7aCode;
+    if ($p7aCode !== '') {
+        $createdCodes[] = $p7aCode;
+        $pdo->prepare("UPDATE bookings SET client_ip = '10.99.0.3' WHERE code = ?")->execute([$p7aCode]);
+    }
     $p11ghConflict = $httpCall("{$baseUrl}/api/bookings.php", 'POST', [
         'pitchId' => 'P11-GH', 'date' => $targetDate2, 'slotId' => 'S05', 'bookingMode' => 'single', 'weeksCount' => 1, 'privacy_consent' => true, 'idempotencyKey' => 'qa-r2-p11gh-' . time()
     ], $cookieFiles['u4'], ["X-CSRF-Token: {$csrfTokens['u4']}"]);
     $p11ghAdj = $httpCall("{$baseUrl}/api/bookings.php", 'POST', [
         'pitchId' => 'P11-GH', 'date' => $targetDate2, 'slotId' => 'S06', 'bookingMode' => 'single', 'weeksCount' => 1, 'privacy_consent' => true, 'idempotencyKey' => 'qa-r2-p11gh-adj-' . time()
     ], $cookieFiles['u4'], ["X-CSRF-Token: {$csrfTokens['u4']}"]);
-    if (!empty($p11ghAdj['json']['data']['code'])) $createdCodes[] = (string)$p11ghAdj['json']['data']['code'];
+    if (!empty($p11ghAdj['json']['data']['code'])) {
+        $createdCodes[] = (string)$p11ghAdj['json']['data']['code'];
+        $pdo->prepare("UPDATE bookings SET client_ip = '10.99.0.4' WHERE code = ?")->execute([(string)$p11ghAdj['json']['data']['code']]);
+    }
     check('Khóa chéo P7-A -> P11-GH chặn 409, ca liền kề S06 vẫn đặt được 201',
         $p7aBook['http'] === 201 && $p11ghConflict['http'] === 409 && $p11ghAdj['http'] === 201,
         "p7a={$p7aBook['http']}, conflict={$p11ghConflict['http']}, adj={$p11ghAdj['http']}"
@@ -261,14 +271,20 @@ try {
     $p7cBook = $httpCall("{$baseUrl}/api/bookings.php", 'POST', [
         'pitchId' => 'P7-C', 'date' => $targetDate3, 'slotId' => 'S05', 'bookingMode' => 'single', 'weeksCount' => 1, 'privacy_consent' => true, 'idempotencyKey' => 'qa-r2-p7c-' . time()
     ], $cookieFiles['u1'], ["X-CSRF-Token: {$csrfTokens['u1']}"]);
-    if (!empty($p7cBook['json']['data']['code'])) $createdCodes[] = (string)$p7cBook['json']['data']['code'];
+    if (!empty($p7cBook['json']['data']['code'])) {
+        $createdCodes[] = (string)$p7cBook['json']['data']['code'];
+        $pdo->prepare("UPDATE bookings SET client_ip = '10.99.0.5' WHERE code = ?")->execute([(string)$p7cBook['json']['data']['code']]);
+    }
     $p11bConflict = $httpCall("{$baseUrl}/api/bookings.php", 'POST', [
         'pitchId' => 'P11-B', 'date' => $targetDate3, 'slotId' => 'S05', 'bookingMode' => 'single', 'weeksCount' => 1, 'privacy_consent' => true, 'idempotencyKey' => 'qa-r2-p11b-' . time()
     ], $cookieFiles['u2'], ["X-CSRF-Token: {$csrfTokens['u2']}"]);
     $p11bBook = $httpCall("{$baseUrl}/api/bookings.php", 'POST', [
         'pitchId' => 'P11-B', 'date' => $targetDate3, 'slotId' => 'S06', 'bookingMode' => 'single', 'weeksCount' => 1, 'privacy_consent' => true, 'idempotencyKey' => 'qa-r2-p11b-s06-' . time()
     ], $cookieFiles['u3'], ["X-CSRF-Token: {$csrfTokens['u3']}"]);
-    if (!empty($p11bBook['json']['data']['code'])) $createdCodes[] = (string)$p11bBook['json']['data']['code'];
+    if (!empty($p11bBook['json']['data']['code'])) {
+        $createdCodes[] = (string)$p11bBook['json']['data']['code'];
+        $pdo->prepare("UPDATE bookings SET client_ip = '10.99.0.6' WHERE code = ?")->execute([(string)$p11bBook['json']['data']['code']]);
+    }
     $clearRateLimits($pdo, $root);
     $p7dConflict = $httpCall("{$baseUrl}/api/bookings.php", 'POST', [
         'pitchId' => 'P7-D', 'date' => $targetDate3, 'slotId' => 'S06', 'bookingMode' => 'single', 'weeksCount' => 1, 'privacy_consent' => true, 'idempotencyKey' => 'qa-r2-p7d-' . time()

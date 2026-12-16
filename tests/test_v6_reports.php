@@ -34,10 +34,12 @@ echo "=== BẮT ĐẦU TEST V6: BÁO CÁO DOANH THU & ĐỐI CHIẾU SỐ LIỆU
 $seedBookingCode = null;
 $exitCode = 0;
 try {
+    $admId = (int)($pdo->query("SELECT id FROM users WHERE role = 'admin' AND COALESCE(status, 'active') = 'active' ORDER BY id ASC LIMIT 1")->fetchColumn() ?: 1);
     $mgrId = (int)($pdo->query("SELECT id FROM users WHERE role = 'manager' AND COALESCE(status, 'active') = 'active' ORDER BY id ASC LIMIT 1")->fetchColumn() ?: 5);
-    $adminSession = ['user_id' => 1, 'role' => 'admin', 'username' => 'admin', 'full_name' => 'Chủ Sân Pro'];
+    $stfId = (int)($pdo->query("SELECT id FROM users WHERE role = 'staff' AND COALESCE(status, 'active') = 'active' ORDER BY id ASC LIMIT 1")->fetchColumn() ?: 4);
+    $adminSession = ['user_id' => $admId, 'role' => 'admin', 'username' => 'admin', 'full_name' => 'Chủ Sân Pro'];
     $managerSession = ['user_id' => $mgrId, 'role' => 'manager', 'username' => 'quanly', 'full_name' => 'Quản Lý Sân'];
-    $staffSession = ['user_id' => 4, 'role' => 'staff', 'username' => 'nhanvien', 'full_name' => 'Nhân Viên Ca'];
+    $staffSession = ['user_id' => $stfId, 'role' => 'staff', 'username' => 'nhanvien', 'full_name' => 'Nhân Viên Ca'];
 
     if ((int)$pdo->query("SELECT COUNT(*) FROM bookings WHERE status != 'Đã hủy'")->fetchColumn() === 0) {
         $seedBookingCode = '[TEST]V6_SEED_' . time();

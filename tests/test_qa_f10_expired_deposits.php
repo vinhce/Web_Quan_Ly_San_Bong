@@ -111,15 +111,15 @@ try {
         VALUES (?, 'MBBank', ?, ?, 105000, 105000, 0, 'unmatched', NOW())
     ")->execute([md5($codeB . microtime()), $prefix . 'CK ' . $codeB, $codeB]);
 
-    // Đơn D (đã xác nhận cọc chiếm slot) và Đơn C (chờ duyệt cọc cùng sân/ngày/ca)
+    // Đơn D (đã xác nhận cọc chiếm P7-A) và Đơn C (chờ duyệt cọc trên sân ghép P11-GH xung đột chéo)
     $pdo->prepare("
         INSERT INTO bookings (code, customer_name, phone, pitch_id, booking_date, slot_id, slot_time, total_price, deposit_amount, paid_amount, remaining_amount, status, payment_status, payment_method, expires_at, created_at)
-        VALUES (?, 'Khách F10 D', '0900000113', ?, ?, ?, ?, 350000, 105000, 105000, 245000, 'Đã xác nhận', 'Đã cọc 30%', 'VietQR SePay', DATE_ADD(NOW(), INTERVAL 15 MINUTE), NOW())
-    ")->execute([$codeD, $pitchId, $futureDate3, $slotId, $slotTime]);
+        VALUES (?, 'Khách F10 D', '0900000113', 'P7-A', ?, ?, ?, 350000, 105000, 105000, 245000, 'Đã xác nhận', 'Đã cọc 30%', 'VietQR SePay', DATE_ADD(NOW(), INTERVAL 15 MINUTE), NOW())
+    ")->execute([$codeD, $futureDate3, $slotId, $slotTime]);
     $pdo->prepare("
         INSERT INTO bookings (code, customer_name, phone, pitch_id, booking_date, slot_id, slot_time, total_price, deposit_amount, paid_amount, remaining_amount, status, payment_status, payment_method, expires_at, created_at)
-        VALUES (?, 'Khách F10 C', '0900000114', ?, ?, ?, ?, 350000, 105000, 0, 350000, 'Giữ chỗ', 'Chờ duyệt cọc', 'VietQR SePay', DATE_ADD(NOW(), INTERVAL 15 MINUTE), NOW())
-    ")->execute([$codeC, $pitchId, $futureDate3, $slotId, $slotTime]);
+        VALUES (?, 'Khách F10 C', '0900000114', 'P11-GH', ?, ?, ?, 350000, 105000, 0, 350000, 'Giữ chỗ', 'Chờ duyệt cọc', 'VietQR SePay', DATE_ADD(NOW(), INTERVAL 15 MINUTE), NOW())
+    ")->execute([$codeC, $futureDate3, $slotId, $slotTime]);
 
     // 1. pending_deposits không được trả về đơn A (hết hạn) hoặc đơn B (hết hạn có tiền -> chuyển chờ hoàn)
     $pendRes = f10_call_admin($manager, 'pending_deposits', 'GET');

@@ -63,12 +63,16 @@ if (!empty($resStaff['success'])) {
 // Test Case 3: Admin gọi POST backup_database_now -> Thành công và ghi audit log
 // -------------------------------------------------------------
 echo "\n--- Test Case 3: Admin gọi POST backup_database_now -> Thành công ---\n";
+$adminRow = $pdo ? $pdo->query("SELECT id, username FROM users WHERE role = 'admin' AND COALESCE(status, 'active') = 'active' ORDER BY id ASC LIMIT 1")->fetch(PDO::FETCH_ASSOC) : null;
+$adminId = $adminRow ? (int)$adminRow['id'] : 1;
+$adminUsername = $adminRow ? (string)$adminRow['username'] : 'admin';
+
 $resAdmin = runActionHelper([
     'method' => 'POST',
     'action' => 'backup_database_now',
     'session' => [
-        'user_id' => 1,
-        'user' => ['id' => 1, 'username' => 'admin', 'role' => 'admin']
+        'user_id' => $adminId,
+        'user' => ['id' => $adminId, 'username' => $adminUsername, 'role' => 'admin']
     ]
 ]);
 

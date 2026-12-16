@@ -158,10 +158,12 @@ $runTeardown = static function () use ($pdo, &$settingsSnapshot, &$teardownDone)
 };
 register_shutdown_function($runTeardown);
 
+$admId = (int)($pdo->query("SELECT id FROM users WHERE role = 'admin' AND COALESCE(status, 'active') = 'active' ORDER BY id ASC LIMIT 1")->fetchColumn() ?: 1);
 $mgrId = (int)($pdo->query("SELECT id FROM users WHERE role = 'manager' AND COALESCE(status, 'active') = 'active' ORDER BY id ASC LIMIT 1")->fetchColumn() ?: 5);
-$adminSession   = ['user_id' => 1, 'username' => 'admin', 'role' => 'admin'];
+$stfId = (int)($pdo->query("SELECT id FROM users WHERE role = 'staff' AND COALESCE(status, 'active') = 'active' ORDER BY id ASC LIMIT 1")->fetchColumn() ?: 4);
+$adminSession   = ['user_id' => $admId, 'username' => 'admin', 'role' => 'admin'];
 $managerSession = ['user_id' => $mgrId, 'username' => 'quanly', 'role' => 'manager'];
-$staffSession   = ['user_id' => 4, 'username' => 'nhanvien', 'role' => 'staff'];
+$staffSession   = ['user_id' => $stfId, 'username' => 'nhanvien', 'role' => 'staff'];
 
 // 1. Test toggle_pitch with maintenance reason by staff
 $res1 = callAdminApi($staffSession, 'toggle_pitch', 'POST', [

@@ -79,23 +79,18 @@ check('U07: JS syncBookingBreadcrumb() trả đúng 2 cấp Trang chủ > Đặt
   JSON.stringify(clientRenderedCrumbs)
 );
 
-// 3. U08: Ngày YYYY-MM-DD -> DD/MM/YYYY ở Tab 2 Waitlist/Matchmaking, Tab 7 và modal waitlist khách
+// 3. U08: Ngày YYYY-MM-DD -> DD/MM/YYYY ở Tab 2 Matchmaking và Tab 7
 const adminWlJs = fs.readFileSync(path.join(root, 'js/admin_waitlist_match.js'), 'utf8');
-let wlBodyHtml = '';
 let mmBodyHtml = '';
 const wlSandbox = {
   console, Date, Math, JSON,
   escapeSearchHTML: (s) => String(s ?? ''),
   escapeJsAttr: (s) => String(s ?? ''),
-  adminFetchJson: async (url) => {
-    if (url.includes('get_waitlist')) {
-      return { ok: true, data: [{ id: 1, booking_date: '2026-12-20', pitch_name: 'Sân 5A', slot_time: '18:30', customer_name: 'A', phone: '0901', status: 'waiting' }] };
-    }
+  adminFetchJson: async () => {
     return { ok: true, data: [{ post_code: 'KEO-1', team_name: 'FC A', contact_name: 'A', contact_phone: '0901', match_date: '2026-12-20', slot_time: '18:30', pitch_type: 7, skill_level: 'all', status: 'open' }] };
   },
   document: {
     getElementById: (id) => {
-      if (id === 'admin-waitlist-tbody') return { set innerHTML(v) { wlBodyHtml = v; } };
       if (id === 'admin-matchmaking-tbody') return { set innerHTML(v) { mmBodyHtml = v; } };
       return null;
     }
@@ -106,7 +101,6 @@ vm.createContext(wlSandbox);
 vm.runInContext(adminWlJs, wlSandbox);
 
 const adminPayJs = fs.readFileSync(path.join(root, 'js/admin_payments.js'), 'utf8');
-const bookingJs = fs.readFileSync(path.join(root, 'js/booking.js'), 'utf8');
 
 // 4. U11: aria-label cho 11 nút sidebar portal & không lặp (vxyen0801) (vxyen0801) ở Tab 11
 const sidebarPhp = fs.readFileSync(path.join(root, 'portal-admin/partials/sidebar.php'), 'utf8');
@@ -139,12 +133,9 @@ check('U11: Bộ lọc nhân sự Tab 11 không lặp (vxyen0801) (vxyen0801)',
 );
 
 (async () => {
-  await wlSandbox.loadWaitlistAdmin();
   await wlSandbox.loadMatchmakingAdmin();
-  check('U08: Tab 2 Waitlist định dạng ngày DD/MM/YYYY', wlBodyHtml.includes('20/12/2026') && !wlBodyHtml.includes('2026-12-20'), wlBodyHtml);
   check('U08: Tab 2 Matchmaking định dạng ngày DD/MM/YYYY', mmBodyHtml.includes('20/12/2026') && !mmBodyHtml.includes('2026-12-20'), mmBodyHtml);
   check('U08: Tab 7 admin_payments.js dùng formatBankDateTimeVN cho item.time', /formatBankDateTimeVN\(item\.time/.test(adminPayJs));
-  check('U08: booking.js openWaitlistPrompt định dạng selectedDate sang DD/MM/YYYY', /openWaitlistPrompt[\s\S]*formatDateVN|split\(['"]-['"]\)\.reverse\(\)\.join\(['"]\/['"]\)/.test(bookingJs.slice(bookingJs.indexOf('window.openWaitlistPrompt'))));
 
   console.log(`SUMMARY: passed=${passed} failed=${failed}`);
   process.exit(failed > 0 ? 1 : 0);
