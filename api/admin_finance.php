@@ -22,19 +22,9 @@ function handle_admin_pending_deposits(PDO $pdo, ?array $actor = null): void {
         json_error('Bạn cần đổi mật khẩu khởi tạo trước khi tiếp tục thao tác.', 403, 'ERR_MUST_CHANGE_PASSWORD');
     }
 
-    $bStmt = $pdo->query("
-        SELECT b.id, b.code, b.customer_name, b.phone, b.pitch_id, b.booking_date, b.slot_time,
-               b.deposit_amount, b.total_price, b.paid_amount, b.payment_status, b.payment_method,
-               b.status, b.created_at, p.name AS pitch_name
-        FROM bookings b
-        LEFT JOIN pitches p ON b.pitch_id = p.id
-        WHERE b.payment_status IN ('Chờ duyệt cọc', 'Chờ cọc 30%')
-          AND b.status NOT IN ('Đã hủy', 'Khách chưa đến', 'Hoàn thành')
-          AND (b.payment_method IS NULL OR (b.payment_method NOT LIKE '%Khách quen%' AND b.payment_method NOT LIKE '%Chưa cọc%'))
-        ORDER BY b.id DESC
-        LIMIT 100
-    ");
-    $bookings = $bStmt ? $bStmt->fetchAll() : [];
+    $bookings = function_exists('query_pending_vietqr_deposits')
+        ? query_pending_vietqr_deposits($pdo, 100, true)
+        : [];
 
     $pendingList = [];
     $txCheckStmt = null;
@@ -362,11 +352,19 @@ if ($action === 'pending_deposits') {
                     $isFullPay = in_array($finalPayStatus, ['Đã thanh toán 100%', 'Đã thanh toán đủ'], true);
                     $finalStatus = $booking['status'] ?? 'Đã xác nhận';
                     $needsReactivation = in_array($finalStatus, ['Đã hủy', 'Khách chưa đến'], true);
+                    $holdMinutes = function_exists('get_hold_minutes_setting') ? get_hold_minutes_setting($pdo) : 15;
+                    $isExpiredHoldAssign = in_array((string)($booking['payment_status'] ?? ''), ['Chờ duyệt cọc', 'Chờ cọc 30%', 'Chờ cọc 60%'], true)
+                        && function_exists('is_pending_deposit_booking_expired')
+                        && is_pending_deposit_booking_expired($booking, $holdMinutes);
+                    if ($isExpiredHoldAssign) {
+                        $pdo->rollBack();
+                        json_error("Đơn #{$booking['code']} đã hết hạn giữ chỗ, không thể gán giao dịch để kích hoạt. Vui lòng chuyển xử lý hoàn tiền hoặc gán cho đơn khác.", 409, 'ERR_BOOKING_EXPIRED');
+                    }
+                    if ($needsReactivation && $depositAmt > 0 && $newPaid < $depositAmt) {
+                        $pdo->rollBack();
+                        json_error("Số tiền sau khi gán (" . number_format($newPaid, 0, ',', '.') . "đ) chưa đủ mức cọc tối thiểu (" . number_format($depositAmt, 0, ',', '.') . "đ) để khôi phục đơn đã hủy.", 400, 'ERR_INSUFFICIENT_DEPOSIT_REACTIVATE');
+                    }
                     if ($needsReactivation) {
-                        if ($depositAmt > 0 && $newPaid < $depositAmt) {
-                            $pdo->rollBack();
-                            json_error("Số tiền sau khi gán (" . number_format($newPaid, 0, ',', '.') . "đ) chưa đủ mức cọc tối thiểu (" . number_format($depositAmt, 0, ',', '.') . "đ) để khôi phục đơn đã hủy.", 400, 'ERR_INSUFFICIENT_DEPOSIT_REACTIVATE');
-                        }
                         $assignConflictIds = get_conflicting_pitch_ids((string)$booking['pitch_id']);
                         sort($assignConflictIds, SORT_STRING);
                         $assignPh = sql_in_placeholders($assignConflictIds);
@@ -383,7 +381,7 @@ if ($action === 'pending_deposits') {
                             }
                         }
                         $finalStatus = 'Đã xác nhận';
-                    } elseif ($finalStatus === 'Chờ duyệt cọc' || $finalStatus === 'Giữ chỗ') {
+                    } elseif (in_array($finalStatus, ['Chờ duyệt cọc', 'Giữ chỗ'], true)) {
                         $finalStatus = 'Đã xác nhận';
                     }
                     $finalRemaining = $isFullPay ? 0 : max(0, $totalPrice - $newPaid);

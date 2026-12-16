@@ -48,8 +48,25 @@ function handle_admin_update_payment(PDO $pdo, array $data, string $method, arra
         json_error('Vui lòng xác nhận hoàn cọc tại mục Danh sách Chờ hoàn cọc kèm mã giao dịch chuyển khoản.', 400, 'ERR_USE_CONFIRM_REFUND');
     }
 
+    $isActivatingDeposit = in_array($status, ['Đã cọc 30%', 'Đã cọc 60%', 'Đã cọc', 'Đã thanh toán đủ', 'Đã thanh toán 100%'], true);
+    $prePitchId = '';
+    if ($isActivatingDeposit && $code !== '') {
+        $preStmt = $pdo->prepare("SELECT pitch_id FROM bookings WHERE code = ? LIMIT 1");
+        $preStmt->execute([$code]);
+        $prePitchId = (string)($preStmt->fetchColumn() ?: '');
+    }
+
     $pdo->beginTransaction();
     try {
+        if ($isActivatingDeposit && $prePitchId !== '' && function_exists('get_conflicting_pitch_ids')) {
+            $lockPitchIds = get_conflicting_pitch_ids($prePitchId);
+            sort($lockPitchIds, SORT_STRING);
+            $lockPh = implode(', ', array_fill(0, count($lockPitchIds), '?'));
+            $lockPitchStmt = $pdo->prepare("SELECT id FROM pitches WHERE id IN ({$lockPh}) ORDER BY id ASC FOR UPDATE");
+            $lockPitchStmt->execute($lockPitchIds);
+            $lockPitchStmt->fetchAll(PDO::FETCH_COLUMN);
+        }
+
         $oldStmt = $pdo->prepare("SELECT * FROM bookings WHERE code = ? LIMIT 1 FOR UPDATE");
         $oldStmt->execute([$code]);
         $oldRow = $oldStmt->fetch();
@@ -75,7 +92,7 @@ function handle_admin_update_payment(PDO $pdo, array $data, string $method, arra
         if ($status === 'Đã cọc 30%' || $status === 'Đã cọc 60%' || $status === 'Đã cọc') {
             if ($isTerminalStatus) {
                 $pdo->rollBack();
-                json_error('Không thể duyệt cọc cho đơn đã hủy hoặc khách chưa đến.', 400, 'ERR_INVALID_BOOKING_STATUS');
+                json_error('Không thể duyệt cọc cho đơn đã hủy hoặc khách chưa đến.', 409, 'ERR_INVALID_BOOKING_STATUS');
             }
             $txRowStmt = $pdo->prepare("SELECT * FROM bank_transactions WHERE (matched_booking_code = ? OR detected_booking_code = ?) ORDER BY id DESC LIMIT 1");
             $txRowStmt->execute([$code, $code]);
@@ -84,6 +101,78 @@ function handle_admin_update_payment(PDO $pdo, array $data, string $method, arra
             $depAmt = (int)($oldRow['deposit_amount'] ?? 0);
             $txAmt = (int)($txRow['transfer_amount'] ?? 0);
             $matchSt = (string)($txRow['match_status'] ?? '');
+            $oldPaid = max(0, (int)($oldRow['paid_amount'] ?? 0));
+            $receivedMoney = max($oldPaid, ($matchSt !== 'ignored' ? $txAmt : 0));
+
+            $holdMinutes = function_exists('get_hold_minutes_setting') ? get_hold_minutes_setting($pdo) : 15;
+            $isPendingPay = in_array((string)($oldRow['payment_status'] ?? ''), ['Chờ duyệt cọc', 'Chờ cọc 30%', 'Chờ cọc 60%'], true);
+            if ($isPendingPay && function_exists('is_pending_deposit_booking_expired') && is_pending_deposit_booking_expired($oldRow, $holdMinutes)) {
+                if ($receivedMoney > 0) {
+                    $hasRefundCols = function_exists('refund_has_columns') && refund_has_columns($pdo);
+                    $hasCancelCol = db_table_has_column($pdo, 'bookings', 'cancel_policy_applied');
+                    $expSql = "
+                        UPDATE bookings
+                        SET status = 'Đã hủy',
+                            payment_status = 'Chờ hoàn cọc 100%',
+                            paid_amount = ?,
+                            transfer_paid_amount = GREATEST(COALESCE(transfer_paid_amount, 0), ?),
+                            remaining_amount = 0,
+                            refund_amount = ?,
+                            " . ($hasCancelCol ? "cancel_policy_applied = 'expired_paid_refund'," : "") . "
+                            " . ($hasRefundCols ? "refund_status = 'pending', refund_requested_at = COALESCE(refund_requested_at, NOW())," : "") . "
+                            note = CONCAT(IFNULL(note, ''), ?)
+                        WHERE id = ?
+                    ";
+                    $pdo->prepare($expSql)->execute([$receivedMoney, $receivedMoney, $receivedMoney, ' [Duyệt cọc đơn hết hạn đã nhận tiền - Chuyển chờ hoàn 100%]', (int)$oldRow['id']]);
+                    if (function_exists('restore_booking_resources_on_cancel')) {
+                        restore_booking_resources_on_cancel($pdo, $oldRow, true);
+                    }
+                    write_audit_log($pdo, 'AUTO_CANCEL_UNDERPAID_EXPIRED', $code, $oldPaymentStatus, 'Chờ hoàn cọc 100% (Hết hạn giữ chỗ)', $mgr);
+                    $pdo->commit();
+                    json_error("Đơn #{$code} đã hết hạn giữ chỗ nhưng đã nhận tiền (" . number_format($receivedMoney, 0, ',', '.') . "đ) — đã chuyển sang hàng Chờ hoàn cọc 100%.", 409, 'ERR_BOOKING_EXPIRED_REFUND');
+                }
+                $pdo->rollBack();
+                json_error("Đơn giữ chỗ #{$code} đã hết hạn, không thể duyệt cọc.", 409, 'ERR_BOOKING_EXPIRED');
+            }
+
+            if (function_exists('get_booking_maintenance_detail') && get_booking_maintenance_detail($pdo, $oldRow) !== null) {
+                $pdo->rollBack();
+                json_error("Không thể duyệt cọc đơn #{$code} vì sân đang có lịch bảo trì trùng khung giờ.", 409, 'ERR_PITCH_MAINTENANCE');
+            }
+
+            if (function_exists('booking_occurrence_dates') && function_exists('find_booking_conflict')) {
+                foreach (booking_occurrence_dates($oldRow) as $occDate) {
+                    $conflictRow = find_booking_conflict($pdo, (string)$oldRow['pitch_id'], $occDate, (string)$oldRow['slot_id'], $code);
+                    if ($conflictRow) {
+                        if ($isPendingPay && $receivedMoney > 0) {
+                            $hasRefundCols = function_exists('refund_has_columns') && refund_has_columns($pdo);
+                            $hasCancelCol = db_table_has_column($pdo, 'bookings', 'cancel_policy_applied');
+                            $confSql = "
+                                UPDATE bookings
+                                SET status = 'Đã hủy',
+                                    payment_status = 'Chờ hoàn cọc 100%',
+                                    paid_amount = ?,
+                                    transfer_paid_amount = GREATEST(COALESCE(transfer_paid_amount, 0), ?),
+                                    remaining_amount = 0,
+                                    refund_amount = ?,
+                                    " . ($hasCancelCol ? "cancel_policy_applied = 'slot_conflict_refund'," : "") . "
+                                    " . ($hasRefundCols ? "refund_status = 'pending', refund_requested_at = COALESCE(refund_requested_at, NOW())," : "") . "
+                                    note = CONCAT(IFNULL(note, ''), ?)
+                                WHERE id = ?
+                            ";
+                            $pdo->prepare($confSql)->execute([$receivedMoney, $receivedMoney, $receivedMoney, " [Trùng slot với #{$conflictRow['code']} - Chuyển chờ hoàn 100%]", (int)$oldRow['id']]);
+                            if (function_exists('restore_booking_resources_on_cancel')) {
+                                restore_booking_resources_on_cancel($pdo, $oldRow, true);
+                            }
+                            write_audit_log($pdo, 'UPDATE_PAYMENT', $code, $oldPaymentStatus, "Chờ hoàn cọc 100% (Trùng slot #{$conflictRow['code']})", $mgr);
+                            $pdo->commit();
+                            json_error("Khung giờ ngày {$occDate} đã có đơn khác (#{$conflictRow['code']}). Đơn #{$code} đã chuyển sang hàng Chờ hoàn cọc 100%.", 409, 'ERR_SLOT_CONFLICT');
+                        }
+                        $pdo->rollBack();
+                        json_error("Không thể duyệt cọc đơn #{$code} vì khung giờ ngày {$occDate} đã có đơn khác (#{$conflictRow['code']}).", 409, 'ERR_SLOT_CONFLICT');
+                    }
+                }
+            }
 
             $noteAdd = '';
             $clientNote = trim((string)($data['note'] ?? ''));
@@ -984,6 +1073,9 @@ function get_manager_refund_limit_vnd(?PDO $pdo): int {
 
 function handle_admin_pending_refunds(PDO $pdo, array $actor): void {
     $actor = require_staff_or_admin($pdo);
+    if (function_exists('transition_expired_paid_deposits_to_refund')) {
+        transition_expired_paid_deposits_to_refund($pdo);
+    }
     $role = strtolower((string)($actor['role'] ?? 'staff'));
     $filter = strtolower(sanitize_string($_GET['status'] ?? $_GET['filter'] ?? 'pending', 20));
     if (!in_array($filter, ['pending', 'done', 'all'], true)) {

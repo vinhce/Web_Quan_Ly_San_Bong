@@ -475,16 +475,42 @@ try {
             $mismatchReason = "Sân đang bảo trì ({$maintReason}) – Không xác nhận đơn, chuyển Chờ hoàn cọc 100%";
             $auditAction    = 'WEBHOOK_MAINTENANCE_REFUND';
             $newAuditVal    = "Nhận " . number_format($transferAmount, 0, ',', '.') . "đ cho đơn #{$bCode} khi sân bảo trì -> Chờ hoàn cọc 100%";
-        } elseif ($isCancelledOrClosed || $isExpiredHold) {
+        } elseif ($isExpiredHold) {
+            $newTotalPaid = $alreadyPaid + $transferAmount;
+            $hasCancelCol = db_table_has_column($pdo, 'bookings', 'cancel_policy_applied');
+            $hasRefundCols = function_exists('refund_has_columns') && refund_has_columns($pdo);
+            $updExpSql = "
+                UPDATE bookings
+                SET status = 'Đã hủy',
+                    payment_status = 'Chờ hoàn cọc 100%',
+                    paid_amount = ?,
+                    transfer_paid_amount = COALESCE(transfer_paid_amount, 0) + ?,
+                    remaining_amount = 0,
+                    refund_amount = ?,
+                    " . ($hasCancelCol ? "cancel_policy_applied = 'expired_paid_refund'," : "") . "
+                    " . ($hasRefundCols ? "refund_status = 'pending', refund_requested_at = COALESCE(refund_requested_at, NOW())," : "") . "
+                    note = CONCAT(IFNULL(note, ''), ?)
+                WHERE id = ?
+            ";
+            $expNote = ' [Webhook nhận ' . number_format($transferAmount, 0, ',', '.') . 'đ sau khi hết hạn giữ chỗ - Chờ hoàn 100%]';
+            $pdo->prepare($updExpSql)->execute([$newTotalPaid, $transferAmount, $newTotalPaid, $expNote, (int)$booking['id']]);
+            restore_booking_resources_on_cancel($pdo, $booking, false);
+
             $matchStatus    = 'unmatched';
             $matchedCode    = null;
             $expectedAmount = 0;
             $discrepancy    = $transferAmount;
-            $mismatchReason = $isExpiredHold
-                ? 'Đơn đã hết hạn giữ chỗ — cần Admin kiểm tra đối soát/hoàn tiền'
-                : 'Khách chuyển khoản cho đơn đã bị hủy/quá hạn — cần đối soát hoàn tiền';
+            $mismatchReason = 'Đơn đã hết hạn giữ chỗ — đã chuyển sang hàng Chờ hoàn cọc 100%';
+            $auditAction    = 'AUTO_CANCEL_UNDERPAID_EXPIRED';
+            $newAuditVal    = "Nhận " . number_format($transferAmount, 0, ',', '.') . "đ cho đơn hết hạn giữ chỗ #{$bCode} -> Chờ hoàn cọc 100%";
+        } elseif ($isCancelledOrClosed) {
+            $matchStatus    = 'unmatched';
+            $matchedCode    = null;
+            $expectedAmount = 0;
+            $discrepancy    = $transferAmount;
+            $mismatchReason = 'Khách chuyển khoản cho đơn đã bị hủy/quá hạn — cần đối soát hoàn tiền';
             $auditAction    = 'WEBHOOK_UNMATCHED';
-            $newAuditVal    = "Nhận " . number_format($transferAmount, 0, ',', '.') . ($isExpiredHold ? "đ cho đơn hết hạn giữ chỗ #{$bCode}" : "đ cho đơn đã hủy/quá hạn #{$bCode}");
+            $newAuditVal    = "Nhận " . number_format($transferAmount, 0, ',', '.') . "đ cho đơn đã hủy/quá hạn #{$bCode}";
         } elseif (!in_array($pStatus, ['Đã cọc 30%', 'Đã cọc 60%', 'Đã cọc', 'Đã thanh toán đủ', 'Đã thanh toán 100%'], true) && stripos($pStatus, 'Đã cọc') === false) {
             $expectedAmount  = $targetDep;
             $remainingNeeded = max(0, $targetDep - $alreadyPaid);

@@ -2,6 +2,7 @@
 
 defined('SANBONG_ADMIN_ROUTER') or define('SANBONG_ADMIN_ROUTER', true);
 require_once __DIR__ . '/security_helper.php';
+require_once __DIR__ . '/services/finance_metrics_helper.php';
 require_once __DIR__ . '/notification_helper.php';
 require_once __DIR__ . '/services/cancellation_helper.php';
 require_once __DIR__ . '/services/admin_bookings_manage.php';

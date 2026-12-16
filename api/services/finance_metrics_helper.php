@@ -391,3 +391,160 @@ function finance_compute_shift_totals(PDO $pdo, int $staffId, string $startTime,
         ];
     }
 }
+
+function get_hold_minutes_setting(PDO $pdo): int {
+    $settings = function_exists('get_system_settings_map') ? get_system_settings_map($pdo) : [];
+    return max(5, min(120, (int)($settings['hold_minutes'] ?? 15)));
+}
+
+function is_pending_deposit_booking_expired(array $row, int $holdMinutes = 15, ?int $nowTs = null): bool {
+    $payMethod = (string)($row['payment_method'] ?? '');
+    $bookingMode = strtolower((string)($row['booking_mode'] ?? 'single'));
+    if ($bookingMode === 'walkin' || mb_stripos($payMethod, 'Khách quen') !== false || mb_stripos($payMethod, 'Chưa cọc') !== false) {
+        return false;
+    }
+    $now = $nowTs ?? time();
+    $expRaw = trim((string)($row['expires_at'] ?? ''));
+    if ($expRaw !== '') {
+        $expTs = strtotime($expRaw);
+        return ($expTs !== false && $expTs <= $now);
+    }
+    $createdRaw = trim((string)($row['created_at'] ?? ''));
+    if ($createdRaw !== '') {
+        $createdTs = strtotime($createdRaw);
+        if ($createdTs !== false) {
+            return $createdTs <= ($now - ($holdMinutes * 60));
+        }
+    }
+    return false;
+}
+
+function transition_expired_paid_deposits_to_refund(PDO $pdo): int {
+    if ($pdo->inTransaction()) {
+        return 0;
+    }
+    $holdMinutes = get_hold_minutes_setting($pdo);
+    $converted = 0;
+    $logsToWrite = [];
+
+    try {
+        $pdo->beginTransaction();
+        $selStmt = $pdo->prepare("
+            SELECT b.*
+            FROM bookings b
+            WHERE b.payment_status IN ('Chờ duyệt cọc', 'Chờ cọc 30%', 'Chờ cọc 60%')
+              AND b.status NOT IN ('Đã hủy', 'Khách chưa đến', 'Hoàn thành', 'completed')
+              AND (b.payment_method IS NULL OR (b.payment_method NOT LIKE '%Khách quen%' AND b.payment_method NOT LIKE '%Chưa cọc%'))
+              AND (
+                  (b.expires_at IS NOT NULL AND b.expires_at <= NOW())
+                  OR (b.expires_at IS NULL AND COALESCE(b.booking_mode, 'single') != 'walkin' AND b.created_at <= DATE_SUB(NOW(), INTERVAL ? MINUTE))
+              )
+            FOR UPDATE
+        ");
+        $selStmt->execute([$holdMinutes]);
+        $candidates = $selStmt->fetchAll(PDO::FETCH_ASSOC);
+
+        if (!empty($candidates)) {
+            $txSumStmt = $pdo->prepare("
+                SELECT COALESCE(SUM(transfer_amount), 0)
+                FROM bank_transactions
+                WHERE (matched_booking_code = ? OR detected_booking_code = ?)
+                  AND transfer_amount > 0
+                  AND match_status != 'ignored'
+            ");
+            $hasRefundCols = function_exists('refund_has_columns') && refund_has_columns($pdo);
+            $hasCancelCol = function_exists('db_table_has_column') && db_table_has_column($pdo, 'bookings', 'cancel_policy_applied');
+            $updSql = "
+                UPDATE bookings
+                SET status = 'Đã hủy',
+                    payment_status = 'Chờ hoàn cọc 100%',
+                    paid_amount = ?,
+                    transfer_paid_amount = GREATEST(COALESCE(transfer_paid_amount, 0), ?),
+                    remaining_amount = 0,
+                    refund_amount = ?,
+                    " . ($hasCancelCol ? "cancel_policy_applied = 'expired_paid_refund'," : "") . "
+                    " . ($hasRefundCols ? "refund_status = 'pending', refund_requested_at = COALESCE(refund_requested_at, NOW())," : "") . "
+                    note = CONCAT(IFNULL(note, ''), ?)
+                WHERE id = ?
+            ";
+            $updStmt = $pdo->prepare($updSql);
+
+            foreach ($candidates as $row) {
+                $bCode = (string)($row['code'] ?? '');
+                $txSumStmt->execute([$bCode, $bCode]);
+                $txSum = (int)$txSumStmt->fetchColumn();
+                $received = max((int)($row['paid_amount'] ?? 0), $txSum);
+                if ($received <= 0) {
+                    continue;
+                }
+                $noteAdd = ' [Đơn hết hạn giữ chỗ đã nhận tiền (' . number_format($received, 0, ',', '.') . 'đ) - Chuyển chờ hoàn cọc 100%]';
+                $updStmt->execute([$received, $received, $received, $noteAdd, (int)$row['id']]);
+                if (function_exists('restore_booking_resources_on_cancel')) {
+                    restore_booking_resources_on_cancel($pdo, $row, true);
+                }
+                $logsToWrite[] = [
+                    'code' => $bCode,
+                    'old'  => ($row['status'] ?? '') . ' (' . ($row['payment_status'] ?? '') . ')',
+                    'new'  => 'Chờ hoàn cọc 100% (' . number_format($received, 0, ',', '.') . 'đ - Hết hạn giữ chỗ đã nhận tiền)',
+                ];
+                $converted++;
+            }
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        error_log('[TRANSITION EXPIRED PAID REFUNDS WARN] ' . $e->getMessage());
+        return 0;
+    }
+
+    if (!empty($logsToWrite) && function_exists('write_audit_log')) {
+        $sysActor = ['id' => null, 'full_name' => 'Hệ thống', 'role' => 'system'];
+        foreach ($logsToWrite as $lg) {
+            write_audit_log($pdo, 'AUTO_CANCEL_UNDERPAID_EXPIRED', $lg['code'], $lg['old'], $lg['new'], $sysActor);
+        }
+    }
+    return $converted;
+}
+
+function pending_vietqr_deposits_where_sql(string $alias = 'b', int $holdMinutes = 15): string {
+    $a = preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/D', $alias) ? $alias : 'b';
+    $hm = max(5, min(120, $holdMinutes));
+    return "{$a}.payment_status IN ('Chờ duyệt cọc', 'Chờ cọc 30%', 'Chờ cọc 60%')
+      AND {$a}.status NOT IN ('Đã hủy', 'Khách chưa đến', 'Hoàn thành', 'completed')
+      AND ({$a}.payment_method IS NULL OR ({$a}.payment_method NOT LIKE '%Khách quen%' AND {$a}.payment_method NOT LIKE '%Chưa cọc%'))
+      AND NOT (
+          ({$a}.expires_at IS NOT NULL AND {$a}.expires_at <= NOW())
+          OR ({$a}.expires_at IS NULL AND COALESCE({$a}.booking_mode, 'single') != 'walkin' AND {$a}.created_at <= DATE_SUB(NOW(), INTERVAL {$hm} MINUTE))
+      )";
+}
+
+function count_pending_vietqr_deposits(PDO $pdo, bool $runTransition = true): int {
+    if ($runTransition) {
+        transition_expired_paid_deposits_to_refund($pdo);
+    }
+    $hm = get_hold_minutes_setting($pdo);
+    $whereSql = pending_vietqr_deposits_where_sql('b', $hm);
+    return (int)$pdo->query("SELECT COUNT(*) FROM bookings b WHERE {$whereSql}")->fetchColumn();
+}
+
+function query_pending_vietqr_deposits(PDO $pdo, int $limit = 100, bool $runTransition = true): array {
+    if ($runTransition) {
+        transition_expired_paid_deposits_to_refund($pdo);
+    }
+    $hm = get_hold_minutes_setting($pdo);
+    $whereSql = pending_vietqr_deposits_where_sql('b', $hm);
+    $safeLimit = max(1, min(200, $limit));
+    $stmt = $pdo->query("
+        SELECT b.id, b.code, b.customer_name, b.phone, b.pitch_id, b.booking_date, b.slot_time,
+               b.deposit_amount, b.total_price, b.paid_amount, b.payment_status, b.payment_method,
+               b.status, b.created_at, b.expires_at, p.name AS pitch_name
+        FROM bookings b
+        LEFT JOIN pitches p ON b.pitch_id = p.id
+        WHERE {$whereSql}
+        ORDER BY b.id DESC
+        LIMIT {$safeLimit}
+    ");
+    return $stmt ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
+}
