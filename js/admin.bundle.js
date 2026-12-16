@@ -13029,7 +13029,7 @@ async function runRecurringCronNow() {
 window.runRecurringCronNow = runRecurringCronNow;
 
 ;
-/* === admin_waitlist_match.js === */
+/* === admin_matchmaking.js === */
 // Quản lý Ghép kèo (Matchmaking)
 let adminMatchmakingCache = [];
 

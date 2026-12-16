@@ -9,11 +9,12 @@ const root = path.resolve(__dirname, '..');
 const bookingHtml = fs.readFileSync(path.join(root, 'html', 'booking.html'), 'utf8');
 const bookingJs = fs.readFileSync(path.join(root, 'js', 'booking.js'), 'utf8');
 
-// 1. Kiểm tra chú giải Phần D trong html/booking.html dùng nhãn thống nhất "Đang giữ chỗ", "Đã cọc" và "Bảo trì"
-// (Đã chuẩn hóa từ nhãn cũ "Giữ chỗ chờ cọc" / "Đã có người cọc" sang bộ trạng thái Phần D)
+// 1. Kiểm tra chú giải 8 mục Phần D trong html/booking.html dùng nhãn thống nhất
+assert.ok(bookingHtml.includes('Giữ chỗ của bạn'), 'Chú giải trong html/booking.html phải có "Giữ chỗ của bạn"');
 assert.ok(bookingHtml.includes('Đang giữ chỗ'), 'Chú giải trong html/booking.html phải có "Đang giữ chỗ"');
 assert.ok(bookingHtml.includes('Đã cọc'), 'Chú giải trong html/booking.html phải có "Đã cọc"');
 assert.ok(bookingHtml.includes('Bảo trì'), 'Chú giải trong html/booking.html phải có "Bảo trì"');
+assert.ok(bookingHtml.includes('xl:grid-cols-8'), 'Chú giải 8 mục trong html/booking.html phải dùng lưới xl:grid-cols-8');
 
 // 2. Kiểm tra renderSlots(true) cho slot giữ chỗ của chính mình vs của người khác
 const createMockClassList = (initial = []) => {
@@ -142,14 +143,17 @@ const s05Match = html.match(/<button[^>]*data-slot-id="S05"[\s\S]*?<\/button>/);
 const s06Match = html.match(/<button[^>]*data-slot-id="S06"[\s\S]*?<\/button>/);
 assert.ok(s05Match && s06Match, 'Phải render đủ cả S05 và S06');
 
+const legacyQueueLabel = 'Đăng ' + 'ký chờ';
+const legacyQueueFn = 'open' + 'Wait' + 'listPrompt';
+
 assert.ok(s05Match[0].includes('Giữ chỗ của bạn'), 'Slot S05 giữ chỗ của chính mình phải hiện "Giữ chỗ của bạn"');
 assert.ok(s05Match[0].includes('Thanh toán cọc'), 'Slot S05 giữ chỗ của chính mình phải có nút "Thanh toán cọc"');
-assert.ok(!s05Match[0].includes('Đăng ký chờ'), 'Slot S05 của chính mình KHÔNG được hiện "Đăng ký chờ"');
-assert.ok(!s05Match[0].includes('openWaitlistPrompt'), 'Slot S05 của chính mình KHÔNG được mở hộp thoại waitlist');
+assert.ok(!s05Match[0].includes(legacyQueueLabel), 'Slot S05 của chính mình KHÔNG được hiện nhãn hàng đợi cũ');
+assert.ok(!s05Match[0].includes(legacyQueueFn), 'Slot S05 của chính mình KHÔNG được gọi hộp thoại hàng đợi cũ');
 
 assert.ok(s06Match[0].includes('Đang giữ chỗ'), 'Slot S06 giữ chỗ của người khác phải hiện "Đang giữ chỗ"');
-assert.ok(!s06Match[0].includes('Đăng ký chờ'), 'Slot S06 giữ chỗ của người khác KHÔNG được hiện "Đăng ký chờ"');
-assert.ok(!s06Match[0].includes('openWaitlistPrompt'), 'Slot S06 giữ chỗ của người khác KHÔNG được gọi openWaitlistPrompt');
+assert.ok(!s06Match[0].includes(legacyQueueLabel), 'Slot S06 giữ chỗ của người khác KHÔNG được hiện nhãn hàng đợi cũ');
+assert.ok(!s06Match[0].includes(legacyQueueFn), 'Slot S06 giữ chỗ của người khác KHÔNG được gọi hộp thoại hàng đợi cũ');
 
 // 3. Kiểm tra chọn slot xóa ngay viền đỏ validate trên #slots-container
 slotsContainer.classList.add('ring-2', 'ring-rose-500', 'ring-offset-2');

@@ -80,9 +80,9 @@ check('U07: JS syncBookingBreadcrumb() trả đúng 2 cấp Trang chủ > Đặt
 );
 
 // 3. U08: Ngày YYYY-MM-DD -> DD/MM/YYYY ở Tab 2 Matchmaking và Tab 7
-const adminWlJs = fs.readFileSync(path.join(root, 'js/admin_waitlist_match.js'), 'utf8');
+const adminMmJs = fs.readFileSync(path.join(root, 'js/admin_matchmaking.js'), 'utf8');
 let mmBodyHtml = '';
-const wlSandbox = {
+const mmSandbox = {
   console, Date, Math, JSON,
   escapeSearchHTML: (s) => String(s ?? ''),
   escapeJsAttr: (s) => String(s ?? ''),
@@ -97,8 +97,8 @@ const wlSandbox = {
   },
   window: {}
 };
-vm.createContext(wlSandbox);
-vm.runInContext(adminWlJs, wlSandbox);
+vm.createContext(mmSandbox);
+vm.runInContext(adminMmJs, mmSandbox);
 
 const adminPayJs = fs.readFileSync(path.join(root, 'js/admin_payments.js'), 'utf8');
 
@@ -133,7 +133,7 @@ check('U11: Bộ lọc nhân sự Tab 11 không lặp (vxyen0801) (vxyen0801)',
 );
 
 (async () => {
-  await wlSandbox.loadMatchmakingAdmin();
+  await mmSandbox.loadMatchmakingAdmin();
   check('U08: Tab 2 Matchmaking định dạng ngày DD/MM/YYYY', mmBodyHtml.includes('20/12/2026') && !mmBodyHtml.includes('2026-12-20'), mmBodyHtml);
   check('U08: Tab 7 admin_payments.js dùng formatBankDateTimeVN cho item.time', /formatBankDateTimeVN\(item\.time/.test(adminPayJs));
 

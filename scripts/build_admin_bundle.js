@@ -57,7 +57,7 @@ const BUNDLES = [
       'admin_invoices.js',
       'admin_qr.js',
       'admin_recurring.js',
-      'admin_waitlist_match.js',
+      'admin_matchmaking.js',
       'admin_logs.js'
     ]
   }

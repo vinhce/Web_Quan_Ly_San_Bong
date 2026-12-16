@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * TDD Test Suite: Kiểm tra toàn bộ 8 trạng thái slot Phần D, 7-item legend trên /booking & /field-detail,
+ * TDD Test Suite: Kiểm tra toàn bộ 8 trạng thái slot Phần D, 8-item legend trên /booking & /field-detail,
  * countdown mm:ss đồng bộ server, UX 409 ERR_SLOT_HELD cho người thua trên /booking,
  * /checkout 409 redirect + cảnh báo dưới 3 phút + gia hạn 1 lần (+5p), và badge trạng thái trên home & fields.
  */
@@ -33,16 +33,16 @@ function check(name, cond, detail = '') {
   }
 }
 
-// 1. Chú giải 7 mục đồng nhất trên cả /booking và /field-detail
-const legendLabels = ['Còn trống', 'Đang chọn', 'Đang giữ chỗ', 'Đã cọc (của bạn)', 'Đã cọc', 'Đã qua', 'Bảo trì'];
+// 1. Chú giải 8 mục đồng nhất trên cả /booking và /field-detail (khớp 100% 8 badge trạng thái)
+const legendLabels = ['Còn trống', 'Đang chọn', 'Giữ chỗ của bạn', 'Đang giữ chỗ', 'Đã cọc (của bạn)', 'Đã cọc', 'Đã qua', 'Bảo trì'];
 check(
-  'html/booking.html chứa đầy đủ 7 nhãn legend Phần D',
-  legendLabels.every(lbl => bookingHtml.includes(lbl)),
+  'html/booking.html chứa đầy đủ 8 nhãn legend Phần D và lưới xl:grid-cols-8',
+  legendLabels.every(lbl => bookingHtml.includes(lbl)) && bookingHtml.includes('xl:grid-cols-8'),
   legendLabels.join(', ')
 );
 check(
-  'html/field-detail.html chứa đầy đủ 7 nhãn legend Phần D',
-  legendLabels.every(lbl => fieldDetailHtml.includes(lbl)),
+  'html/field-detail.html chứa đầy đủ 8 nhãn legend Phần D và lưới xl:grid-cols-8',
+  legendLabels.every(lbl => fieldDetailHtml.includes(lbl)) && fieldDetailHtml.includes('xl:grid-cols-8'),
   legendLabels.join(', ')
 );
 

@@ -33,7 +33,7 @@ $adminCrmApi = file_get_contents($root . '/api/admin_crm.php');
 $checkoutJs = file_get_contents($root . '/js/checkout.js');
 $bookingJs = file_get_contents($root . '/js/booking.js');
 $adminCrmJs = file_get_contents($root . '/js/admin_crm.js');
-$adminWaitlistJs = file_get_contents($root . '/js/admin_waitlist_match.js');
+$adminMatchmakingJs = file_get_contents($root . '/js/admin_matchmaking.js');
 $uiJs = file_get_contents($root . '/js/ui.js');
 $loginHtml = file_get_contents($root . '/html/login.html');
 $loginJs = file_get_contents($root . '/js/login.js');
@@ -135,9 +135,9 @@ assertCheck(
 
 // FUNC-10: Tab 2 matchmaking moderation supports closing matched posts
 assertCheck(
-    'FUNC-10: admin_waitlist_match.js exposes close action for matched posts',
-    strpos($adminWaitlistJs, "moderateMatchmaking('\${escapeHTML(m.code)}', 'close')") !== false
-    || strpos($adminWaitlistJs, "moderateMatchmaking('") !== false && strpos($adminWaitlistJs, "Đóng kèo") !== false
+    'FUNC-10: admin_matchmaking.js exposes close action for matched posts',
+    strpos($adminMatchmakingJs, "moderateMatchmaking('\${escapeHTML(m.code)}', 'close')") !== false
+    || strpos($adminMatchmakingJs, "moderateMatchmaking('") !== false && strpos($adminMatchmakingJs, "Đóng kèo") !== false
 );
 
 // UI-01..05 checks
