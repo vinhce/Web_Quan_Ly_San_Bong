@@ -7,7 +7,11 @@
     depositRate: 30,
     hotline: '0352 313 548',
     openHours: '05:30 - 22:30 hàng ngày (kể cả Lễ, Tết)',
-    holdMinutes: 15,
+    holdMinutes: 10,
+    shortHoldMinutes: 5,
+    shortHoldBeforeHours: 2,
+    graceMinutes: 5,
+    releaseBufferMinutes: 2,
     waitlistHoldMinutes: 15,
     matchmakingEnabled: true,
     matchmakingRequireApproval: false,
@@ -41,11 +45,26 @@
     const evObj = (s.telegramEvents && typeof s.telegramEvents === 'object') ? s.telegramEvents : {};
     const tokenConfigured = boolVal(s.telegramBotTokenConfigured, false) || Boolean(s.telegramBotToken && String(s.telegramBotToken).trim() !== '' && String(s.telegramBotToken).trim() !== '0');
 
+    const clampInt = (val, min, max, fallback) => {
+      if (val === undefined || val === null || val === '') return fallback;
+      const num = Number(val);
+      return Number.isNaN(num) ? fallback : Math.max(min, Math.min(max, Math.trunc(num)));
+    };
+    const loadedHoldMinutes = clampInt(s.holdMinutes ?? s.hold_minutes ?? cfg.holdMinutes, 1, 120, 10);
+    const loadedShortHoldMinutes = Math.min(
+      loadedHoldMinutes,
+      clampInt(s.shortHoldMinutes ?? s.short_hold_minutes ?? cfg.shortHoldMinutes, 1, 60, 5)
+    );
+
     cfg = {
       depositRate: Number(s.depositRate ?? s.deposit_rate ?? cfg.depositRate ?? 30),
       hotline: s.hotline || cfg.hotline || '0352 313 548',
       openHours: s.openHours || s.open_hours || cfg.openHours || '05:30 - 22:30 hàng ngày (kể cả Lễ, Tết)',
-      holdMinutes: Math.max(5, Math.min(120, Number(s.holdMinutes ?? s.hold_minutes ?? cfg.holdMinutes ?? 15))),
+      holdMinutes: loadedHoldMinutes,
+      shortHoldMinutes: loadedShortHoldMinutes,
+      shortHoldBeforeHours: clampInt(s.shortHoldBeforeHours ?? s.short_hold_before_hours ?? cfg.shortHoldBeforeHours, 1, 24, 2),
+      graceMinutes: clampInt(s.graceMinutes ?? s.grace_minutes ?? cfg.graceMinutes, 1, 30, 5),
+      releaseBufferMinutes: clampInt(s.releaseBufferMinutes ?? s.release_buffer_minutes ?? cfg.releaseBufferMinutes, 0, 30, 2),
       waitlistHoldMinutes: Math.max(5, Math.min(120, Number(s.waitlistHoldMinutes ?? s.waitlist_hold_minutes ?? cfg.waitlistHoldMinutes ?? 15))),
       matchmakingEnabled: boolVal(s.matchmakingEnabled ?? s.matchmaking_enabled, true),
       matchmakingRequireApproval: boolVal(s.matchmakingRequireApproval ?? s.matchmaking_require_approval, false),
@@ -98,7 +117,11 @@
   setVal('cfg-bank-holder', bank.accountName || 'CONG TY CP SAN BONG PRO');
   setVal('cfg-hotline', cfg.hotline || '0352 313 548');
   setVal('cfg-open-hours', cfg.openHours || '05:30 - 22:30 hàng ngày (kể cả Lễ, Tết)');
-  setVal('cfg-hold-minutes', cfg.holdMinutes ?? 15);
+  setVal('cfg-hold-minutes', cfg.holdMinutes ?? 10);
+  setVal('cfg-short-hold-minutes', cfg.shortHoldMinutes ?? 5);
+  setVal('cfg-short-hold-before-hours', cfg.shortHoldBeforeHours ?? 2);
+  setVal('cfg-grace-minutes', cfg.graceMinutes ?? 5);
+  setVal('cfg-release-buffer-minutes', cfg.releaseBufferMinutes ?? 2);
   setVal('cfg-refund-full-hours', cfg.refundFullHours ?? 24);
   setVal('cfg-refund-partial-hours', cfg.refundPartialHours ?? 4);
   setVal('cfg-manager-refund-limit', cfg.managerRefundLimitVnd ?? 500000);
@@ -181,7 +204,16 @@ async function saveAdminSettings(e) {
   const accountName = (document.getElementById('cfg-bank-holder')?.value || 'CONG TY CP SAN BONG PRO').trim().toUpperCase();
   const hotline = (document.getElementById('cfg-hotline')?.value || '0352 313 548').trim();
   const openHours = (document.getElementById('cfg-open-hours')?.value || '05:30 - 22:30 hàng ngày (kể cả Lễ, Tết)').trim();
-  const holdMinutes = Math.max(5, Math.min(120, parseInt(document.getElementById('cfg-hold-minutes')?.value || '15', 10) || 15));
+  const readClampedInt = (id, min, max, fallback) => {
+    const raw = document.getElementById(id)?.value;
+    const parsed = parseInt(raw === undefined || raw === null || raw === '' ? String(fallback) : raw, 10);
+    return Math.max(min, Math.min(max, Number.isNaN(parsed) ? fallback : parsed));
+  };
+  const holdMinutes = readClampedInt('cfg-hold-minutes', 1, 120, 10);
+  const shortHoldMinutes = Math.min(holdMinutes, readClampedInt('cfg-short-hold-minutes', 1, 60, 5));
+  const shortHoldBeforeHours = readClampedInt('cfg-short-hold-before-hours', 1, 24, 2);
+  const graceMinutes = readClampedInt('cfg-grace-minutes', 1, 30, 5);
+  const releaseBufferMinutes = readClampedInt('cfg-release-buffer-minutes', 0, 30, 2);
   const waitlistHoldMinutes = Math.max(5, Math.min(120, parseInt(document.getElementById('cfg-waitlist-hold-minutes')?.value || '15', 10) || 15));
   const matchmakingEnabled = Boolean(document.getElementById('cfg-matchmaking-enabled')?.checked ?? true);
   const matchmakingRequireApproval = Boolean(document.getElementById('cfg-matchmaking-require-approval')?.checked ?? false);
@@ -219,6 +251,10 @@ async function saveAdminSettings(e) {
   const payload = {
     depositRate,
     holdMinutes,
+    shortHoldMinutes,
+    shortHoldBeforeHours,
+    graceMinutes,
+    releaseBufferMinutes,
     waitlistHoldMinutes,
     matchmakingEnabled,
     matchmakingRequireApproval,
@@ -227,6 +263,10 @@ async function saveAdminSettings(e) {
     managerRefundLimitVnd,
     autoCancelEnabled,
     hold_minutes: holdMinutes,
+    short_hold_minutes: shortHoldMinutes,
+    short_hold_before_hours: shortHoldBeforeHours,
+    grace_minutes: graceMinutes,
+    release_buffer_minutes: releaseBufferMinutes,
     refund_full_hours: refundFullHours,
     refund_partial_hours: refundPartialHours,
     auto_cancel_enabled: autoCancelEnabled ? 1 : 0,
@@ -300,6 +340,10 @@ async function saveAdminSettings(e) {
     hotline,
     openHours,
     holdMinutes,
+    shortHoldMinutes,
+    shortHoldBeforeHours,
+    graceMinutes,
+    releaseBufferMinutes,
     waitlistHoldMinutes,
     matchmakingEnabled,
     matchmakingRequireApproval,
@@ -545,8 +589,8 @@ async function runAutoReleaseNow() {
 
   const db = window.SanBongApp?.SanBongDB;
   if (!serverOk && db) {
-    const cfg = db.getSystemConfig ? db.getSystemConfig() : { holdMinutes: 15 };
-    const holdMs = Math.max(5, Number(cfg.holdMinutes || 15)) * 60 * 1000;
+    const cfg = db.getSystemConfig ? db.getSystemConfig() : { holdMinutes: 10 };
+    const holdMs = Math.max(1, Number(cfg.holdMinutes || 10)) * 60 * 1000;
     const allBookings = db.getAllBookings();
     let changed = false;
     allBookings.forEach(b => {
@@ -558,7 +602,7 @@ async function runAutoReleaseNow() {
           b.status = 'Đã hủy';
           b.paymentStatus = 'Đã hủy';
           b.remainingAmount = 0;
-          b.note = (b.note ? b.note + ' | ' : '') + `[Tự động nhả đơn quá ${cfg.holdMinutes || 15}p chưa cọc]`;
+          b.note = (b.note ? b.note + ' | ' : '') + `[Tự động nhả đơn quá ${cfg.holdMinutes || 10}p chưa cọc]`;
           releasedCount++;
           changed = true;
         }

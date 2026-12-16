@@ -39,8 +39,13 @@ function handle_admin_settings_or_audit(PDO $pdo, string $action, string $method
             $accountName         = strtoupper(sanitize_string($data['accountName'] ?? $data['bank_holder'] ?? ($oldSettings['bank_holder'] ?? 'NGUYEN QUANG VINH'), 100));
             $hotline             = sanitize_string($data['hotline'] ?? ($oldSettings['hotline'] ?? '0352 313 548'), 40);
             $openHours           = sanitize_string($data['openHours'] ?? $data['open_hours'] ?? ($oldSettings['open_hours'] ?? '05:30 - 22:30 hàng ngày (kể cả Lễ, Tết)'), 120);
-            $holdMinutes         = max(5, min(120, (int)($data['holdMinutes'] ?? $data['hold_minutes'] ?? ($oldSettings['hold_minutes'] ?? 15))));
-            $waitlistHoldMinutes = max(5, min(120, (int)($data['waitlistHoldMinutes'] ?? $data['waitlist_hold_minutes'] ?? ($oldSettings['waitlist_hold_minutes'] ?? 15))));
+            $holdMinutes          = max(1, min(120, (int)($data['holdMinutes'] ?? $data['hold_minutes'] ?? ($oldSettings['hold_minutes'] ?? 10))));
+            $shortHoldMinutes     = max(1, min(60, (int)($data['shortHoldMinutes'] ?? $data['short_hold_minutes'] ?? ($oldSettings['short_hold_minutes'] ?? 5))));
+            $shortHoldMinutes     = min($holdMinutes, $shortHoldMinutes);
+            $shortHoldBeforeHours = max(1, min(24, (int)($data['shortHoldBeforeHours'] ?? $data['short_hold_before_hours'] ?? ($oldSettings['short_hold_before_hours'] ?? 2))));
+            $graceMinutes         = max(1, min(30, (int)($data['graceMinutes'] ?? $data['grace_minutes'] ?? ($oldSettings['grace_minutes'] ?? 5))));
+            $releaseBufferMinutes = max(0, min(30, (int)($data['releaseBufferMinutes'] ?? $data['release_buffer_minutes'] ?? ($oldSettings['release_buffer_minutes'] ?? 2))));
+            $waitlistHoldMinutes  = max(5, min(120, (int)($data['waitlistHoldMinutes'] ?? $data['waitlist_hold_minutes'] ?? ($oldSettings['waitlist_hold_minutes'] ?? 15))));
             $refundFullHours     = max(1, min(168, (int)($data['refundFullHours'] ?? $data['refund_full_hours'] ?? ($oldSettings['refund_full_hours'] ?? 24))));
             $refundPartialHours  = max(0, min($refundFullHours, (int)($data['refundPartialHours'] ?? $data['refund_partial_hours'] ?? ($oldSettings['refund_partial_hours'] ?? 4))));
             $managerRefundLimitVnd = (array_key_exists('managerRefundLimitVnd', $data) || array_key_exists('manager_refund_limit_vnd', $data))
@@ -52,7 +57,7 @@ function handle_admin_settings_or_audit(PDO $pdo, string $action, string $method
             $reminderHours       = max(1, min(24, (int)($data['reminderHoursBefore'] ?? $data['reminder_hours_before'] ?? ($oldSettings['reminder_hours_before'] ?? 2))));
             $tgEnabled           = $toFlag($data['telegramNotifyEnabled'] ?? $data['telegram_notify_enabled'] ?? ($oldSettings['telegram_notify_enabled'] ?? '0'), '0');
             $matchmakingEnabled  = $toFlag($data['matchmakingEnabled'] ?? $data['matchmaking_enabled'] ?? ($oldSettings['matchmaking_enabled'] ?? '1'));
-            $matchRequireAppv    = $toFlag($data['matchmakingRequireApproval'] ?? $data['matchmaking_require_approval'] ?? ($oldSettings['matchmaking_require_approval'] ?? '0'), '0');
+            $matchRequireAppv    = '0';
 
             $custNotifyEnabled   = $toFlag($data['customerNotifyEnabled'] ?? $data['customer_notify_enabled'] ?? ($oldSettings['customer_notify_enabled'] ?? '0'), '0');
             $custNotifyWebhook   = trim((string)($data['customerNotifyWebhook'] ?? $data['customer_notify_webhook'] ?? ($oldSettings['customer_notify_webhook'] ?? '')));
@@ -137,9 +142,13 @@ function handle_admin_settings_or_audit(PDO $pdo, string $action, string $method
                 'hotline'                          => $hotline,
                 'open_hours'                       => $openHours,
                 'hold_minutes'                     => (string)$holdMinutes,
+                'short_hold_minutes'               => (string)$shortHoldMinutes,
+                'short_hold_before_hours'          => (string)$shortHoldBeforeHours,
+                'grace_minutes'                    => (string)$graceMinutes,
+                'release_buffer_minutes'           => (string)$releaseBufferMinutes,
                 'waitlist_hold_minutes'            => (string)$waitlistHoldMinutes,
                 'matchmaking_enabled'              => $matchmakingEnabled,
-                'matchmaking_require_approval'     => $matchRequireAppv,
+                'matchmaking_require_approval'     => '0',
                 'refund_full_hours'                => (string)$refundFullHours,
                 'refund_partial_hours'             => (string)$refundPartialHours,
                 'manager_refund_limit_vnd'         => (string)$managerRefundLimitVnd,

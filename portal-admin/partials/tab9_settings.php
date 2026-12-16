@@ -39,7 +39,23 @@
               </div>
               <div>
                 <label for="cfg-hold-minutes" class="block font-bold text-[#475569] mb-1">Thời gian giữ chỗ (phút)</label>
-                <input type="number" id="cfg-hold-minutes" min="5" max="120" value="15" class="input-field w-full font-mono font-bold bg-white">
+                <input type="number" id="cfg-hold-minutes" min="1" max="120" value="10" class="input-field w-full font-mono font-bold bg-white">
+              </div>
+              <div>
+                <label for="cfg-short-hold-minutes" class="block font-bold text-[#475569] mb-1">Giữ chỗ ca sát giờ (phút)</label>
+                <input type="number" id="cfg-short-hold-minutes" min="1" max="60" value="5" class="input-field w-full font-mono font-bold bg-white">
+              </div>
+              <div>
+                <label for="cfg-short-hold-before-hours" class="block font-bold text-[#475569] mb-1">Ngưỡng ca sát giờ (giờ)</label>
+                <input type="number" id="cfg-short-hold-before-hours" min="1" max="24" value="2" class="input-field w-full font-mono font-bold bg-white">
+              </div>
+              <div>
+                <label for="cfg-grace-minutes" class="block font-bold text-[#475569] mb-1">Gia hạn khi bấm Đã CK (phút)</label>
+                <input type="number" id="cfg-grace-minutes" min="1" max="30" value="5" class="input-field w-full font-mono font-bold bg-white">
+              </div>
+              <div>
+                <label for="cfg-release-buffer-minutes" class="block font-bold text-[#475569] mb-1">Bộ đệm trước khi nhả sân (phút)</label>
+                <input type="number" id="cfg-release-buffer-minutes" min="0" max="30" value="2" class="input-field w-full font-mono font-bold bg-white">
               </div>
             </div>
             <div class="pt-2 flex justify-end">

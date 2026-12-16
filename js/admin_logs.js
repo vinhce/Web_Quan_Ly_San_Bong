@@ -78,6 +78,7 @@ const ADMIN_LOG_CATALOG = {
         CANCEL_BOOKING: _aMeta('Hủy đơn đặt sân', 'XH', 'Sân & Lịch đặt'),
         EARLY_CANCEL: _aMeta('Hủy đơn sớm', 'XH', 'Sân & Lịch đặt'),
         RESTORE_BOOKING: _aMeta('Khôi phục đơn', 'TD', 'Sân & Lịch đặt'),
+        EXTEND_HOLD_GRACE: _aMeta('Gia hạn giữ chỗ thanh toán', 'CN', 'Sân & Lịch đặt'),
         NOSHOW_RELEASE_SLOT: _aMeta('Nhả sân khách vắng', 'CB', 'Sân & Lịch đặt'),
         TRANSFER_PITCH: _aMeta('Chuyển sân đặt', 'CN', 'Sân & Lịch đặt'),
         RESCHEDULE_BOOKING: _aMeta('Dời lịch bảo lưu cọc', 'CN', 'Sân & Lịch đặt'),

@@ -792,7 +792,6 @@ function switchAdminTab(moduleKey) {
     if (typeof renderTimelineGantt === 'function') renderTimelineGantt(true);
     if (typeof initRecurringScheduleForm === 'function') initRecurringScheduleForm();
     if (typeof loadRecurringSchedules === 'function') loadRecurringSchedules();
-    if (typeof loadWaitlistAdmin === 'function') loadWaitlistAdmin();
     if (typeof loadMatchmakingAdmin === 'function') loadMatchmakingAdmin();
   }
   if (moduleKey === 'quick-booking') {
@@ -8177,7 +8176,11 @@ window.runMatchRemindersNow = runMatchRemindersNow;
     depositRate: 30,
     hotline: '0352 313 548',
     openHours: '05:30 - 22:30 hàng ngày (kể cả Lễ, Tết)',
-    holdMinutes: 15,
+    holdMinutes: 10,
+    shortHoldMinutes: 5,
+    shortHoldBeforeHours: 2,
+    graceMinutes: 5,
+    releaseBufferMinutes: 2,
     waitlistHoldMinutes: 15,
     matchmakingEnabled: true,
     matchmakingRequireApproval: false,
@@ -8211,11 +8214,26 @@ window.runMatchRemindersNow = runMatchRemindersNow;
     const evObj = (s.telegramEvents && typeof s.telegramEvents === 'object') ? s.telegramEvents : {};
     const tokenConfigured = boolVal(s.telegramBotTokenConfigured, false) || Boolean(s.telegramBotToken && String(s.telegramBotToken).trim() !== '' && String(s.telegramBotToken).trim() !== '0');
 
+    const clampInt = (val, min, max, fallback) => {
+      if (val === undefined || val === null || val === '') return fallback;
+      const num = Number(val);
+      return Number.isNaN(num) ? fallback : Math.max(min, Math.min(max, Math.trunc(num)));
+    };
+    const loadedHoldMinutes = clampInt(s.holdMinutes ?? s.hold_minutes ?? cfg.holdMinutes, 1, 120, 10);
+    const loadedShortHoldMinutes = Math.min(
+      loadedHoldMinutes,
+      clampInt(s.shortHoldMinutes ?? s.short_hold_minutes ?? cfg.shortHoldMinutes, 1, 60, 5)
+    );
+
     cfg = {
       depositRate: Number(s.depositRate ?? s.deposit_rate ?? cfg.depositRate ?? 30),
       hotline: s.hotline || cfg.hotline || '0352 313 548',
       openHours: s.openHours || s.open_hours || cfg.openHours || '05:30 - 22:30 hàng ngày (kể cả Lễ, Tết)',
-      holdMinutes: Math.max(5, Math.min(120, Number(s.holdMinutes ?? s.hold_minutes ?? cfg.holdMinutes ?? 15))),
+      holdMinutes: loadedHoldMinutes,
+      shortHoldMinutes: loadedShortHoldMinutes,
+      shortHoldBeforeHours: clampInt(s.shortHoldBeforeHours ?? s.short_hold_before_hours ?? cfg.shortHoldBeforeHours, 1, 24, 2),
+      graceMinutes: clampInt(s.graceMinutes ?? s.grace_minutes ?? cfg.graceMinutes, 1, 30, 5),
+      releaseBufferMinutes: clampInt(s.releaseBufferMinutes ?? s.release_buffer_minutes ?? cfg.releaseBufferMinutes, 0, 30, 2),
       waitlistHoldMinutes: Math.max(5, Math.min(120, Number(s.waitlistHoldMinutes ?? s.waitlist_hold_minutes ?? cfg.waitlistHoldMinutes ?? 15))),
       matchmakingEnabled: boolVal(s.matchmakingEnabled ?? s.matchmaking_enabled, true),
       matchmakingRequireApproval: boolVal(s.matchmakingRequireApproval ?? s.matchmaking_require_approval, false),
@@ -8268,7 +8286,11 @@ window.runMatchRemindersNow = runMatchRemindersNow;
   setVal('cfg-bank-holder', bank.accountName || 'CONG TY CP SAN BONG PRO');
   setVal('cfg-hotline', cfg.hotline || '0352 313 548');
   setVal('cfg-open-hours', cfg.openHours || '05:30 - 22:30 hàng ngày (kể cả Lễ, Tết)');
-  setVal('cfg-hold-minutes', cfg.holdMinutes ?? 15);
+  setVal('cfg-hold-minutes', cfg.holdMinutes ?? 10);
+  setVal('cfg-short-hold-minutes', cfg.shortHoldMinutes ?? 5);
+  setVal('cfg-short-hold-before-hours', cfg.shortHoldBeforeHours ?? 2);
+  setVal('cfg-grace-minutes', cfg.graceMinutes ?? 5);
+  setVal('cfg-release-buffer-minutes', cfg.releaseBufferMinutes ?? 2);
   setVal('cfg-refund-full-hours', cfg.refundFullHours ?? 24);
   setVal('cfg-refund-partial-hours', cfg.refundPartialHours ?? 4);
   setVal('cfg-manager-refund-limit', cfg.managerRefundLimitVnd ?? 500000);
@@ -8351,7 +8373,16 @@ async function saveAdminSettings(e) {
   const accountName = (document.getElementById('cfg-bank-holder')?.value || 'CONG TY CP SAN BONG PRO').trim().toUpperCase();
   const hotline = (document.getElementById('cfg-hotline')?.value || '0352 313 548').trim();
   const openHours = (document.getElementById('cfg-open-hours')?.value || '05:30 - 22:30 hàng ngày (kể cả Lễ, Tết)').trim();
-  const holdMinutes = Math.max(5, Math.min(120, parseInt(document.getElementById('cfg-hold-minutes')?.value || '15', 10) || 15));
+  const readClampedInt = (id, min, max, fallback) => {
+    const raw = document.getElementById(id)?.value;
+    const parsed = parseInt(raw === undefined || raw === null || raw === '' ? String(fallback) : raw, 10);
+    return Math.max(min, Math.min(max, Number.isNaN(parsed) ? fallback : parsed));
+  };
+  const holdMinutes = readClampedInt('cfg-hold-minutes', 1, 120, 10);
+  const shortHoldMinutes = Math.min(holdMinutes, readClampedInt('cfg-short-hold-minutes', 1, 60, 5));
+  const shortHoldBeforeHours = readClampedInt('cfg-short-hold-before-hours', 1, 24, 2);
+  const graceMinutes = readClampedInt('cfg-grace-minutes', 1, 30, 5);
+  const releaseBufferMinutes = readClampedInt('cfg-release-buffer-minutes', 0, 30, 2);
   const waitlistHoldMinutes = Math.max(5, Math.min(120, parseInt(document.getElementById('cfg-waitlist-hold-minutes')?.value || '15', 10) || 15));
   const matchmakingEnabled = Boolean(document.getElementById('cfg-matchmaking-enabled')?.checked ?? true);
   const matchmakingRequireApproval = Boolean(document.getElementById('cfg-matchmaking-require-approval')?.checked ?? false);
@@ -8389,6 +8420,10 @@ async function saveAdminSettings(e) {
   const payload = {
     depositRate,
     holdMinutes,
+    shortHoldMinutes,
+    shortHoldBeforeHours,
+    graceMinutes,
+    releaseBufferMinutes,
     waitlistHoldMinutes,
     matchmakingEnabled,
     matchmakingRequireApproval,
@@ -8397,6 +8432,10 @@ async function saveAdminSettings(e) {
     managerRefundLimitVnd,
     autoCancelEnabled,
     hold_minutes: holdMinutes,
+    short_hold_minutes: shortHoldMinutes,
+    short_hold_before_hours: shortHoldBeforeHours,
+    grace_minutes: graceMinutes,
+    release_buffer_minutes: releaseBufferMinutes,
     refund_full_hours: refundFullHours,
     refund_partial_hours: refundPartialHours,
     auto_cancel_enabled: autoCancelEnabled ? 1 : 0,
@@ -8470,6 +8509,10 @@ async function saveAdminSettings(e) {
     hotline,
     openHours,
     holdMinutes,
+    shortHoldMinutes,
+    shortHoldBeforeHours,
+    graceMinutes,
+    releaseBufferMinutes,
     waitlistHoldMinutes,
     matchmakingEnabled,
     matchmakingRequireApproval,
@@ -8715,8 +8758,8 @@ async function runAutoReleaseNow() {
 
   const db = window.SanBongApp?.SanBongDB;
   if (!serverOk && db) {
-    const cfg = db.getSystemConfig ? db.getSystemConfig() : { holdMinutes: 15 };
-    const holdMs = Math.max(5, Number(cfg.holdMinutes || 15)) * 60 * 1000;
+    const cfg = db.getSystemConfig ? db.getSystemConfig() : { holdMinutes: 10 };
+    const holdMs = Math.max(1, Number(cfg.holdMinutes || 10)) * 60 * 1000;
     const allBookings = db.getAllBookings();
     let changed = false;
     allBookings.forEach(b => {
@@ -8728,7 +8771,7 @@ async function runAutoReleaseNow() {
           b.status = 'Đã hủy';
           b.paymentStatus = 'Đã hủy';
           b.remainingAmount = 0;
-          b.note = (b.note ? b.note + ' | ' : '') + `[Tự động nhả đơn quá ${cfg.holdMinutes || 15}p chưa cọc]`;
+          b.note = (b.note ? b.note + ' | ' : '') + `[Tự động nhả đơn quá ${cfg.holdMinutes || 10}p chưa cọc]`;
           releasedCount++;
           changed = true;
         }
@@ -12987,8 +13030,7 @@ window.runRecurringCronNow = runRecurringCronNow;
 
 ;
 /* === admin_waitlist_match.js === */
-// Quản lý danh sách chờ (Waitlist) & Ghép kèo (Matchmaking)
-let adminWaitlistCache = [];
+// Quản lý Ghép kèo (Matchmaking)
 let adminMatchmakingCache = [];
 
 function formatAdminDateVN(raw) {
@@ -12997,131 +13039,6 @@ function formatAdminDateVN(raw) {
   const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
   return m ? `${m[3]}/${m[2]}/${m[1]}` : s;
 }
-
-async function loadWaitlistAdmin() {
-  const tbody = document.getElementById('admin-waitlist-tbody');
-  if (!tbody) return;
-  const status = document.getElementById('waitlist-status-filter')?.value || 'all';
-  const dateFilter = document.getElementById('waitlist-date-filter')?.value || '';
-
-  const r = await adminFetchJson(`../api/admin.php?action=get_waitlist&status=${encodeURIComponent(status)}&date=${encodeURIComponent(dateFilter)}`);
-  if (!r.ok || !Array.isArray(r.data)) {
-    tbody.innerHTML = `<tr><td colspan="7" class="py-4 text-center text-red-500 font-semibold">${escapeSearchHTML(r.message || 'Không thể tải danh sách chờ.')}</td></tr>`;
-    return;
-  }
-
-  adminWaitlistCache = r.data;
-  if (r.data.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="7" class="py-6 text-center text-[#94A3B8]">Không có yêu cầu chờ sân nào trong bộ lọc này.</td></tr>';
-    return;
-  }
-
-  const stBadge = {
-    waiting: '<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-bold text-[10px]">Đang chờ</span>',
-    notified: '<span class="px-2 py-0.5 rounded bg-sky-100 text-sky-800 font-bold text-[10px]">Đã báo sân trống</span>',
-    converted: '<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 font-bold text-[10px]">Đã gán sân</span>',
-    cancelled: '<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-500 font-bold text-[10px]">Đã hủy</span>',
-    expired: '<span class="px-2 py-0.5 rounded bg-red-100 text-red-700 font-bold text-[10px]">Hết hạn</span>'
-  };
-
-  tbody.innerHTML = r.data.map(w => {
-    const wid = Number(w.id);
-    let actions = '';
-    if (w.status === 'waiting') {
-      actions = `<div class="inline-flex items-center gap-1.5">
-        <button type="button" onclick="notifyWaitlistCustomer(${wid})" class="px-2 py-1 rounded bg-sky-600 hover:bg-sky-700 text-white font-bold text-[11px] cursor-pointer">📣 Báo sân trống</button>
-        <button type="button" onclick="assignWaitlistCustomer(${wid})" class="px-2 py-1 rounded bg-[#16A34A] hover:bg-[#15803D] text-white font-bold text-[11px] cursor-pointer">✅ Gán sân</button>
-        <button type="button" onclick="cancelWaitlistCustomer(${wid})" class="px-2 py-1 rounded bg-slate-100 hover:bg-red-50 text-slate-600 hover:text-red-700 font-bold text-[11px] cursor-pointer">Hủy</button>
-      </div>`;
-    } else if (w.status === 'notified') {
-      actions = `<div class="inline-flex items-center gap-1.5">
-        <button type="button" onclick="assignWaitlistCustomer(${wid})" class="px-2 py-1 rounded bg-[#16A34A] hover:bg-[#15803D] text-white font-bold text-[11px] cursor-pointer">✅ Gán sân ngay</button>
-        <button type="button" onclick="cancelWaitlistCustomer(${wid})" class="px-2 py-1 rounded bg-slate-100 hover:bg-red-50 text-slate-600 hover:text-red-700 font-bold text-[11px] cursor-pointer">Hủy</button>
-      </div>`;
-    } else if (w.status === 'converted' && w.converted_booking_code) {
-      actions = `<span class="font-mono text-[11px] font-bold text-[#16A34A]">#${escapeSearchHTML(w.converted_booking_code)}</span>`;
-    } else {
-      actions = '<span class="text-[11px] text-[#94A3B8]">—</span>';
-    }
-
-    return `<tr class="hover:bg-slate-50/70">
-      <td class="py-2.5 pr-3 font-mono font-bold text-[#0F172A] whitespace-nowrap">${escapeSearchHTML(formatAdminDateVN(w.booking_date || ''))}</td>
-      <td class="py-2.5 pr-3">
-        <div class="font-bold text-[#0F172A]">${escapeSearchHTML(w.pitch_name || w.pitch_id || '')}</div>
-        <div class="text-[11px] text-[#64748B]">⏰ ${escapeSearchHTML(w.slot_time || w.slot_id || '')}</div>
-      </td>
-      <td class="py-2.5 pr-3 font-semibold text-[#0F172A]">${escapeSearchHTML(w.customer_name || '')}</td>
-      <td class="py-2.5 pr-3 font-mono text-[#475569]">${escapeSearchHTML(w.phone || '')}</td>
-      <td class="py-2.5 pr-3 text-[#64748B] max-w-[180px] truncate" title="${escapeSearchHTML(w.note || '')}">${escapeSearchHTML(w.note || '—')}</td>
-      <td class="py-2.5 pr-3">${stBadge[w.status] || escapeSearchHTML(w.status || '')}</td>
-      <td class="py-2.5 text-right">${actions}</td>
-    </tr>`;
-  }).join('');
-}
-window.loadWaitlistAdmin = loadWaitlistAdmin;
-
-async function notifyWaitlistCustomer(waitlistId) {
-  const r = await adminFetchJson('../api/admin.php?action=notify_waitlist', {
-    method: 'POST',
-    body: JSON.stringify({ waitlist_id: Number(waitlistId) })
-  });
-  if (!r.ok) {
-    if (window.SanBongApp?.showToast) window.SanBongApp.showToast(r.message || 'Không thể gửi báo sân trống!', 'error', 4000);
-    return;
-  }
-  if (window.SanBongApp?.showToast) window.SanBongApp.showToast(r.message || '✓ Đã giữ chỗ tạm & gửi thông báo cho khách chờ!', 'success', 3500);
-  await loadWaitlistAdmin();
-}
-window.notifyWaitlistCustomer = notifyWaitlistCustomer;
-
-async function assignWaitlistCustomer(waitlistId) {
-  const ok = await showAdminConfirm({
-    title: '✅ Gán sân cho khách danh sách chờ',
-    message: 'Chuyển yêu cầu chờ này thành đơn đặt sân chính thức (giữ sân ngay)?',
-    confirmText: 'Gán sân ngay',
-    cancelText: 'Đóng'
-  });
-  if (!ok) return;
-
-  const r = await adminFetchJson('../api/admin.php?action=assign_waitlist', {
-    method: 'POST',
-    body: JSON.stringify({ waitlist_id: Number(waitlistId) })
-  });
-  if (!r.ok) {
-    if (window.SanBongApp?.showToast) window.SanBongApp.showToast(r.message || 'Không thể gán sân cho khách chờ!', 'error', 4000);
-    return;
-  }
-  if (window.SanBongApp?.showToast) window.SanBongApp.showToast(r.message || '✓ Đã gán sân thành công!', 'success', 4000);
-  await loadWaitlistAdmin();
-  if (typeof fetchTimelineDateBookings === 'function') await fetchTimelineDateBookings(window.selectedTimelineDate);
-  if (typeof renderTimelineGantt === 'function') renderTimelineGantt();
-  if (typeof renderOverviewTodayBookings === 'function') renderOverviewTodayBookings();
-  if (typeof renderOverviewKPIs === 'function') renderOverviewKPIs();
-}
-window.assignWaitlistCustomer = assignWaitlistCustomer;
-
-async function cancelWaitlistCustomer(waitlistId) {
-  const ok = await showAdminConfirm({
-    title: 'Hủy yêu cầu chờ sân',
-    message: 'Xác nhận hủy yêu cầu trong danh sách chờ này?',
-    confirmText: 'Xác nhận hủy',
-    cancelText: 'Quay lại',
-    danger: true
-  });
-  if (!ok) return;
-
-  const r = await adminFetchJson('../api/admin.php?action=cancel_waitlist', {
-    method: 'POST',
-    body: JSON.stringify({ waitlist_id: Number(waitlistId) })
-  });
-  if (!r.ok) {
-    if (window.SanBongApp?.showToast) window.SanBongApp.showToast(r.message || 'Không thể hủy yêu cầu chờ!', 'error', 4000);
-    return;
-  }
-  if (window.SanBongApp?.showToast) window.SanBongApp.showToast(r.message || '✓ Đã hủy yêu cầu danh sách chờ!', 'success', 3000);
-  await loadWaitlistAdmin();
-}
-window.cancelWaitlistCustomer = cancelWaitlistCustomer;
 
 async function loadMatchmakingAdmin() {
   const tbody = document.getElementById('admin-matchmaking-tbody');
@@ -13140,29 +13057,21 @@ async function loadMatchmakingAdmin() {
   }
 
   const stMap = {
-    pending: '<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-bold text-[10px]">Chờ duyệt</span>',
     open: '<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 font-bold text-[10px]">Đang mở</span>',
     matched: '<span class="px-2 py-0.5 rounded bg-sky-100 text-sky-700 font-bold text-[10px]">Đã ghép kèo</span>',
-    closed: '<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-bold text-[10px]">Đã đóng</span>',
-    rejected: '<span class="px-2 py-0.5 rounded bg-red-100 text-red-700 font-bold text-[10px]">Từ chối</span>'
+    closed: '<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-bold text-[10px]">Đã đóng</span>'
   };
 
   tbody.innerHTML = r.data.map(m => {
     const code = m.post_code || m.postCode || '';
     const codeAttr = escapeJsAttr(code);
-    const st = m.status || 'pending';
+    const st = m.status || 'open';
     let actions = '';
-    if (st === 'pending') {
-      actions = `<div class="inline-flex items-center gap-1.5">
-        <button type="button" onclick="moderateMatchmaking('${codeAttr}', 'approve')" class="px-2.5 py-1 rounded bg-[#16A34A] hover:bg-[#15803D] text-white font-bold text-[11px] cursor-pointer">✓ Duyệt mở</button>
-        <button type="button" onclick="moderateMatchmaking('${codeAttr}', 'reject')" class="px-2.5 py-1 rounded bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold text-[11px] cursor-pointer">✕ Từ chối</button>
-      </div>`;
-    } else if (st === 'open') {
+    if (st === 'open') {
       actions = `<div class="inline-flex items-center gap-1.5">
         <button type="button" onclick="moderateMatchmaking('${codeAttr}', 'close')" class="px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-800 text-white font-bold text-[11px] cursor-pointer">🔒 Đóng kèo</button>
-        <button type="button" onclick="moderateMatchmaking('${codeAttr}', 'reject')" class="px-2.5 py-1 rounded bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold text-[11px] cursor-pointer">Từ chối</button>
       </div>`;
-    } else if (st === 'closed' || st === 'rejected') {
+    } else if (st === 'closed') {
       actions = `<button type="button" onclick="moderateMatchmaking('${codeAttr}', 'open')" class="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-700 text-white font-bold text-[11px] cursor-pointer">🔓 Mở lại</button>`;
     } else if (st === 'matched') {
       actions = `<div class="inline-flex items-center gap-1.5">
@@ -13197,13 +13106,13 @@ async function loadMatchmakingAdmin() {
 window.loadMatchmakingAdmin = loadMatchmakingAdmin;
 
 async function moderateMatchmaking(postCode, decision) {
-  if (decision === 'reject' || decision === 'close') {
+  if (decision === 'close') {
     const ok = await showAdminConfirm({
-      title: decision === 'reject' ? 'Từ chối tin tìm đối' : 'Đóng tin tìm đối',
-      message: `Xác nhận ${decision === 'reject' ? 'từ chối' : 'đóng'} tin ghép kèo #${postCode}?`,
-      confirmText: decision === 'reject' ? 'Từ chối' : 'Đóng tin',
+      title: 'Đóng tin tìm đối',
+      message: `Xác nhận đóng tin ghép kèo #${postCode}?`,
+      confirmText: 'Đóng tin',
       cancelText: 'Quay lại',
-      danger: decision === 'reject'
+      danger: false
     });
     if (!ok) return;
   }
@@ -13213,7 +13122,7 @@ async function moderateMatchmaking(postCode, decision) {
     body: JSON.stringify({ post_code: postCode, decision })
   });
   if (!r.ok) {
-    if (window.SanBongApp?.showToast) window.SanBongApp.showToast(r.message || 'Không thể kiểm duyệt tin tìm đối!', 'error', 4000);
+    if (window.SanBongApp?.showToast) window.SanBongApp.showToast(r.message || 'Không thể cập nhật tin tìm đối!', 'error', 4000);
     return;
   }
   if (window.SanBongApp?.showToast) window.SanBongApp.showToast(r.message || `✓ Đã cập nhật tin #${postCode}`, 'success', 3000);
@@ -13303,6 +13212,7 @@ const ADMIN_LOG_CATALOG = {
         CANCEL_BOOKING: _aMeta('Hủy đơn đặt sân', 'XH', 'Sân & Lịch đặt'),
         EARLY_CANCEL: _aMeta('Hủy đơn sớm', 'XH', 'Sân & Lịch đặt'),
         RESTORE_BOOKING: _aMeta('Khôi phục đơn', 'TD', 'Sân & Lịch đặt'),
+        EXTEND_HOLD_GRACE: _aMeta('Gia hạn giữ chỗ thanh toán', 'CN', 'Sân & Lịch đặt'),
         NOSHOW_RELEASE_SLOT: _aMeta('Nhả sân khách vắng', 'CB', 'Sân & Lịch đặt'),
         TRANSFER_PITCH: _aMeta('Chuyển sân đặt', 'CN', 'Sân & Lịch đặt'),
         RESCHEDULE_BOOKING: _aMeta('Dời lịch bảo lưu cọc', 'CN', 'Sân & Lịch đặt'),

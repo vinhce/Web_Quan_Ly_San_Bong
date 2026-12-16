@@ -38,7 +38,7 @@ $postOnlyActions = [
     'update_payment', 'manage_booking', 'booking_manage', 'adjust_discount', 'toggle_pitch', 'save_pricing',
     'upsert_pitch', 'manage_pitch', 'counter_sale', 'run_auto_release',
     'update_customer_crm', 'update_customer', 'adjust_points', 'create_recurring_schedule', 'cancel_recurring_schedule',
-    'skip_recurring_booking', 'assign_waitlist', 'notify_waitlist', 'cancel_waitlist',
+    'skip_recurring_booking',
     'save_voucher', 'delete_voucher', 'toggle_voucher', 'save_golden_hour', 'delete_golden_hour',
     'save_monthly_package', 'delete_monthly_package', 'toggle_monthly_package',
     'save_maintenance', 'update_maintenance', 'add_expense', 'update_expense', 'delete_expense',
@@ -105,15 +105,24 @@ function admin_map_booking(array $b): array {
 function admin_build_settings_response(?PDO $pdo): array {
     $settingsMap = get_system_settings_map($pdo);
     $rawBotToken = trim((string)($settingsMap['telegram_bot_token'] ?? ''));
+    $holdMinutes          = max(1, min(120, (int)($settingsMap['hold_minutes'] ?? 10)));
+    $shortHoldMinutes     = min($holdMinutes, max(1, min(60, (int)($settingsMap['short_hold_minutes'] ?? 5))));
+    $shortHoldBeforeHours = max(1, min(24, (int)($settingsMap['short_hold_before_hours'] ?? 2)));
+    $graceMinutes         = max(1, min(30, (int)($settingsMap['grace_minutes'] ?? 5)));
+    $releaseBufferMinutes = max(0, min(30, (int)($settingsMap['release_buffer_minutes'] ?? 2)));
     return [
         'settings' => [
             'depositRate'                => (int)($settingsMap['deposit_rate'] ?? 30),
             'hotline'                    => $settingsMap['hotline'] ?? '0352 313 548',
             'openHours'                  => $settingsMap['open_hours'] ?? '05:30 - 22:30 hàng ngày (kể cả Lễ, Tết)',
-            'holdMinutes'                => max(5, min(120, (int)($settingsMap['hold_minutes'] ?? 15))),
+            'holdMinutes'                => $holdMinutes,
+            'shortHoldMinutes'           => $shortHoldMinutes,
+            'shortHoldBeforeHours'       => $shortHoldBeforeHours,
+            'graceMinutes'               => $graceMinutes,
+            'releaseBufferMinutes'       => $releaseBufferMinutes,
             'waitlistHoldMinutes'        => max(5, min(120, (int)($settingsMap['waitlist_hold_minutes'] ?? 15))),
             'matchmakingEnabled'         => ((string)($settingsMap['matchmaking_enabled'] ?? '1') !== '0'),
-            'matchmakingRequireApproval' => ((string)($settingsMap['matchmaking_require_approval'] ?? '0') === '1'),
+            'matchmakingRequireApproval' => false,
             'refundFullHours'            => max(1, (int)($settingsMap['refund_full_hours'] ?? 24)),
             'refundPartialHours'         => max(0, (int)($settingsMap['refund_partial_hours'] ?? 4)),
             'managerRefundLimitVnd'      => max(0, (int)($settingsMap['manager_refund_limit_vnd'] ?? 500000)),
