@@ -8,30 +8,42 @@ if (!defined('SANBONG_ADMIN_ROUTER')) {
     exit;
 }
 
+require_once __DIR__ . '/pitch_links.php';
+
 function pricing_fetch_current_snapshot(PDO $pdo): array {
     $settingsMap = get_system_settings_map($pdo);
 
     $pitchStats = [
-        5  => ['base' => (int)($settingsMap['price_p5_base'] ?? 350000), 'count' => 0],
-        7  => ['base' => (int)($settingsMap['price_p7_base'] ?? 450000), 'count' => 0],
-        11 => ['base' => (int)($settingsMap['price_p11_base'] ?? 900000), 'count' => 0],
+        5  => ['base' => (int)($settingsMap['price_p5_base'] ?? 350000), 'count' => 0, 'min_base' => 0],
+        7  => ['base' => (int)($settingsMap['price_p7_base'] ?? 450000), 'count' => 0, 'min_base' => 0],
+        11 => ['base' => (int)($settingsMap['price_p11_base'] ?? 900000), 'count' => 0, 'min_base' => 0],
     ];
 
     try {
         $stmt = $pdo->query("
-            SELECT type, COUNT(*) AS cnt, MIN(base_price) AS min_base, MAX(base_price) AS max_base
+            SELECT id, name, type, status, base_price
             FROM pitches
             WHERE type IN (5, 7, 11)
-            GROUP BY type
         ");
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            if (function_exists('is_test_pitch_record') && is_test_pitch_record($row)) {
+                continue;
+            }
+            if ((string)($row['status'] ?? '') === 'Ẩn') {
+                continue;
+            }
             $t = (int)$row['type'];
             if (isset($pitchStats[$t])) {
-                $pitchStats[$t]['count'] = (int)$row['cnt'];
-                // Prefer setting if explicitly saved, otherwise fall back to pitches table
-                if (!isset($settingsMap["price_p{$t}_base"]) && (int)$row['min_base'] > 0) {
-                    $pitchStats[$t]['base'] = (int)$row['min_base'];
+                $pitchStats[$t]['count']++;
+                $bp = (int)($row['base_price'] ?? 0);
+                if ($bp > 0 && ($pitchStats[$t]['min_base'] === 0 || $bp < $pitchStats[$t]['min_base'])) {
+                    $pitchStats[$t]['min_base'] = $bp;
                 }
+            }
+        }
+        foreach ($pitchStats as $t => $st) {
+            if (!isset($settingsMap["price_p{$t}_base"]) && $st['min_base'] > 0) {
+                $pitchStats[$t]['base'] = $st['min_base'];
             }
         }
     } catch (Throwable $e) {

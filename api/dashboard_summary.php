@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/security_helper.php';
 require_once __DIR__ . '/services/finance_metrics_helper.php';
+require_once __DIR__ . '/services/pitch_links.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: private, no-store, no-cache, must-revalidate, max-age=0');
@@ -37,18 +38,25 @@ function dash_is_peak_slot(string $slotTime): bool {
     return ($mins['startMin'] < 1260 && $mins['endMin'] > 1050);
 }
 
-// 1. Pitch counts (SQL aggregate, không đếm sân đã ẩn vào mẫu số vận hành)
-$pitchAgg = $pdo->query("
-    SELECT
-        SUM(CASE WHEN status != 'Ẩn' THEN 1 ELSE 0 END) AS total_pitches,
-        SUM(CASE WHEN status = 'Hoạt động' THEN 1 ELSE 0 END) AS active_pitches,
-        SUM(CASE WHEN status = 'Bảo trì' THEN 1 ELSE 0 END) AS maint_pitches
-    FROM pitches
-")->fetch(PDO::FETCH_ASSOC) ?: [];
-
-$totalPitches  = (int)($pitchAgg['total_pitches'] ?? 0);
-$activePitches = (int)($pitchAgg['active_pitches'] ?? 0);
-$maintPitches  = (int)($pitchAgg['maint_pitches'] ?? 0);
+// 1. Pitch counts (không đếm sân đã ẩn và sân [TEST] vào mẫu số vận hành)
+$pitchRows = $pdo->query("SELECT id, name, status FROM pitches")->fetchAll(PDO::FETCH_ASSOC) ?: [];
+$totalPitches = 0;
+$activePitches = 0;
+$maintPitches = 0;
+foreach ($pitchRows as $pr) {
+    if (function_exists('is_test_pitch_record') && is_test_pitch_record($pr)) {
+        continue;
+    }
+    $pst = (string)($pr['status'] ?? '');
+    if ($pst !== 'Ẩn') {
+        $totalPitches++;
+    }
+    if ($pst === 'Hoạt động') {
+        $activePitches++;
+    } elseif ($pst === 'Bảo trì') {
+        $maintPitches++;
+    }
+}
 
 // 2. Today bookings + KPI (dùng chung finance_metrics_helper với Tab 9 Báo cáo)
 $todayListStmt = $pdo->prepare("
@@ -286,6 +294,9 @@ if ($isManager) {
     // By pitch today (dùng chung finance_metrics_helper)
     $pitchRows = $pdo->query("SELECT id, name, status FROM pitches ORDER BY type ASC, id ASC")->fetchAll(PDO::FETCH_ASSOC);
     foreach ($pitchRows as $pr) {
+        if (function_exists('is_test_pitch_record') && is_test_pitch_record($pr)) {
+            continue;
+        }
         $pid = (string)$pr['id'];
         $byPitchToday[] = [
             'id'      => $pid,

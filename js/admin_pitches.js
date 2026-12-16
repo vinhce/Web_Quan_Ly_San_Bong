@@ -516,9 +516,19 @@ function renderAdminPitches() {
     }
   }
 
+  const isTestPitchFn = (p) => (
+    window.SanBongApp?.isTestPitch
+      ? window.SanBongApp.isTestPitch(p)
+      : (/\[\s*TEST\s*\]/i.test(String(p?.name || '')) || /(?:^|[-_])(?:QAV\d*|TEST\d*)(?:$|[-_])/i.test(String(p?.id || '')))
+  );
+  const officialPitches = allPitches.filter(p => !isTestPitchFn(p));
+  const testPitchCount = allPitches.length - officialPitches.length;
+
   const subHeader = document.getElementById('admin-pitches-header-title') || document.querySelector('#tab-content-pitches h3');
   if (subHeader) {
-    subHeader.textContent = `Danh sách ${allPitches.length} sân bóng trực thuộc hệ thống`;
+    subHeader.textContent = testPitchCount > 0
+      ? `Danh sách ${officialPitches.length} sân bóng trực thuộc hệ thống (+${testPitchCount} sân [TEST])`
+      : `Danh sách ${officialPitches.length} sân bóng trực thuộc hệ thống`;
   }
 
   let pitches = allPitches;

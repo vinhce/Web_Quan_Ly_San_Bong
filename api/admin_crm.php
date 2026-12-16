@@ -195,14 +195,50 @@ if (!function_exists('admin_map_booking')) {
         $search = trim(sanitize_string($_GET['search'] ?? $_GET['q'] ?? '', 100));
         $tierFilter = sanitize_string($_GET['tier'] ?? 'all', 30);
 
-        // Danh sách SĐT bị loại trừ: vai trò admin, manager, staff, walkin (Khách lẻ)
+        // Danh sách SĐT & user_id bị loại trừ: vai trò admin, manager, staff, walkin (Khách lẻ)
         $excludedPhones = ['0000000000' => true];
-        $exUsersStmt = $pdo->query("SELECT phone FROM users WHERE role IN ('admin', 'manager', 'staff', 'walkin') AND phone IS NOT NULL AND TRIM(phone) != ''");
+        $excludedUserIds = [];
+        $exUsersStmt = $pdo->query("SELECT id, phone FROM users WHERE role IN ('admin', 'manager', 'staff', 'walkin')");
         if ($exUsersStmt) {
             foreach ($exUsersStmt->fetchAll(PDO::FETCH_ASSOC) as $exU) {
-                $p = normalize_phone((string)$exU['phone']);
+                $uid = (int)($exU['id'] ?? 0);
+                if ($uid > 0) {
+                    $excludedUserIds[$uid] = true;
+                }
+                $p = normalize_phone((string)($exU['phone'] ?? ''));
                 if ($p !== '') {
                     $excludedPhones[$p] = true;
+                }
+            }
+        }
+
+        // Lấy danh sách hội viên thực sự (role NOT IN ('admin', 'manager', 'staff', 'walkin')) trước để tránh loại nhầm hội viên thật
+        $memberUsers = [];
+        $userStmt = $pdo->query("SELECT id, username, full_name, phone, email, role, points, customer_tier, admin_note, status, updated_at, created_at FROM users WHERE role NOT IN ('admin', 'manager', 'staff', 'walkin') AND phone IS NOT NULL AND TRIM(phone) != ''");
+        if ($userStmt) {
+            foreach ($userStmt->fetchAll(PDO::FETCH_ASSOC) as $ur) {
+                $up = normalize_phone((string)$ur['phone']);
+                if ($up !== '' && !isset($excludedPhones[$up])) {
+                    $memberUsers[$up] = $ur;
+                }
+            }
+        }
+
+        // Các SĐT xuất hiện trên đơn do tài khoản vận hành đặt (nhưng không phải hội viên thật) cũng loại khỏi CRM
+        if (!empty($excludedUserIds)) {
+            $exBookingStmt = $pdo->query("
+                SELECT DISTINCT b.phone
+                FROM bookings b
+                INNER JOIN users u ON u.id = b.user_id
+                WHERE u.role IN ('admin', 'manager', 'staff', 'walkin')
+                  AND b.phone IS NOT NULL AND TRIM(b.phone) != ''
+            ");
+            if ($exBookingStmt) {
+                foreach ($exBookingStmt->fetchAll(PDO::FETCH_ASSOC) as $exB) {
+                    $bp = normalize_phone((string)($exB['phone'] ?? ''));
+                    if ($bp !== '' && !isset($memberUsers[$bp])) {
+                        $excludedPhones[$bp] = true;
+                    }
                 }
             }
         }
@@ -227,6 +263,7 @@ if (!function_exists('admin_map_booking')) {
             FROM bookings b
             WHERE b.phone IS NOT NULL AND TRIM(b.phone) != '' AND b.phone != '0000000000'
                 AND COALESCE(b.status, '') <> 'Đã hủy'
+                AND (b.user_id IS NULL OR b.user_id NOT IN (SELECT id FROM users WHERE role IN ('admin', 'manager', 'staff', 'walkin')))
             GROUP BY {$normalizedPhoneExpr}
         ");
         $aggRows = $aggStmt ? $aggStmt->fetchAll(PDO::FETCH_ASSOC) : [];
@@ -238,18 +275,6 @@ if (!function_exists('admin_map_booking')) {
                 $cp = normalize_phone((string)$cr['phone']);
                 if ($cp !== '' && !isset($excludedPhones[$cp])) {
                     $crmRows[$cp] = $cr;
-                }
-            }
-        }
-
-        // Lấy danh sách hội viên thực sự (role NOT IN ('admin', 'manager', 'staff', 'walkin'))
-        $memberUsers = [];
-        $userStmt = $pdo->query("SELECT id, username, full_name, phone, email, role, points, customer_tier, admin_note, status, updated_at, created_at FROM users WHERE role NOT IN ('admin', 'manager', 'staff', 'walkin') AND phone IS NOT NULL AND TRIM(phone) != ''");
-        if ($userStmt) {
-            foreach ($userStmt->fetchAll(PDO::FETCH_ASSOC) as $ur) {
-                $up = normalize_phone((string)$ur['phone']);
-                if ($up !== '' && !isset($excludedPhones[$up])) {
-                    $memberUsers[$up] = $ur;
                 }
             }
         }
