@@ -2,15 +2,20 @@
 
 require_once __DIR__ . '/security_helper.php';
 require_once __DIR__ . '/services/pitch_links.php';
+require_once __DIR__ . '/services/cancellation_helper.php';
 
 secure_session_start();
 $pdo = getDBConnection();
 
 $type = isset($_GET['type']) ? (int)$_GET['type'] : null;
-$includeHidden = !empty($_GET['include_hidden']) && is_portal_operator(get_authenticated_user($pdo));
+$authUser = get_authenticated_user($pdo);
+$isOperator = is_portal_operator($authUser);
+$includeHidden = !empty($_GET['include_hidden']) && $isOperator;
 if (session_status() === PHP_SESSION_ACTIVE) {
     session_write_close();
 }
+
+maybe_run_auto_release_throttled($pdo, 10);
 
 try {
     if ($type && in_array($type, [5, 7, 11])) {
@@ -32,6 +37,9 @@ try {
     }
 
     $pitches = $stmt->fetchAll();
+    if (!$isOperator) {
+        $pitches = array_values(array_filter($pitches, static fn(array $p): bool => !is_test_pitch_record($p)));
+    }
 
     // Lấy thông tin đánh giá & bảo trì cho từng sân
     $ratingMap = [];
@@ -91,6 +99,117 @@ try {
         $p['inMaintenance'] = $isMaintStatus || ($linkedMaintName !== null) || isset($maintMap[$p['id']]);
         $p['maintenanceReason'] = $maintMap[$p['id']]
             ?? ($isMaintStatus ? 'Sân đang bảo trì định kỳ' : ($linkedMaintName !== null ? ($linkedMaintName . ' đang ở trạng thái Bảo trì') : null));
+    }
+    unset($p);
+
+    // Tính số khung giờ hôm nay (chưa qua giờ đá) cho từng sân hiển thị: trống / đang giữ chỗ / đã đặt cọc (không lộ PII)
+    $allTimeSlotsToday = [];
+    try {
+        $tsTodayStmt = $pdo->query("SELECT id, start_time, end_time FROM time_slots ORDER BY id ASC");
+        $allTimeSlotsToday = $tsTodayStmt ? $tsTodayStmt->fetchAll(PDO::FETCH_ASSOC) : [];
+    } catch (PDOException $tsex) {
+        $allTimeSlotsToday = [];
+    }
+    $vnNowToday = new DateTimeImmutable('now', new DateTimeZone('Asia/Ho_Chi_Minh'));
+    $vnTodayStr = $vnNowToday->format('Y-m-d');
+    $vnNowTimeHHMM = $vnNowToday->format('H:i');
+
+    $todaySlotStateByPitch = [];
+    try {
+        $bkTodayStmt = $pdo->prepare("
+            SELECT b.pitch_id, b.slot_id, b.status, b.payment_status, b.paid_amount, b.expires_at
+            FROM bookings b
+            WHERE b.status NOT IN ('Đã hủy', 'Khách chưa đến')
+              AND b.payment_status NOT IN ('Đã hủy', 'Tịch thu cọc 30%', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc')
+              AND (
+                b.booking_date = ?
+                OR (
+                  COALESCE(b.weeks_count, 1) > 1
+                  AND DATEDIFF(?, b.booking_date) BETWEEN 0 AND 7 * (GREATEST(1, COALESCE(b.weeks_count, 1)) - 1)
+                  AND MOD(DATEDIFF(?, b.booking_date), 7) = 0
+                )
+              )
+        ");
+        $bkTodayStmt->execute([$vnTodayStr, $vnTodayStr, $vnTodayStr]);
+        foreach ($bkTodayStmt->fetchAll(PDO::FETCH_ASSOC) as $bkRow) {
+            $bkSlotId = (string)$bkRow['slot_id'];
+            $paidRowAmt = max(0, (int)($bkRow['paid_amount'] ?? 0));
+            $pSt = (string)($bkRow['payment_status'] ?? '');
+            $bSt = (string)($bkRow['status'] ?? '');
+            $isConfirmed = ($paidRowAmt > 0)
+                || in_array($pSt, ['Đã cọc 30%', 'Đã cọc 60%', 'Đã cọc', 'Đã thanh toán đủ', 'Đã thanh toán 100%', 'Còn thiếu phần phát sinh', 'deposited', 'completed', 'paid'], true)
+                || (mb_stripos($pSt, 'Đã cọc') !== false)
+                || in_array($bSt, ['Đang đá', 'completed', 'Hoàn thành', 'Đã đá - chưa tất toán'], true)
+                || ($bSt === 'Đã xác nhận' && empty($bkRow['expires_at']));
+            $rowState = $isConfirmed ? 'confirmed' : 'held';
+            foreach (get_conflicting_pitch_ids((string)$bkRow['pitch_id']) as $conflictPid) {
+                if (($todaySlotStateByPitch[$conflictPid][$bkSlotId] ?? null) !== 'confirmed') {
+                    $todaySlotStateByPitch[$conflictPid][$bkSlotId] = $rowState;
+                }
+            }
+        }
+    } catch (PDOException $btex) {}
+
+    $todayMaintByPitch = [];
+    try {
+        $mtTodayStmt = $pdo->prepare("SELECT pitch_id, start_time, end_time FROM pitch_maintenance WHERE status IN ('scheduled', 'in_progress') AND ? BETWEEN start_date AND end_date");
+        $mtTodayStmt->execute([$vnTodayStr]);
+        foreach ($mtTodayStmt->fetchAll(PDO::FETCH_ASSOC) as $mRow) {
+            foreach (get_conflicting_pitch_ids((string)$mRow['pitch_id']) as $conflictPid) {
+                $todayMaintByPitch[$conflictPid][] = $mRow;
+            }
+        }
+    } catch (PDOException $mtex) {}
+
+    foreach ($pitches as &$p) {
+        $pid = (string)$p['id'];
+        $hasLinkedStatusMaint = false;
+        foreach (get_conflicting_pitch_ids($pid) as $cPid) {
+            if (isset($pitchMetaById[$cPid]) && $pitchMetaById[$cPid]['status'] === 'Bảo trì') {
+                $hasLinkedStatusMaint = true;
+                break;
+            }
+        }
+        $isPitchActive = (($p['status'] ?? '') === 'Hoạt động') && !$hasLinkedStatusMaint;
+        $todayFree = 0;
+        $todayHeld = 0;
+        $todayConfirmed = 0;
+
+        foreach ($allTimeSlotsToday as $sl) {
+            $sid = (string)$sl['id'];
+            $sStart = substr((string)($sl['start_time'] ?? ''), 0, 5);
+            $sEnd   = substr((string)($sl['end_time'] ?? ''), 0, 5);
+            if ($sStart !== '' && $sStart <= $vnNowTimeHHMM) {
+                continue;
+            }
+            $slotSt = $todaySlotStateByPitch[$pid][$sid] ?? null;
+            if ($slotSt === 'confirmed') {
+                $todayConfirmed++;
+                continue;
+            }
+            if ($slotSt === 'held') {
+                $todayHeld++;
+                continue;
+            }
+            if (!$isPitchActive) {
+                continue;
+            }
+            $blockedByMaint = false;
+            foreach ($todayMaintByPitch[$pid] ?? [] as $mw) {
+                $mStart = substr((string)($mw['start_time'] ?? ''), 0, 5);
+                $mEnd   = substr((string)($mw['end_time'] ?? ''), 0, 5);
+                if (($mStart === '' && $mEnd === '') || ($sStart < $mEnd && $sEnd > $mStart)) {
+                    $blockedByMaint = true;
+                    break;
+                }
+            }
+            if (!$blockedByMaint) {
+                $todayFree++;
+            }
+        }
+        $p['todayFreeSlots'] = $todayFree;
+        $p['todayHeldSlots'] = $todayHeld;
+        $p['todayConfirmedSlots'] = $todayConfirmed;
     }
     unset($p);
 
@@ -255,7 +374,7 @@ try {
         ");
         $vouchers = $vouchersStmt ? $vouchersStmt->fetchAll() : [];
 
-        $currentUser = get_authenticated_user($pdo);
+        $currentUser = $authUser;
         $userTier = $currentUser ? get_authenticated_user_tier($pdo, (int)$currentUser['id']) : 'standard';
 
         $visibleVouchers = [];
@@ -359,17 +478,27 @@ try {
             error_log("[API PITCHES SETTINGS WARN] " . $setEx->getMessage());
         }
 
+        $holdMinutes          = max(1, min(120, (int)($settingsMap['hold_minutes'] ?? 10)));
+        $shortHoldMinutes     = max(1, min($holdMinutes, (int)($settingsMap['short_hold_minutes'] ?? 5)));
+        $shortHoldBeforeHours = max(1, min(24, (int)($settingsMap['short_hold_before_hours'] ?? 2)));
+        $graceMinutes         = max(1, min(30, (int)($settingsMap['grace_minutes'] ?? 5)));
+        $releaseBufferMinutes = max(0, min(30, (int)($settingsMap['release_buffer_minutes'] ?? 2)));
+
         $data['settings'] = [
             'depositRate'                => (int)($settingsMap['deposit_rate'] ?? 30),
             'hotline'                    => $settingsMap['hotline'] ?? '0352 313 548',
             'openHours'                  => $settingsMap['open_hours'] ?? '05:30 - 22:30 hàng ngày (kể cả Lễ, Tết)',
-            'holdMinutes'                => max(5, min(120, (int)($settingsMap['hold_minutes'] ?? 15))),
+            'holdMinutes'                => $holdMinutes,
+            'shortHoldMinutes'           => $shortHoldMinutes,
+            'shortHoldBeforeHours'       => $shortHoldBeforeHours,
+            'graceMinutes'               => $graceMinutes,
+            'releaseBufferMinutes'       => $releaseBufferMinutes,
             'refundFullHours'            => max(1, (int)($settingsMap['refund_full_hours'] ?? 24)),
             'refundPartialHours'         => max(0, (int)($settingsMap['refund_partial_hours'] ?? 4)),
             'autoCancelEnabled'          => ((string)($settingsMap['auto_cancel_enabled'] ?? '1') !== '0'),
             'waitlistHoldMinutes'        => max(5, min(120, (int)($settingsMap['waitlist_hold_minutes'] ?? 15))),
             'matchmakingEnabled'         => ((string)($settingsMap['matchmaking_enabled'] ?? '1') !== '0'),
-            'matchmakingRequireApproval' => ((string)($settingsMap['matchmaking_require_approval'] ?? '0') === '1'),
+            'matchmakingRequireApproval' => false,
             'pricingTable' => [
                 'p5'  => [
                     'base'    => (int)($settingsMap['price_p5_base'] ?? 350000),
@@ -388,6 +517,7 @@ try {
                 ]
             ]
         ];
+        $data['systemConfig'] = $data['settings'];
 
         $data['bankInfo'] = [
             'bankName'      => $settingsMap['bank_name'] ?? 'MBBank',

@@ -79,6 +79,8 @@ function map_booking_row(array $item): array {
         $rawExpires = $expTs ? date('c', $expTs) : $rawExpires;
     }
     $item['expiresAt']           = $rawExpires;
+    $item['graceExtended']       = !empty($item['grace_extended']);
+    $item['graceExtendedAt']     = $item['grace_extended_at'] ?? $item['graceExtendedAt'] ?? null;
     $item['createdAt']           = $item['created_at'] ?? $item['createdAt'] ?? '';
     $item['pointsUsed']          = (int)($item['points_used'] ?? $item['pointsUsed'] ?? 0);
     $item['redeemedBottles']     = (int)($item['redeemed_bottles'] ?? $item['redeemedBottles'] ?? 0);
@@ -148,6 +150,7 @@ if ($action === 'quote') {
             'depositAmount'         => $quote['depositAmount'],
             'remainingAmount'       => $quote['remainingAmount'],
             'holdMinutes'           => $quote['holdMinutes'],
+            'isShortHold'           => !empty($quote['isShortHold']),
             'bottleCost'            => $quote['bottleCost'],
             'redeemedBottles'       => $quote['redeemedBottles'],
             'pointsUsed'            => $quote['pointsUsed'],
@@ -159,7 +162,7 @@ if ($action === 'quote') {
 }
 
 if ($method === 'POST') {
-    if ($action === 'release_draft_hold') {
+    if ($action === 'release_draft_hold' || $action === 'release_hold') {
         $code = sanitize_string($data['code'] ?? '', 40);
         if ($code === '') {
             json_error('Thiếu mã đơn giữ chỗ cần nhả.', 400, 'ERR_MISSING_CODE');
@@ -211,7 +214,139 @@ if ($method === 'POST') {
         }
         exit;
     }
-    if (in_array($action, ['checkin', 'join_waitlist', 'early_cancel', 'noshow_release', 'restore'], true)) {
+    if ($action === 'extend_hold_grace' || $action === 'confirm_transfer_grace') {
+        $code = sanitize_string($data['code'] ?? '', 40);
+        if ($code === '') {
+            json_error('Thiếu mã đơn giữ chỗ cần gia hạn.', 400, 'ERR_MISSING_CODE');
+        }
+        $currentUser = get_authenticated_user($pdo);
+        $isOperator = is_portal_operator($currentUser);
+        $sessionCodes = (isset($_SESSION['owned_booking_codes']) && is_array($_SESSION['owned_booking_codes'])) ? $_SESSION['owned_booking_codes'] : [];
+
+        $pdo->beginTransaction();
+        try {
+            $sel = $pdo->prepare("SELECT * FROM bookings WHERE code = ? LIMIT 1 FOR UPDATE");
+            $sel->execute([$code]);
+            $row = $sel->fetch(PDO::FETCH_ASSOC);
+            if (!$row) {
+                $pdo->rollBack();
+                json_error('Không tìm thấy đơn giữ chỗ.', 404, 'ERR_BOOKING_NOT_FOUND');
+            }
+
+            $isOwner = false;
+            if ($currentUser) {
+                $uPhone = normalize_phone((string)($currentUser['phone'] ?? ''));
+                $bPhone = normalize_phone((string)($row['phone'] ?? ''));
+                if (!empty($row['user_id']) && (int)$row['user_id'] === (int)$currentUser['id']) {
+                    $isOwner = true;
+                } elseif ($uPhone !== '' && $bPhone !== '' && $uPhone === $bPhone) {
+                    $isOwner = true;
+                }
+            }
+            if (!$isOwner && in_array(strtoupper($code), array_map(static fn($c) => strtoupper((string)$c), $sessionCodes), true)) {
+                $isOwner = true;
+            }
+            if (!$isOperator && !$isOwner) {
+                $pdo->rollBack();
+                json_error('Bạn không có quyền gia hạn đơn giữ chỗ này.', 403, 'ERR_FORBIDDEN');
+            }
+
+            $paidAmt    = max(0, (int)($row['paid_amount'] ?? 0));
+            $depositAmt = max(0, (int)($row['deposit_amount'] ?? 0));
+            $paySt      = (string)($row['payment_status'] ?? '');
+            $st         = (string)($row['status'] ?? '');
+
+            $isPaid = ($depositAmt > 0 && $paidAmt >= $depositAmt)
+                || in_array($paySt, ['Đã cọc 30%', 'Đã cọc 60%', 'Đã cọc', 'Đã thanh toán đủ', 'Đã thanh toán 100%', 'deposited', 'completed', 'paid'], true)
+                || (mb_stripos($paySt, 'Đã cọc') !== false)
+                || in_array($st, ['Đang đá', 'completed', 'Hoàn thành'], true);
+            if ($isPaid) {
+                $pdo->rollBack();
+                json_response([
+                    'success'  => true,
+                    'extended' => false,
+                    'paid'     => true,
+                    'code'     => $row['code'],
+                    'message'  => 'Đơn đặt sân đã được xác nhận thanh toán.'
+                ]);
+            }
+
+            $settings = get_system_settings_map($pdo);
+            $graceMinutes = max(1, min(30, (int)($settings['grace_minutes'] ?? 5)));
+            $releaseBufferMinutes = max(0, min(30, (int)($settings['release_buffer_minutes'] ?? 2)));
+
+            $isCancelled = in_array($st, ['Đã hủy', 'Khách chưa đến'], true)
+                || in_array($paySt, ['Đã hủy', 'Tịch thu cọc 30%', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc'], true);
+            $nowTs = time();
+            $expTs = !empty($row['expires_at']) ? strtotime((string)$row['expires_at']) : false;
+            $pastBuffer = ($expTs !== false && ($expTs + ($releaseBufferMinutes * 60)) <= $nowTs);
+
+            if ($isCancelled || $pastBuffer) {
+                $pdo->rollBack();
+                json_response([
+                    'success'  => false,
+                    'code'     => 'ERR_HOLD_EXPIRED',
+                    'ref_code' => 'ERR_HOLD_EXPIRED',
+                    'message'  => 'Đơn giữ chỗ đã hết hạn hoặc đã bị hủy. Vui lòng chọn lại khung giờ trống.'
+                ], 409);
+            }
+
+            if ((int)($row['grace_extended'] ?? 0) === 1) {
+                $pdo->rollBack();
+                $curExpTs = ($expTs !== false) ? $expTs : $nowTs;
+                json_response([
+                    'success'         => true,
+                    'extended'        => false,
+                    'alreadyExtended' => true,
+                    'expiresAt'       => ($expTs !== false) ? date('c', $expTs) : null,
+                    'holdSecondsLeft' => max(0, $curExpTs - $nowTs),
+                    'message'         => 'Đơn giữ chỗ này đã được gia hạn 1 lần trước đó.'
+                ]);
+            }
+
+            $baseTs = ($expTs !== false && $expTs > $nowTs) ? $expTs : $nowTs;
+            $newExpTs = $baseTs + ($graceMinutes * 60);
+            $newExpDb = date('Y-m-d H:i:s', $newExpTs);
+
+            $hasGraceCols = db_table_has_column($pdo, 'bookings', 'grace_extended') && db_table_has_column($pdo, 'bookings', 'grace_extended_at');
+            if ($hasGraceCols) {
+                $updGrace = $pdo->prepare("UPDATE bookings SET expires_at = ?, grace_extended = 1, grace_extended_at = NOW() WHERE id = ?");
+            } else {
+                $updGrace = $pdo->prepare("UPDATE bookings SET expires_at = ? WHERE id = ?");
+            }
+            $updGrace->execute([$newExpDb, (int)$row['id']]);
+            $pdo->commit();
+
+            if (function_exists('write_audit_log')) {
+                $actor = $currentUser ?: ['id' => null, 'full_name' => (string)($row['customer_name'] ?? 'Khách hàng'), 'role' => 'user'];
+                write_audit_log(
+                    $pdo,
+                    'EXTEND_HOLD_GRACE',
+                    (string)$row['code'],
+                    (string)($row['expires_at'] ?? ''),
+                    "Gia hạn giữ chỗ +{$graceMinutes} phút đến {$newExpDb}",
+                    $actor
+                );
+            }
+
+            json_response([
+                'success'         => true,
+                'extended'        => true,
+                'graceMinutes'    => $graceMinutes,
+                'expiresAt'       => date('c', $newExpTs),
+                'holdSecondsLeft' => max(0, $newExpTs - time()),
+                'message'         => "Đã gia hạn giữ chỗ thêm {$graceMinutes} phút để hoàn tất chuyển khoản."
+            ]);
+        } catch (Throwable $gEx) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log('[EXTEND_HOLD_GRACE ERROR] ' . $gEx->getMessage());
+            json_error('Lỗi khi gia hạn thời gian giữ chỗ.', 500, 'ERR_EXTEND_HOLD_FAILED');
+        }
+        exit;
+    }
+    if (in_array($action, ['checkin', 'early_cancel', 'noshow_release', 'restore'], true)) {
         handle_booking_operation($action, $pdo, $data);
         exit;
     }

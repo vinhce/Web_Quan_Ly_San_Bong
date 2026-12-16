@@ -113,9 +113,15 @@ function handle_booking_query(string $action, ?PDO $pdo): bool {
 
         try {
             if ($pdo === null) {
-                json_response(['success' => true, 'data' => [], 'maintenanceWindows' => []]);
+                json_response([
+                    'success'            => true,
+                    'data'               => [],
+                    'maintenanceWindows' => [],
+                    'serverNow'          => date('c'),
+                    'serverNowTs'        => time()
+                ]);
             }
-            maybe_run_auto_release_throttled($pdo, 30);
+            maybe_run_auto_release_throttled($pdo, 10);
             $currentUser = get_authenticated_user($pdo);
             $isStaffOrAdmin = is_portal_operator($currentUser);
             $sessionCodes = $_SESSION['owned_booking_codes'] ?? [];
@@ -133,7 +139,7 @@ function handle_booking_query(string $action, ?PDO $pdo): bool {
             $conflictIds = !empty($pitchId) ? get_conflicting_pitch_ids($pitchId) : [];
             if (!empty($conflictIds)) {
                 $ph = sql_in_placeholders($conflictIds);
-                $stmt = $pdo->prepare("SELECT b.code, b.pitch_id, b.slot_id, b.slot_time, ts.start_time, ts.end_time, b.status, b.payment_status, b.paid_amount, b.customer_name, b.phone, b.user_id
+                $stmt = $pdo->prepare("SELECT b.code, b.pitch_id, b.slot_id, b.slot_time, ts.start_time, ts.end_time, b.status, b.payment_status, b.paid_amount, b.expires_at, b.customer_name, b.phone, b.user_id
                                        FROM bookings b
                                        LEFT JOIN time_slots ts ON ts.id = b.slot_id
                                        WHERE b.pitch_id IN ({$ph}) AND {$recurCond}
@@ -142,7 +148,7 @@ function handle_booking_query(string $action, ?PDO $pdo): bool {
                                        ORDER BY ts.start_time ASC, b.slot_id ASC");
                 $stmt->execute(array_merge($conflictIds, [$date, $date, $date]));
             } else {
-                $stmt = $pdo->prepare("SELECT b.code, b.pitch_id, b.slot_id, b.slot_time, ts.start_time, ts.end_time, b.status, b.payment_status, b.paid_amount, b.customer_name, b.phone, b.user_id
+                $stmt = $pdo->prepare("SELECT b.code, b.pitch_id, b.slot_id, b.slot_time, ts.start_time, ts.end_time, b.status, b.payment_status, b.paid_amount, b.expires_at, b.customer_name, b.phone, b.user_id
                                        FROM bookings b
                                        LEFT JOIN time_slots ts ON ts.id = b.slot_id
                                        WHERE {$recurCond}
@@ -153,6 +159,7 @@ function handle_booking_query(string $action, ?PDO $pdo): bool {
             }
 
             $rows = $stmt->fetchAll() ?: [];
+            $nowTs = time();
             $slots = [];
             foreach ($rows as $r) {
                 $rawStart = !empty($r['start_time']) ? trim($r['start_time']) : trim(explode('-', (string)$r['slot_time'])[0] ?? '');
@@ -163,6 +170,13 @@ function handle_booking_query(string $action, ?PDO $pdo): bool {
                     || in_array($r['payment_status'], ['Đã cọc 30%', 'Đã cọc 60%', 'Đã cọc', 'Đã thanh toán đủ', 'Đã thanh toán 100%', 'Còn thiếu phần phát sinh', 'deposited', 'completed', 'paid'], true)
                     || (mb_stripos((string)$r['payment_status'], 'Đã cọc') !== false)
                     || in_array($r['status'], ['Đang đá', 'completed', 'Hoàn thành', 'Đã đá - chưa tất toán'], true);
+                $isConfirmedSlot = $isDeposited || ((string)($r['status'] ?? '') === 'Đã xác nhận' && empty($r['expires_at']));
+                $slotState = $isConfirmedSlot ? 'confirmed' : 'held';
+                $expTs = (!$isConfirmedSlot && !empty($r['expires_at'])) ? strtotime((string)$r['expires_at']) : false;
+                $holdSecondsLeft = !$isConfirmedSlot
+                    ? ($expTs !== false ? max(0, $expTs - $nowTs) : 0)
+                    : null;
+                $expiresAtIso = (!$isConfirmedSlot && $expTs !== false) ? date('c', $expTs) : null;
 
                 $isOwner = false;
                 if ($currentUser) {
@@ -179,18 +193,24 @@ function handle_booking_query(string $action, ?PDO $pdo): bool {
                 }
 
                 $entry = [
-                    'pitchId'       => $r['pitch_id'],
-                    'slotId'        => $r['slot_id'],
-                    'slotTime'      => $r['slot_time'],
-                    'startTime'     => $rawStart,
-                    'endTime'       => $rawEnd,
-                    'status'        => $r['status'],
-                    'paymentStatus' => $r['payment_status'],
-                    'isDeposited'   => $isDeposited,
-                    'isOwner'       => $isOwner
+                    'pitchId'         => $r['pitch_id'],
+                    'slotId'          => $r['slot_id'],
+                    'slotTime'        => $r['slot_time'],
+                    'startTime'       => $rawStart,
+                    'endTime'         => $rawEnd,
+                    'status'          => $r['status'],
+                    'paymentStatus'   => $r['payment_status'],
+                    'isDeposited'     => $isDeposited,
+                    'slotState'       => $slotState,
+                    'isOwner'         => $isOwner,
+                    'isMine'          => $isOwner,
+                    'holdSecondsLeft' => $holdSecondsLeft,
+                    'expiresAt'       => $expiresAtIso
                 ];
                 if ($isStaffOrAdmin || $isOwner) {
                     $entry['code'] = $r['code'];
+                }
+                if ($isStaffOrAdmin) {
                     $entry['customerName'] = $r['customer_name'];
                     $entry['phone'] = $r['phone'];
                 }
@@ -248,14 +268,18 @@ function handle_booking_query(string $action, ?PDO $pdo): bool {
             json_response([
                 'success'            => true,
                 'data'               => $slots,
-                'maintenanceWindows' => $maintWindows
+                'maintenanceWindows' => $maintWindows,
+                'serverNow'          => date('c'),
+                'serverNowTs'        => time()
             ]);
         } catch (Throwable $t) {
             error_log("[BOOKED SLOTS WARN] " . $t->getMessage());
             json_response([
                 'success'            => true,
                 'data'               => [],
-                'maintenanceWindows' => []
+                'maintenanceWindows' => [],
+                'serverNow'          => date('c'),
+                'serverNowTs'        => time()
             ]);
         }
         return true;

@@ -98,6 +98,7 @@ final class AdminLogRegistry
         'CANCEL_BOOKING'                => ['label' => 'Hủy đơn đặt sân', 'category' => 'XH', 'data_group' => 'Sân & Lịch đặt'],
         'EARLY_CANCEL'                  => ['label' => 'Hủy đơn sớm', 'category' => 'XH', 'data_group' => 'Sân & Lịch đặt'],
         'RESTORE_BOOKING'               => ['label' => 'Khôi phục đơn', 'category' => 'TD', 'data_group' => 'Sân & Lịch đặt'],
+        'EXTEND_HOLD_GRACE'             => ['label' => 'Gia hạn giữ chỗ thanh toán', 'category' => 'CN', 'data_group' => 'Sân & Lịch đặt'],
         'NOSHOW_RELEASE_SLOT'           => ['label' => 'Nhả sân khách vắng', 'category' => 'CB', 'data_group' => 'Sân & Lịch đặt'],
         'TRANSFER_PITCH'                => ['label' => 'Chuyển sân đặt', 'category' => 'CN', 'data_group' => 'Sân & Lịch đặt'],
         'RESCHEDULE_BOOKING'            => ['label' => 'Dời lịch bảo lưu cọc', 'category' => 'CN', 'data_group' => 'Sân & Lịch đặt'],

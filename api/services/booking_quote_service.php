@@ -303,7 +303,33 @@ function compute_server_booking_quote(PDO $pdo, array $input, bool $forUpdate = 
 
     $isMonthlyBooking = ($weeksCount > 1) || ($bookingMode === 'monthly') || ($bookingMode === 'quarterly');
     $depositRate      = $isMonthlyBooking ? 60 : max(10, min(100, (int)($settings['deposit_rate'] ?? 30)));
-    $holdMinutes      = max(5, min(120, (int)($settings['hold_minutes'] ?? 15)));
+    $baseHoldMinutes  = max(1, min(120, (int)($settings['hold_minutes'] ?? 10)));
+    $shortBeforeHours = max(1, min(24, (int)($settings['short_hold_before_hours'] ?? 2)));
+    $shortHoldMinutes = max(1, min($baseHoldMinutes, (int)($settings['short_hold_minutes'] ?? 5)));
+
+    $slotStartRaw = !empty($slot['start_time']) ? trim((string)$slot['start_time']) : '';
+    if ($slotStartRaw === '' && !empty($slot['slot_time'])) {
+        $slotParts = explode('-', (string)$slot['slot_time']);
+        $slotStartRaw = trim((string)($slotParts[0] ?? ''));
+    }
+    $slotStartTs = null;
+    if (preg_match('/(\d{1,2}):(\d{2})/', $slotStartRaw, $sm)) {
+        $slotStartHHMM = sprintf('%02d:%02d', (int)$sm[1], (int)$sm[2]);
+        $effectiveDate = date('Y-m-d', $bookingTs);
+        try {
+            $slotDt = new DateTimeImmutable($effectiveDate . ' ' . $slotStartHHMM . ':00', new DateTimeZone('Asia/Ho_Chi_Minh'));
+            $slotStartTs = $slotDt->getTimestamp();
+        } catch (Throwable $dtEx) {
+            $slotStartTs = null;
+        }
+    }
+    $nowTs = time();
+    if ($slotStartTs !== null && $slotStartTs > $nowTs && ($slotStartTs - $nowTs) < ($shortBeforeHours * 3600)) {
+        $holdMinutes = $shortHoldMinutes;
+    } else {
+        $holdMinutes = $baseHoldMinutes;
+    }
+    $isShortHold      = ($holdMinutes < $baseHoldMinutes);
     $depositAmount    = ($totalPrice > 0) ? max(1, (int)round($totalPrice * ($depositRate / 100))) : 0;
     $remainingAmount  = max(0, $totalPrice - $depositAmount);
 
@@ -335,6 +361,7 @@ function compute_server_booking_quote(PDO $pdo, array $input, bool $forUpdate = 
         'depositAmount'          => $depositAmount,
         'remainingAmount'        => $remainingAmount,
         'holdMinutes'            => $holdMinutes,
+        'isShortHold'            => $isShortHold,
         'bottleCost'             => $bottleCost,
         'redeemedBottles'        => $redeemedBottles,
         'pointsUsed'             => $pointsUsed,

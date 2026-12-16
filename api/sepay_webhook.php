@@ -372,11 +372,25 @@ try {
     $accountMismatch = ($accountNumber !== '' && $configuredAcc !== '' && strcasecmp($accountNumber, $configuredAcc) !== 0);
 
     $booking = null;
+    $linkedPitchIds = [];
     if (!$isAmbiguousCodes && !$accountMismatch && $foundCode !== '') {
         $cleanFoundCode = str_replace(['-', ' '], '', $foundCode);
-        $bStmt = $pdo->prepare("SELECT * FROM bookings WHERE code = ? OR REPLACE(code, '-', '') = ? LIMIT 1 FOR UPDATE");
-        $bStmt->execute([$foundCode, $cleanFoundCode]);
-        $booking = $bStmt->fetch() ?: null;
+        $prelimStmt = $pdo->prepare("SELECT id, pitch_id FROM bookings WHERE code = ? OR REPLACE(code, '-', '') = ? LIMIT 1");
+        $prelimStmt->execute([$foundCode, $cleanFoundCode]);
+        $prelimBooking = $prelimStmt->fetch(PDO::FETCH_ASSOC) ?: null;
+        if ($prelimBooking) {
+            $linkedPitchIds = get_conflicting_pitch_ids((string)($prelimBooking['pitch_id'] ?? ''));
+            sort($linkedPitchIds, SORT_STRING);
+            if (!empty($linkedPitchIds)) {
+                $pLockPh = sql_in_placeholders($linkedPitchIds);
+                $pLockStmt = $pdo->prepare("SELECT id FROM pitches WHERE id IN ({$pLockPh}) ORDER BY id ASC FOR UPDATE");
+                $pLockStmt->execute($linkedPitchIds);
+                $pLockStmt->fetchAll(PDO::FETCH_COLUMN);
+            }
+            $bStmt = $pdo->prepare("SELECT * FROM bookings WHERE id = ? LIMIT 1 FOR UPDATE");
+            $bStmt->execute([(int)$prelimBooking['id']]);
+            $booking = $bStmt->fetch() ?: null;
+        }
     }
 
     $matchStatus       = 'unmatched';
@@ -429,11 +443,191 @@ try {
             && ((string)($booking['cancel_policy_applied'] ?? '') === 'maintenance_auto_cancel')
         );
 
+        $cancelPolicyCur = trim((string)($booking['cancel_policy_applied'] ?? ''));
+        $isAutoCancelledLateCandidate = (
+            $bStatus === 'Đã hủy'
+            && $alreadyPaid <= 0
+            && in_array((string)($booking['refund_status'] ?? 'none'), ['', 'none'], true)
+            && in_array($cancelPolicyCur, ['auto_expired', 'draft_released', 'unpaid_noshow_cancel', ''], true)
+        );
+        $isLatePaymentCandidate = ($isExpiredHold || $isAutoCancelledLateCandidate);
+
         $maintDetail = ((!$isCancelledOrClosed && !$isExpiredHold) || $isMaintAutoCancelled) && function_exists('get_booking_maintenance_detail')
             ? get_booking_maintenance_detail($pdo, $booking)
             : null;
         if ($isMaintAutoCancelled && $maintDetail === null) {
             $maintDetail = ['reason' => trim((string)($booking['maintenance_reason'] ?? '')) ?: 'Sân đang bảo trì'];
+        }
+
+        $lateHandledAsRefund = false;
+        if ($maintDetail === null && $isLatePaymentCandidate) {
+            $applyLateExpiredRefund = function (string $reasonLabel) use (
+                $pdo, $booking, $bCode, $alreadyPaid, $transferAmount, $isAutoCancelledLateCandidate,
+                &$matchStatus, &$matchedCode, &$expectedAmount, &$discrepancy, &$mismatchReason, &$auditAction, &$newAuditVal
+            ): void {
+                $newTotalPaid = $alreadyPaid + $transferAmount;
+                $hasCancelCol = db_table_has_column($pdo, 'bookings', 'cancel_policy_applied');
+                $hasRefundCols = function_exists('refund_has_columns') && refund_has_columns($pdo);
+                $updExpSql = "
+                    UPDATE bookings
+                    SET status = 'Đã hủy',
+                        payment_status = 'Chờ hoàn cọc 100%',
+                        paid_amount = ?,
+                        transfer_paid_amount = COALESCE(transfer_paid_amount, 0) + ?,
+                        remaining_amount = 0,
+                        refund_amount = ?,
+                        " . ($hasCancelCol ? "cancel_policy_applied = 'expired_paid_refund'," : "") . "
+                        " . ($hasRefundCols ? "refund_status = 'pending', refund_requested_at = COALESCE(refund_requested_at, NOW())," : "") . "
+                        note = CONCAT(IFNULL(note, ''), ?)
+                    WHERE id = ?
+                ";
+                $expNote = ' [Webhook nhận ' . number_format($transferAmount, 0, ',', '.') . 'đ sau khi hết hạn giữ chỗ (' . $reasonLabel . ') - Chờ hoàn 100%]';
+                $pdo->prepare($updExpSql)->execute([$newTotalPaid, $transferAmount, $newTotalPaid, $expNote, (int)$booking['id']]);
+                if (!$isAutoCancelledLateCandidate) {
+                    restore_booking_resources_on_cancel($pdo, $booking, false);
+                }
+
+                $matchStatus    = 'unmatched';
+                $matchedCode    = null;
+                $expectedAmount = 0;
+                $discrepancy    = $transferAmount;
+                $mismatchReason = "Đơn đã hết hạn giữ chỗ ({$reasonLabel}) — đã chuyển sang hàng Chờ hoàn cọc 100%";
+                $auditAction    = 'AUTO_CANCEL_UNDERPAID_EXPIRED';
+                $newAuditVal    = "Nhận " . number_format($transferAmount, 0, ',', '.') . "đ cho đơn hết hạn giữ chỗ #{$bCode} ({$reasonLabel}) -> Chờ hoàn cọc 100%";
+            };
+
+            $slotBlockedReason = null;
+            $lateMaint = function_exists('get_booking_maintenance_detail')
+                ? get_booking_maintenance_detail($pdo, $booking)
+                : null;
+            if ($lateMaint !== null) {
+                $slotBlockedReason = 'sân đang có lịch bảo trì';
+            } else {
+                $bookingWeeks = max(1, (int)($booking['weeks_count'] ?? 1));
+                $bookingBaseTs = strtotime((string)($booking['booking_date'] ?? ''));
+                $bSlotId = (string)($booking['slot_id'] ?? '');
+                $bSlotTime = (string)($booking['slot_time'] ?? '');
+                $bStart = '';
+                $bEnd = '';
+                if ($bSlotId !== '') {
+                    $tsInfoStmt = $pdo->prepare("SELECT start_time, end_time, slot_time FROM time_slots WHERE id = ? LIMIT 1");
+                    $tsInfoStmt->execute([$bSlotId]);
+                    $tsInfoRow = $tsInfoStmt->fetch(PDO::FETCH_ASSOC);
+                    if ($tsInfoRow) {
+                        $bStart = substr(trim((string)($tsInfoRow['start_time'] ?? '')), 0, 5);
+                        $bEnd   = substr(trim((string)($tsInfoRow['end_time'] ?? '')), 0, 5);
+                        if ($bSlotTime === '' && !empty($tsInfoRow['slot_time'])) {
+                            $bSlotTime = (string)$tsInfoRow['slot_time'];
+                        }
+                    }
+                }
+                if (($bStart === '' || $bEnd === '') && strpos($bSlotTime, '-') !== false) {
+                    $sp = explode('-', $bSlotTime);
+                    $bStart = substr(trim((string)($sp[0] ?? '05:30')), 0, 5);
+                    $bEnd   = substr(trim((string)($sp[1] ?? '23:00')), 0, 5);
+                }
+                if ($bStart === '') { $bStart = '05:30'; }
+                if ($bEnd === '')   { $bEnd   = '23:00'; }
+
+                $conflictPids = !empty($linkedPitchIds) ? $linkedPitchIds : get_conflicting_pitch_ids((string)$booking['pitch_id']);
+                $cPh = sql_in_placeholders($conflictPids);
+                if ($bookingBaseTs !== false && !empty($conflictPids)) {
+                    for ($wk = 0; $wk < $bookingWeeks; $wk++) {
+                        $chkDate = date('Y-m-d', strtotime("+{$wk} week", $bookingBaseTs));
+                        $occStmt = $pdo->prepare("
+                            SELECT b.id
+                            FROM bookings b
+                            LEFT JOIN time_slots ts ON ts.id = b.slot_id
+                            WHERE b.id != ?
+                              AND b.pitch_id IN ({$cPh})
+                              AND (
+                                b.booking_date = ?
+                                OR (
+                                  DATEDIFF(?, b.booking_date) BETWEEN 0 AND 7 * (GREATEST(1, COALESCE(b.weeks_count, 1)) - 1)
+                                  AND MOD(DATEDIFF(?, b.booking_date), 7) = 0
+                                )
+                              )
+                              AND SUBSTR(TRIM(IFNULL(NULLIF(ts.start_time, ''), SUBSTRING_INDEX(b.slot_time, '-', 1))), 1, 5) < ?
+                              AND SUBSTR(TRIM(IFNULL(NULLIF(ts.end_time, ''), SUBSTRING_INDEX(b.slot_time, '-', -1))), 1, 5) > ?
+                              AND b.status NOT IN ('Đã hủy', 'Khách chưa đến')
+                              AND b.payment_status NOT IN ('Đã hủy', 'Tịch thu cọc 30%', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc')
+                            LIMIT 1 FOR UPDATE
+                        ");
+                        $occStmt->execute(array_merge([(int)$booking['id']], $conflictPids, [$chkDate, $chkDate, $chkDate, $bEnd, $bStart]));
+                        if ($occStmt->fetchColumn()) {
+                            $slotBlockedReason = 'khung giờ đã có người khác giữ/đặt';
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if ($slotBlockedReason !== null) {
+                $applyLateExpiredRefund($slotBlockedReason);
+                $lateHandledAsRefund = true;
+            } else {
+                $pdo->exec('SAVEPOINT sp_late_reactivate');
+                try {
+                    $hasCancelCol = db_table_has_column($pdo, 'bookings', 'cancel_policy_applied');
+                    $hasRefundCols = function_exists('refund_has_columns') && refund_has_columns($pdo);
+                    $reactNote = $isAutoCancelledLateCandidate
+                        ? ' [Tự động khôi phục đơn khi nhận chuyển khoản muộn - khung giờ còn trống]'
+                        : ' [Nhận chuyển khoản trong/sau thời gian giữ chỗ - khung giờ còn trống]';
+                    $reactSql = "
+                        UPDATE bookings
+                        SET status = 'Giữ chỗ',
+                            payment_status = 'Chờ duyệt cọc',
+                            refund_amount = 0,
+                            " . ($hasCancelCol ? "cancel_policy_applied = NULL," : "") . "
+                            " . ($hasRefundCols ? "refund_status = 'none'," : "") . "
+                            note = CONCAT(IFNULL(note, ''), ?)
+                        WHERE id = ?
+                    ";
+                    $pdo->prepare($reactSql)->execute([$reactNote, (int)$booking['id']]);
+
+                    if ($isAutoCancelledLateCandidate && in_array($cancelPolicyCur, ['auto_expired', 'draft_released', 'unpaid_noshow_cancel'], true)) {
+                        if (!empty($booking['voucher_code']) && db_table_has_column($pdo, 'vouchers', 'used_count')) {
+                            $pdo->prepare("UPDATE vouchers SET used_count = used_count + 1 WHERE code = ?")
+                                ->execute([(string)$booking['voucher_code']]);
+                        }
+                        if (!empty($booking['services_json'])) {
+                            $reactServices = json_decode((string)$booking['services_json'], true);
+                            if (is_array($reactServices)) {
+                                $reDeductStmt = $pdo->prepare("UPDATE extra_services SET stock_qty = GREATEST(0, stock_qty - ?) WHERE id = ? AND track_inventory = 1");
+                                foreach ($reactServices as $rs) {
+                                    if (!is_array($rs)) {
+                                        continue;
+                                    }
+                                    $rsId = sanitize_string($rs['id'] ?? '', 30);
+                                    $rsQty = max(0, (int)($rs['quantity'] ?? 0));
+                                    $rsPaidItem = !array_key_exists('price', $rs) || (int)$rs['price'] > 0;
+                                    if ($rsId !== '' && $rsQty > 0 && $rsPaidItem) {
+                                        $reDeductStmt->execute([$rsQty, $rsId]);
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    $pdo->exec('RELEASE SAVEPOINT sp_late_reactivate');
+                    $bStatus = 'Giữ chỗ';
+                    $pStatus = 'Chờ duyệt cọc';
+                    $isCancelledOrClosed = false;
+                    $isExpiredHold = false;
+                } catch (PDOException $reactEx) {
+                    $rSqlState = (string)$reactEx->getCode();
+                    $rDriverCode = isset($reactEx->errorInfo[1]) ? (int)$reactEx->errorInfo[1] : 0;
+                    if (($rSqlState === '23000' || $rDriverCode === 1062)
+                        && (stripos($reactEx->getMessage(), 'uniq_bookings_active_slot_key') !== false || stripos($reactEx->getMessage(), 'active_slot_key') !== false)) {
+                        $pdo->exec('ROLLBACK TO SAVEPOINT sp_late_reactivate');
+                        $pdo->exec('RELEASE SAVEPOINT sp_late_reactivate');
+                        $applyLateExpiredRefund('khung giờ vừa có người khác đặt');
+                        $lateHandledAsRefund = true;
+                    } else {
+                        throw $reactEx;
+                    }
+                }
+            }
         }
 
         if ($maintDetail !== null) {
@@ -475,34 +669,8 @@ try {
             $mismatchReason = "Chờ hoàn 100% do bảo trì ({$maintReason})";
             $auditAction    = 'WEBHOOK_MAINTENANCE_REFUND';
             $newAuditVal    = "Nhận " . number_format($transferAmount, 0, ',', '.') . "đ cho đơn #{$bCode} khi sân bảo trì -> Chờ hoàn cọc 100%";
-        } elseif ($isExpiredHold) {
-            $newTotalPaid = $alreadyPaid + $transferAmount;
-            $hasCancelCol = db_table_has_column($pdo, 'bookings', 'cancel_policy_applied');
-            $hasRefundCols = function_exists('refund_has_columns') && refund_has_columns($pdo);
-            $updExpSql = "
-                UPDATE bookings
-                SET status = 'Đã hủy',
-                    payment_status = 'Chờ hoàn cọc 100%',
-                    paid_amount = ?,
-                    transfer_paid_amount = COALESCE(transfer_paid_amount, 0) + ?,
-                    remaining_amount = 0,
-                    refund_amount = ?,
-                    " . ($hasCancelCol ? "cancel_policy_applied = 'expired_paid_refund'," : "") . "
-                    " . ($hasRefundCols ? "refund_status = 'pending', refund_requested_at = COALESCE(refund_requested_at, NOW())," : "") . "
-                    note = CONCAT(IFNULL(note, ''), ?)
-                WHERE id = ?
-            ";
-            $expNote = ' [Webhook nhận ' . number_format($transferAmount, 0, ',', '.') . 'đ sau khi hết hạn giữ chỗ - Chờ hoàn 100%]';
-            $pdo->prepare($updExpSql)->execute([$newTotalPaid, $transferAmount, $newTotalPaid, $expNote, (int)$booking['id']]);
-            restore_booking_resources_on_cancel($pdo, $booking, false);
-
-            $matchStatus    = 'unmatched';
-            $matchedCode    = null;
-            $expectedAmount = 0;
-            $discrepancy    = $transferAmount;
-            $mismatchReason = 'Đơn đã hết hạn giữ chỗ — đã chuyển sang hàng Chờ hoàn cọc 100%';
-            $auditAction    = 'AUTO_CANCEL_UNDERPAID_EXPIRED';
-            $newAuditVal    = "Nhận " . number_format($transferAmount, 0, ',', '.') . "đ cho đơn hết hạn giữ chỗ #{$bCode} -> Chờ hoàn cọc 100%";
+        } elseif ($lateHandledAsRefund) {
+            // Đã xử lý chuyển sang Chờ hoàn cọc 100% ở nhánh late payment candidate
         } elseif ($isCancelledOrClosed) {
             $matchStatus    = 'unmatched';
             $matchedCode    = null;

@@ -118,6 +118,7 @@ CREATE TABLE IF NOT EXISTS `bookings` (
     `staff_id` INT NULL DEFAULT NULL,
     `customer_name` VARCHAR(100) NOT NULL,
     `phone` VARCHAR(20) NOT NULL,
+    `client_ip` VARCHAR(45) NULL DEFAULT NULL,
     `email` VARCHAR(100) NOT NULL DEFAULT 'khachhang@sanbongpro.vn',
     `pitch_id` VARCHAR(20) NOT NULL,
     `booking_date` DATE NOT NULL,
@@ -160,6 +161,9 @@ CREATE TABLE IF NOT EXISTS `bookings` (
     `note` TEXT NULL,
     `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `expires_at` DATETIME NULL DEFAULT NULL,
+    `grace_extended` TINYINT(1) NOT NULL DEFAULT 0,
+    `grace_extended_at` DATETIME NULL DEFAULT NULL,
+    `active_slot_key` VARCHAR(64) GENERATED ALWAYS AS (CASE WHEN `status` NOT IN ('Đã hủy', 'Khách chưa đến') AND `payment_status` NOT IN ('Đã hủy', 'Tịch thu cọc 30%', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc') THEN CONCAT(`pitch_id`, '|', DATE_FORMAT(`booking_date`, '%Y-%m-%d'), '|', `slot_id`) ELSE NULL END) VIRTUAL,
     CONSTRAINT `fk_bookings_pitch` FOREIGN KEY (`pitch_id`) REFERENCES `pitches`(`id`) ON DELETE CASCADE,
     CONSTRAINT `fk_bookings_slot` FOREIGN KEY (`slot_id`) REFERENCES `time_slots`(`id`) ON DELETE CASCADE,
     CONSTRAINT `fk_bookings_user` FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE SET NULL,
@@ -175,7 +179,9 @@ CREATE TABLE IF NOT EXISTS `bookings` (
     INDEX `idx_bookings_pitch_date` (`pitch_id`, `booking_date`),
     INDEX `idx_bookings_refund_status` (`refund_status`, `refund_requested_at`),
     INDEX `idx_bookings_maintenance_affected` (`maintenance_affected`, `booking_date`),
-    UNIQUE INDEX `uniq_booking_idempotency` (`idempotency_key`)
+    UNIQUE INDEX `uniq_booking_idempotency` (`idempotency_key`),
+    UNIQUE INDEX `uniq_bookings_active_slot_key` (`active_slot_key`),
+    INDEX `idx_bookings_client_ip_pending` (`client_ip`, `status`, `payment_status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- So thu noi bo cua doi, tach biet voi thanh toan cho san.
@@ -410,7 +416,11 @@ INSERT IGNORE INTO `settings` (`setting_key`, `setting_value`) VALUES
 ('price_p11_base', '900000'),
 ('price_p11_peak', '1200000'),
 ('price_p11_weekend', '1400000'),
-('hold_minutes', '15'),
+('hold_minutes', '10'),
+('short_hold_minutes', '5'),
+('short_hold_before_hours', '2'),
+('grace_minutes', '5'),
+('release_buffer_minutes', '2'),
 ('refund_full_hours', '24'),
 ('refund_partial_hours', '4'),
 ('auto_cancel_enabled', '1');

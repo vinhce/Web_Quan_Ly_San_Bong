@@ -192,23 +192,56 @@ function handle_create_booking(?PDO $pdo, array $data): void {
         }
     }
 
-    if (!$isWalkin && $pdo !== null && $phone !== '') {
+    $clientIp = function_exists('get_client_ip') ? (string)get_client_ip() : (string)($_SERVER['REMOTE_ADDR'] ?? '');
+    $validClientIp = ($clientIp !== '' && filter_var($clientIp, FILTER_VALIDATE_IP) !== false) ? $clientIp : '';
+    $authUserId = !empty($userId) ? (int)$userId : (isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : 0);
+    $sessionOwnedCodes = (isset($_SESSION['owned_booking_codes']) && is_array($_SESSION['owned_booking_codes']))
+        ? array_values(array_unique(array_filter(array_map(static fn($c) => trim((string)$c), $_SESSION['owned_booking_codes']))))
+        : [];
+
+    if (!$isWalkin && $pdo !== null) {
+        maybe_run_auto_release_throttled($pdo, 5);
         try {
             $cleanPh = preg_replace('/[^0-9]/', '', $phone);
-            $holdStmt = $pdo->prepare("
-                SELECT COUNT(*) FROM bookings
-                WHERE REPLACE(REPLACE(REPLACE(phone, ' ', ''), '.', ''), '-', '') = ?
-                  AND payment_status IN ('Chờ duyệt cọc', 'Chờ cọc 30%')
-                  AND (paid_amount = 0 OR paid_amount IS NULL)
-                  AND status NOT IN ('Đã hủy', 'Khách chưa đến')
-            ");
-            $holdStmt->execute([$cleanPh]);
-            if ((int)$holdStmt->fetchColumn() >= 2) {
-                json_response([
-                    'success'  => false,
-                    'message'  => 'Bạn đang có 2 đơn đặt sân chờ thanh toán cọc. Vui lòng hoàn tất thanh toán hoặc chờ đơn hết hạn trước khi tạo thêm.',
-                    'ref_code' => 'ERR_TOO_MANY_PENDING_BOOKINGS'
-                ], 429);
+            $identityClauses = [];
+            $identityParams  = [];
+            if ($cleanPh !== '') {
+                $identityClauses[] = "REPLACE(REPLACE(REPLACE(phone, ' ', ''), '.', ''), '-', '') = ?";
+                $identityParams[]  = $cleanPh;
+            }
+            if ($authUserId > 0) {
+                $identityClauses[] = "user_id = ?";
+                $identityParams[]  = $authUserId;
+            }
+            if ($validClientIp !== '' && db_table_has_column($pdo, 'bookings', 'client_ip')) {
+                $identityClauses[] = "client_ip = ?";
+                $identityParams[]  = $validClientIp;
+            }
+            if (!empty($sessionOwnedCodes)) {
+                $recentSessionCodes = array_slice($sessionOwnedCodes, -50);
+                $codePh = sql_in_placeholders($recentSessionCodes);
+                $identityClauses[] = "code IN ({$codePh})";
+                $identityParams = array_merge($identityParams, $recentSessionCodes);
+            }
+
+            if (!empty($identityClauses)) {
+                $holdStmt = $pdo->prepare("
+                    SELECT COUNT(*) FROM bookings
+                    WHERE (" . implode(' OR ', $identityClauses) . ")
+                      AND payment_status IN ('Chờ duyệt cọc', 'Chờ cọc 30%')
+                      AND (paid_amount = 0 OR paid_amount IS NULL)
+                      AND status NOT IN ('Đã hủy', 'Khách chưa đến')
+                      AND (expires_at IS NULL OR expires_at > NOW())
+                ");
+                $holdStmt->execute($identityParams);
+                if ((int)$holdStmt->fetchColumn() >= 2) {
+                    json_response([
+                        'success'  => false,
+                        'code'     => 'ERR_TOO_MANY_PENDING_BOOKINGS',
+                        'ref_code' => 'ERR_TOO_MANY_PENDING_BOOKINGS',
+                        'message'  => 'Bạn đang có 2 đơn đặt sân chờ thanh toán cọc. Vui lòng hoàn tất thanh toán hoặc chờ đơn hết hạn trước khi tạo thêm.'
+                    ], 429);
+                }
             }
         } catch (Throwable $phEx) {
             error_log("[PENDING HOLD CHECK WARN] " . $phEx->getMessage());
@@ -343,12 +376,34 @@ function handle_create_booking(?PDO $pdo, array $data): void {
     }
     $code = $prefix . random_int(100000, 999999);
 
-    if (!isset($_SESSION['owned_booking_codes']) || !is_array($_SESSION['owned_booking_codes'])) {
-        $_SESSION['owned_booking_codes'] = [];
-    }
-    $_SESSION['owned_booking_codes'][] = $code;
+    maybe_run_auto_release_throttled($pdo, 5);
 
-    maybe_run_auto_release_throttled($pdo, 30);
+    $respondSlotHeld = static function (?array $busyRow): void {
+        $busyPaidAmt = max(0, (int)($busyRow['paid_amount'] ?? 0));
+        $busyPaySt   = (string)($busyRow['payment_status'] ?? '');
+        $busySt      = (string)($busyRow['status'] ?? '');
+        $isExistingPaid = ($busyPaidAmt > 0)
+            || in_array($busyPaySt, ['Đã cọc 30%', 'Đã cọc 60%', 'Đã cọc', 'Đã thanh toán đủ', 'Đã thanh toán 100%', 'Còn thiếu phần phát sinh', 'deposited', 'completed', 'paid'], true)
+            || (mb_stripos($busyPaySt, 'Đã cọc') !== false)
+            || in_array($busySt, ['Đang đá', 'completed', 'Hoàn thành', 'Đã đá - chưa tất toán'], true);
+        $holdSecondsLeft = (!$isExistingPaid && !empty($busyRow['expires_at']))
+            ? max(0, (int)(strtotime((string)$busyRow['expires_at']) - time()))
+            : 0;
+        $msg = $isExistingPaid
+            ? 'Khung giờ này đã có người đặt cọc. Vui lòng chọn khung giờ khác.'
+            : 'Khung giờ này vừa có người giữ chỗ. Vui lòng chọn khung giờ khác hoặc thử lại sau ít phút.';
+        json_response([
+            'success'         => false,
+            'code'            => 'ERR_SLOT_HELD',
+            'ref_code'        => 'ERR_SLOT_HELD',
+            'message'         => $msg,
+            'holdSecondsLeft' => $holdSecondsLeft
+        ], 409);
+    };
+
+    $sortedConflictIds = [];
+    $sStart = '05:30';
+    $sEnd   = '23:00';
 
     try {
         $pdo->beginTransaction();
@@ -417,7 +472,7 @@ function handle_create_booking(?PDO $pdo, array $data): void {
         for ($k = 0; $k < $weeksCount; $k++) {
             $checkDate = date('Y-m-d', strtotime("+{$k} week", $bookingDateTime));
             $checkDuplicateStmt = $pdo->prepare("
-                SELECT b.code, b.pitch_id, b.slot_id, b.slot_time
+                SELECT b.code, b.pitch_id, b.slot_id, b.slot_time, b.expires_at, b.paid_amount, b.payment_status, b.status
                 FROM bookings b
                 LEFT JOIN time_slots ts ON ts.id = b.slot_id
                 WHERE b.pitch_id IN ({$pitchPlaceholders})
@@ -438,15 +493,7 @@ function handle_create_booking(?PDO $pdo, array $data): void {
             $existingBusy = $checkDuplicateStmt->fetch(PDO::FETCH_ASSOC);
             if ($existingBusy) {
                 $pdo->rollBack();
-                $weekNote = ($weeksCount > 1) ? (" (buổi tuần thứ " . ($k + 1) . ")") : "";
-                $conflictPitchNote = (!empty($existingBusy['pitch_id']) && strcasecmp((string)$existingBusy['pitch_id'], $pitchId) !== 0)
-                    ? " (trùng lịch sân liên kết {$existingBusy['pitch_id']})"
-                    : "";
-                json_response([
-                    'success'  => false,
-                    'message'  => "Khung giờ {$slot['slot_time']} ngày {$checkDate}{$weekNote} tại {$pitch['name']} bị trùng thời gian với đơn đặt trước (#{$existingBusy['code']} - {$existingBusy['slot_time']}){$conflictPitchNote}. Vui lòng chọn khung giờ khác!",
-                    'ref_code' => 'ERR_DOUBLE_BOOKING'
-                ], 409);
+                $respondSlotHeld($existingBusy);
             }
 
             $maintRow = find_active_maintenance_for_slot($pdo, $pitchId, $checkDate, (string)$slot['slot_time']);
@@ -636,6 +683,8 @@ function handle_create_booking(?PDO $pdo, array $data): void {
         if ($hasConsentCol && !$isWalkin) { $bCols[] = 'privacy_consent_at'; $bVals[] = date('Y-m-d H:i:s'); }
         $hasIdemCol = db_table_has_column($pdo, 'bookings', 'idempotency_key');
         if ($hasIdemCol && $idempotencyKey !== '') { $bCols[] = 'idempotency_key'; $bVals[] = $idempotencyKey; }
+        $hasClientIpCol = db_table_has_column($pdo, 'bookings', 'client_ip');
+        if ($hasClientIpCol && $validClientIp !== '') { $bCols[] = 'client_ip'; $bVals[] = $validClientIp; }
         $hasStaffCol = db_table_has_column($pdo, 'bookings', 'staff_id');
         if ($hasStaffCol && $isWalkin && isset($walkinActor['id'])) { $bCols[] = 'staff_id'; $bVals[] = (int)$walkinActor['id']; }
 
@@ -789,6 +838,7 @@ function handle_create_booking(?PDO $pdo, array $data): void {
                 'paymentStatus'         => $paymentStatus,
                 'paymentMethod'         => $paymentMethod,
                 'holdMinutes'           => $holdMinutes,
+                'isShortHold'           => !empty($quote['isShortHold']),
                 'expiresAt'             => $expiresAtIso,
                 'bottleCost'            => $bottleCost,
                 'pointsUsed'            => $pointsUsed,
@@ -800,11 +850,59 @@ function handle_create_booking(?PDO $pdo, array $data): void {
                 'noShowWarning'         => ($noShowCount >= 2)
             ]
         ], 201);
-    } catch (Exception $e) {
+    } catch (Throwable $e) {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
         }
-        error_log("[BOOKING ERROR] " . $e->getMessage());
+        $sqlState   = $e instanceof PDOException ? (string)$e->getCode() : '';
+        $driverCode = ($e instanceof PDOException && isset($e->errorInfo[1])) ? (int)$e->errorInfo[1] : 0;
+        $errMsg     = $e->getMessage();
+        $isActiveSlotDup = ($sqlState === '23000' || $driverCode === 1062)
+            && (stripos($errMsg, 'uniq_bookings_active_slot_key') !== false || stripos($errMsg, 'active_slot_key') !== false);
+        $isDeadlock = ($driverCode === 1213 || $sqlState === '40001');
+
+        if ($isActiveSlotDup || $isDeadlock) {
+            $recheckBusy = null;
+            try {
+                $lookupIds = !empty($sortedConflictIds) ? $sortedConflictIds : get_conflicting_pitch_ids($pitchId);
+                if (!empty($lookupIds)) {
+                    $rePh = sql_in_placeholders($lookupIds);
+                    for ($rk = 0; $rk < $weeksCount; $rk++) {
+                        $rDate = date('Y-m-d', strtotime("+{$rk} week", $bookingDateTime));
+                        $reStmt = $pdo->prepare("
+                            SELECT b.expires_at, b.paid_amount, b.payment_status, b.status
+                            FROM bookings b
+                            LEFT JOIN time_slots ts ON ts.id = b.slot_id
+                            WHERE b.pitch_id IN ({$rePh})
+                              AND (
+                                b.booking_date = ?
+                                OR (
+                                  DATEDIFF(?, b.booking_date) BETWEEN 0 AND 7 * (GREATEST(1, COALESCE(b.weeks_count, 1)) - 1)
+                                  AND MOD(DATEDIFF(?, b.booking_date), 7) = 0
+                                )
+                              )
+                              AND SUBSTR(TRIM(IFNULL(NULLIF(ts.start_time, ''), SUBSTRING_INDEX(b.slot_time, '-', 1))), 1, 5) < ?
+                              AND SUBSTR(TRIM(IFNULL(NULLIF(ts.end_time, ''), SUBSTRING_INDEX(b.slot_time, '-', -1))), 1, 5) > ?
+                              AND b.status NOT IN ('Đã hủy', 'Khách chưa đến')
+                              AND b.payment_status NOT IN ('Đã hủy', 'Tịch thu cọc 30%', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc')
+                            LIMIT 1
+                        ");
+                        $reStmt->execute(array_merge($lookupIds, [$rDate, $rDate, $rDate, $sEnd, $sStart]));
+                        $recheckBusy = $reStmt->fetch(PDO::FETCH_ASSOC) ?: null;
+                        if ($recheckBusy) {
+                            break;
+                        }
+                    }
+                }
+            } catch (Throwable $reEx) {
+                error_log('[BOOKING CONFLICT RECHECK WARN] ' . $reEx->getMessage());
+            }
+            if ($isActiveSlotDup || $recheckBusy !== null) {
+                $respondSlotHeld($recheckBusy);
+            }
+        }
+
+        error_log("[BOOKING ERROR] " . $errMsg);
         json_response([
             'success'  => false,
             'message'  => 'Đã xảy ra sự cố khi xử lý đơn đặt sân. Vui lòng thử lại.',

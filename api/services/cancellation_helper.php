@@ -330,15 +330,17 @@ function restore_booking_resources_on_cancel(PDO $pdo, array $booking, bool $rev
 function run_auto_release_expired_bookings(?PDO $pdo, bool $force = false): array {
     try {
         if (!$pdo) {
-            return ['released_count' => 0, 'codes' => [], 'hold_minutes' => 15, 'skipped' => 'no_db'];
+            return ['released_count' => 0, 'codes' => [], 'hold_minutes' => 10, 'skipped' => 'no_db'];
         }
         if ($pdo->inTransaction()) {
-            return ['released_count' => 0, 'codes' => [], 'hold_minutes' => 15, 'skipped' => 'in_transaction'];
+            return ['released_count' => 0, 'codes' => [], 'hold_minutes' => 10, 'skipped' => 'in_transaction'];
         }
 
         $settings = get_system_settings_map($pdo);
         $autoCancelEnabled = (string)($settings['auto_cancel_enabled'] ?? '1');
-        $holdMinutes = max(5, min(120, (int)($settings['hold_minutes'] ?? 15)));
+        $holdMinutes = max(1, min(120, (int)($settings['hold_minutes'] ?? 10)));
+        $releaseBufferMinutes = max(0, min(30, (int)($settings['release_buffer_minutes'] ?? 2)));
+        $totalReleaseMinutes = $holdMinutes + $releaseBufferMinutes;
 
         if (!$force && $autoCancelEnabled === '0') {
             $wlExp = expire_stale_waitlist_holds($pdo);
@@ -368,12 +370,12 @@ function run_auto_release_expired_bookings(?PDO $pdo, bool $force = false): arra
                   AND code NOT IN (SELECT matched_booking_code FROM bank_transactions WHERE matched_booking_code IS NOT NULL AND match_status IN ('matched', 'underpaid', 'overpaid', 'resolved'))
                   AND code NOT IN (SELECT detected_booking_code FROM bank_transactions WHERE detected_booking_code IS NOT NULL)
                   AND (
-                      (expires_at IS NOT NULL AND expires_at <= NOW())
+                      (expires_at IS NOT NULL AND DATE_ADD(expires_at, INTERVAL ? MINUTE) <= NOW())
                       OR (expires_at IS NULL AND created_at <= DATE_SUB(NOW(), INTERVAL ? MINUTE))
                   )
                 FOR UPDATE
             ");
-            $selStmt->execute([$holdMinutes]);
+            $selStmt->execute([$releaseBufferMinutes, $totalReleaseMinutes]);
             $expiredRows = $selStmt->fetchAll(PDO::FETCH_ASSOC);
 
             $underpaidGraceMinutes = $holdMinutes + 30;
@@ -505,15 +507,16 @@ function run_auto_release_expired_bookings(?PDO $pdo, bool $force = false): arra
         $wlExp = expire_stale_waitlist_holds($pdo);
 
         return [
-            'released_count'   => count($codes),
-            'codes'            => $codes,
-            'hold_minutes'     => $holdMinutes,
-            'waitlist_expired' => $wlExp['expired_count'] ?? 0,
-            'waitlist_promoted'=> $wlExp['promoted_count'] ?? 0
+            'released_count'         => count($codes),
+            'codes'                  => $codes,
+            'hold_minutes'           => $holdMinutes,
+            'release_buffer_minutes' => $releaseBufferMinutes,
+            'waitlist_expired'       => $wlExp['expired_count'] ?? 0,
+            'waitlist_promoted'      => $wlExp['promoted_count'] ?? 0
         ];
     } catch (Throwable $outerEx) {
         error_log("[AUTO RELEASE EXPIRED FATAL PREVENTED] " . $outerEx->getMessage());
-        return ['released_count' => 0, 'codes' => [], 'hold_minutes' => 15, 'error' => 'outer_exception'];
+        return ['released_count' => 0, 'codes' => [], 'hold_minutes' => 10, 'error' => 'outer_exception'];
     }
 }
 

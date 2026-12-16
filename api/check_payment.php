@@ -20,6 +20,11 @@ if (empty($code)) {
 
 try {
     $booking = null;
+    $inBuffer = false;
+    $holdSecondsLeft = null;
+    $expTs = false;
+    $holdMinutesCfg = 10;
+    $releaseBufferMinutes = 2;
     if ($pdo) {
         $stmt = $pdo->prepare("SELECT * FROM bookings WHERE code = ? OR REPLACE(code, '-', '') = ? LIMIT 1");
         $cleanCode = str_replace('-', '', strtoupper($code));
@@ -47,10 +52,17 @@ try {
                 session_write_close();
             }
 
+            $sysSettings = function_exists('get_system_settings_map') ? get_system_settings_map($pdo) : [];
+            $holdMinutesCfg = max(1, min(120, (int)($sysSettings['hold_minutes'] ?? 10)));
+            $releaseBufferMinutes = max(0, min(30, (int)($sysSettings['release_buffer_minutes'] ?? 2)));
+
             $depositAmt = max(0, (int)($booking['deposit_amount'] ?? 0));
             $paidAmt    = max(0, (int)($booking['paid_amount'] ?? 0));
             $payStatus  = (string)($booking['payment_status'] ?? '');
             $bStatus    = (string)($booking['status'] ?? '');
+            $nowTs      = time();
+            $expTs      = !empty($booking['expires_at']) ? strtotime((string)$booking['expires_at']) : false;
+            $holdSecondsLeft = ($expTs !== false) ? max(0, $expTs - $nowTs) : null;
 
             $isPaidByStatus = in_array($payStatus, ['Đã cọc 30%', 'Đã cọc 60%', 'Đã cọc', 'Đã thanh toán đủ', 'Đã thanh toán 100%'], true) || (stripos($payStatus, 'Đã cọc') !== false);
             $isPaidByAmount = ($depositAmt > 0 && $paidAmt >= $depositAmt);
@@ -60,14 +72,22 @@ try {
                 in_array($payStatus, ['Đã hủy', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%', 'Tịch thu cọc 30%', 'Phạt 50% cọc', 'Bảo lưu cọc 30%'], true)
             );
             $isPastHold = (
-                !empty($booking['expires_at']) &&
-                strtotime((string)$booking['expires_at']) <= time() &&
+                $expTs !== false &&
+                ($expTs + ($releaseBufferMinutes * 60)) <= $nowTs &&
                 $paidAmt <= 0 &&
                 !$isPaidByStatus
             );
+            $inBuffer = (
+                $expTs !== false &&
+                $expTs <= $nowTs &&
+                $nowTs < ($expTs + ($releaseBufferMinutes * 60)) &&
+                $paidAmt <= 0 &&
+                !$isPaidByStatus &&
+                !$isCancelledOrExpiredStatus
+            );
             $isUnderpaidPastHold = (
-                !empty($booking['expires_at']) &&
-                strtotime((string)$booking['expires_at']) <= time() &&
+                $expTs !== false &&
+                $expTs <= $nowTs &&
                 $paidAmt > 0 &&
                 $depositAmt > 0 &&
                 $paidAmt < $depositAmt &&
@@ -77,20 +97,33 @@ try {
 
             if ($isCancelledOrExpiredStatus || $isPastHold) {
                 $releasedNow = false;
+                $stillExpired = $isCancelledOrExpiredStatus;
                 if (!$isCancelledOrExpiredStatus && $isPastHold && $paidAmt <= 0) {
                     $pdo->beginTransaction();
                     try {
                         $lockExpStmt = $pdo->prepare("SELECT * FROM bookings WHERE id = ? LIMIT 1 FOR UPDATE");
                         $lockExpStmt->execute([(int)$booking['id']]);
                         $freshExp = $lockExpStmt->fetch(PDO::FETCH_ASSOC);
-                        if ($freshExp && !in_array((string)$freshExp['status'], ['Đã hủy', 'Khách chưa đến'], true) && (int)($freshExp['paid_amount'] ?? 0) <= 0) {
+                        $freshExpTs = ($freshExp && !empty($freshExp['expires_at'])) ? strtotime((string)$freshExp['expires_at']) : false;
+                        $freshStillPastBuffer = ($freshExpTs !== false && ($freshExpTs + ($releaseBufferMinutes * 60)) <= time());
+                        if ($freshExp && in_array((string)$freshExp['status'], ['Đã hủy', 'Khách chưa đến'], true)) {
+                            $stillExpired = true;
+                            $payStatus = (string)($freshExp['payment_status'] ?? 'Đã hủy');
+                            $bStatus = (string)$freshExp['status'];
+                        } elseif ($freshExp && $freshStillPastBuffer && (int)($freshExp['paid_amount'] ?? 0) <= 0) {
                             $hasIdem = db_table_has_column($pdo, 'bookings', 'idempotency_key');
                             $updExpSql = "UPDATE bookings SET status = 'Đã hủy', payment_status = 'Đã hủy', remaining_amount = 0, refund_amount = 0, cancel_policy_applied = 'auto_expired'" . ($hasIdem ? ", idempotency_key = NULL" : "") . ", note = CONCAT(IFNULL(note, ''), ' [Tự động hủy & nhả sân do hết thời gian giữ chỗ]') WHERE id = ?";
                             $pdo->prepare($updExpSql)->execute([(int)$freshExp['id']]);
                             restore_booking_resources_on_cancel($pdo, $freshExp, false);
                             $releasedNow = true;
+                            $stillExpired = true;
                             $payStatus = 'Đã hủy';
                             $bStatus = 'Đã hủy';
+                        } elseif ($freshExp) {
+                            $booking = $freshExp;
+                            $expTs = $freshExpTs;
+                            $holdSecondsLeft = ($expTs !== false) ? max(0, $expTs - time()) : null;
+                            $inBuffer = ($expTs !== false && $expTs <= time() && time() < ($expTs + ($releaseBufferMinutes * 60)));
                         }
                         $pdo->commit();
                         if ($releasedNow) {
@@ -105,19 +138,21 @@ try {
                         error_log('[CHECK_PAYMENT AUTO RELEASE WARN] ' . $expEx->getMessage());
                     }
                 }
-                json_response([
-                    'success'        => true,
-                    'paid'           => false,
-                    'expired'        => true,
-                    'isExpired'      => true,
-                    'released'       => $releasedNow,
-                    'code'           => $booking['code'],
-                    'status'         => $bStatus,
-                    'payment_status' => $payStatus,
-                    'paidAmount'     => $paidAmt,
-                    'expectedAmount' => $depositAmt,
-                    'message'        => 'Đơn đặt sân đã quá hạn giữ chỗ và được tự động nhả sân trống.'
-                ]);
+                if ($stillExpired) {
+                    json_response([
+                        'success'        => true,
+                        'paid'           => false,
+                        'expired'        => true,
+                        'isExpired'      => true,
+                        'released'       => $releasedNow,
+                        'code'           => $booking['code'],
+                        'status'         => $bStatus,
+                        'payment_status' => $payStatus,
+                        'paidAmount'     => $paidAmt,
+                        'expectedAmount' => $depositAmt,
+                        'message'        => 'Đơn đặt sân đã quá hạn giữ chỗ và được tự động nhả sân trống.'
+                    ]);
+                }
             }
 
             if ($isPaidByStatus || $isPaidByAmount) {
@@ -305,7 +340,7 @@ try {
     $remainingDeposit = $isUnderpaid ? max(0, $expectedAmount - $currentPaid) : max(0, $expectedAmount);
     $holdOverdue = !empty($isUnderpaidPastHold);
     if ($isUnderpaid && $holdOverdue) {
-        $defaultMsg = 'Đã quá 15 phút giữ chỗ nhưng hệ thống đã ghi nhận bạn chuyển thiếu cọc ('
+        $defaultMsg = "Đã quá {$holdMinutesCfg} phút giữ chỗ nhưng hệ thống đã ghi nhận bạn chuyển thiếu cọc ("
             . number_format($currentPaid, 0, ',', '.') . 'đ / ' . number_format($expectedAmount, 0, ',', '.')
             . 'đ). Vui lòng chuyển bù ngay ' . number_format($remainingDeposit, 0, ',', '.')
             . 'đ đúng mã đơn hoặc liên hệ hotline để được giữ sân/hoàn tiền.';
@@ -313,6 +348,8 @@ try {
         $defaultMsg = 'Chuyển thiếu tiền cọc: đã nhận '
             . number_format($currentPaid, 0, ',', '.') . 'đ / ' . number_format($expectedAmount, 0, ',', '.')
             . 'đ (còn thiếu ' . number_format($remainingDeposit, 0, ',', '.') . 'đ).';
+    } elseif ($inBuffer) {
+        $defaultMsg = 'Đang đồng bộ giao dịch ngân hàng (trong thời gian chờ đối soát)...';
     } else {
         $defaultMsg = $result['message'] ?? 'Chưa nhận được giao dịch chuyển khoản';
     }
@@ -320,6 +357,9 @@ try {
     json_response([
         'success'          => true,
         'paid'             => false,
+        'inBuffer'         => $inBuffer,
+        'holdSecondsLeft'  => $inBuffer ? 0 : $holdSecondsLeft,
+        'expiresAt'        => ($expTs !== false ? date('c', $expTs) : null),
         'underpaid'        => $isUnderpaid,
         'holdOverdue'      => $holdOverdue,
         'code'             => $booking['code'] ?? $code,
