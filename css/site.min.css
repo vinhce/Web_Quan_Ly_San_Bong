@@ -106,6 +106,7 @@ img,video{max-width:100%;height:auto}
 .top-2\.5{top:.625rem}
 .top-24{top:6rem}
 .top-3{top:.75rem}
+.top-3\.5{top:.875rem}
 .top-4{top:1rem}
 .top-9{top:2.25rem}
 .top-full{top:100%}
@@ -1077,7 +1078,6 @@ img,video{max-width:100%;height:auto}
 .sm\:items-center{align-items:center}
 .sm\:justify-start{justify-content:flex-start}
 .sm\:justify-between{justify-content:space-between}
-.sm\:gap-0{gap:0}
 .sm\:gap-1{gap:.25rem}
 .sm\:gap-10{gap:2.5rem}
 .sm\:gap-2{gap:.5rem}

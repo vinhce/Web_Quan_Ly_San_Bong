@@ -49,11 +49,27 @@ function focusHistoryBooking(code) {
 }
 window.focusHistoryBooking = focusHistoryBooking;
 
+function syncMobileProfileSectionVisibility() {
+  const aside = document.getElementById('history-member-aside');
+  if (!aside) return;
+  const isProfileHash = (typeof window !== 'undefined' && window.location && String(window.location.hash || '').toLowerCase() === '#profile');
+  if (isProfileHash) {
+    aside.className = 'block lg:col-span-4 space-y-6';
+    if (typeof aside.scrollIntoView === 'function') {
+      aside.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  } else {
+    aside.className = 'hidden sm:block lg:col-span-4 space-y-6';
+  }
+}
+
 window.addEventListener('DOMContentLoaded', () => {
+  syncMobileProfileSectionVisibility();
   if (pendingFocusBookingCode) {
     setTimeout(() => focusHistoryBooking(pendingFocusBookingCode), 150);
   }
 });
+window.addEventListener('hashchange', syncMobileProfileSectionVisibility);
 window.addEventListener('sb-data-synced', () => {
   if (pendingFocusBookingCode) {
     setTimeout(() => focusHistoryBooking(pendingFocusBookingCode), 100);
@@ -277,9 +293,9 @@ function filterHistory(filter) {
     const btn = document.getElementById(`tab-${t}`);
     if (btn) {
       if (t === filter) {
-        btn.className = 'flex-1 sm:flex-none px-2.5 sm:px-3.5 py-2 rounded-lg bg-[#16A34A] text-white whitespace-nowrap text-center';
+        btn.className = 'flex-1 sm:flex-none px-3 sm:px-4 py-2 min-h-[44px] rounded-full bg-[#16A34A] text-white whitespace-nowrap text-center cursor-pointer';
       } else {
-        btn.className = 'flex-1 sm:flex-none px-2.5 sm:px-3.5 py-2 rounded-lg text-[#64748B] hover:text-[#0F172A] whitespace-nowrap text-center';
+        btn.className = 'flex-1 sm:flex-none px-3 sm:px-4 py-2 min-h-[44px] rounded-full bg-white border border-[#E2E8F0] text-[#64748B] hover:text-[#0F172A] whitespace-nowrap text-center cursor-pointer';
       }
     }
   });
@@ -689,12 +705,12 @@ function renderHistory() {
               Đơn chưa thanh toán cọc — vui lòng hoàn tất cọc để nhận vé QR check-in
             </div>
             <a href="${esc(checkoutHref)}" class="w-full min-h-[44px] sm:min-h-[40px] px-3.5 rounded-xl bg-[#16A34A] hover:bg-[#15803D] text-white inline-flex items-center justify-center gap-1.5 text-xs font-bold whitespace-nowrap transition-colors shadow-sm">
-              <span>💳</span><span>Thanh toán cọc ngay</span>
+              <span>💳</span><span>Thanh toán cọc</span>
             </a>
             ` : ''}
             ${(!isTerminal && !isUnpaidDeposit && !isMaintAffected) ? `
             <button type="button" data-action="view-qr" data-code="${safeCode}" class="w-full min-h-[44px] sm:min-h-[40px] px-3.5 rounded-xl bg-white hover:bg-[#F8FAFC] text-[#0F172A] border border-[#E2E8F0] inline-flex items-center justify-center gap-1.5 text-xs font-bold whitespace-nowrap transition-colors cursor-pointer">
-              <span>📷</span><span>Xem vé QR &amp; Hóa đơn</span>
+              <span>📷</span><span>Chi tiết · Vé QR</span>
             </button>
             ` : ''}
             ${isConfirmed ? `
