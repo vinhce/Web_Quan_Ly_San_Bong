@@ -71,6 +71,11 @@ ErrorDocument 500 /html/500.html
     # 3.4. Phục vụ trang chủ & Clean URLs qua SEO helper (canonical động, X-Robots-Tag, 404/410 thật)
     RewriteRule ^$ api/seo_helper.php?seo_page=home [L,QSA]
     RewriteRule ^(fields|booking|checkout|success|history|login|field-detail|matchmaking|forgot-password)$ api/seo_helper.php?seo_page=$1 [L,QSA]
+
+    # 3.5. Đường dẫn không tồn tại -> phục vụ html/404.html kèm HTTP 404 + X-Robots-Tag trên cả Apache & LiteSpeed
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule . api/seo_helper.php?seo_page=404 [L]
 </IfModule>
 
 # 4. Chặn tuyệt đối truy cập các tệp tin & thư mục nhạy cảm
