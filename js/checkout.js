@@ -199,8 +199,25 @@ document.addEventListener('DOMContentLoaded', async () => {
     backBtn._boundRelease = true;
     backBtn.addEventListener('click', async (e) => {
       e.preventDefault();
-      if (!isPaymentAlreadyConfirmed && !window.confirm('Quay lại chỉnh sửa sẽ hủy giữ chỗ đơn hiện tại. Bạn có muốn tiếp tục?')) {
-        return;
+      if (!isPaymentAlreadyConfirmed) {
+        const okBack = await new Promise((resolve) => {
+          if (typeof window.SanBongApp?.showModal !== 'function') {
+            resolve(true);
+            return;
+          }
+          let done = false;
+          const settle = (v) => { if (!done) { done = true; resolve(Boolean(v)); } };
+          window.SanBongApp.showModal({
+            title: 'Quay lại chỉnh sửa đơn?',
+            message: 'Quay lại chỉnh sửa sẽ hủy giữ chỗ đơn hiện tại. Bạn có muốn tiếp tục?',
+            type: 'warning',
+            confirmText: 'Quay lại chỉnh sửa',
+            cancelText: 'Ở lại thanh toán',
+            onConfirm: () => settle(true),
+            onCancel: () => settle(false)
+          });
+        });
+        if (!okBack) return;
       }
       if (sepayPollTimer) clearInterval(sepayPollTimer);
       if (countdownTimer) clearInterval(countdownTimer);

@@ -1060,6 +1060,29 @@ function saveCurrentBookingDraft() {
 }
 window.saveCurrentBookingDraft = saveCurrentBookingDraft;
 
+function confirmBookingModal({ title, message, confirmText = 'Tiếp tục', cancelText = 'Giữ đơn cũ', type = 'warning' }) {
+  if (typeof window.SanBongApp?.showModal !== 'function') {
+    return Promise.resolve(true);
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      resolve(Boolean(val));
+    };
+    window.SanBongApp.showModal({
+      title,
+      message,
+      type,
+      confirmText,
+      cancelText,
+      onConfirm: () => finish(true),
+      onCancel: () => finish(false)
+    });
+  });
+}
+
 async function proceedToCheckout() {
   if (window._isProceedingCheckout) return;
   window._isProceedingCheckout = true;
@@ -1260,20 +1283,26 @@ async function proceedToCheckout() {
     ? window.crypto.randomUUID()
     : ('sb-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10));
 
+  const prevHoldCode = sessionStorage.getItem('sb_active_hold_code');
+  if (prevHoldCode) {
+    const okReplace = await confirmBookingModal({
+      title: 'Bạn đang có đơn giữ chỗ chưa thanh toán',
+      message: `Bạn đang có đơn giữ chỗ #${prevHoldCode} chưa thanh toán. Đặt đơn mới sẽ hủy giữ chỗ đơn cũ. Bạn có muốn tiếp tục?`,
+      confirmText: 'Hủy giữ chỗ cũ & Đặt mới',
+      cancelText: 'Quay lại',
+      type: 'warning'
+    });
+    if (!okReplace) {
+      resetProceedState();
+      return;
+    }
+  }
+
   const checkoutBtn = document.getElementById('proceed-checkout-btn');
   if (checkoutBtn) {
     checkoutBtn.disabled = true;
     checkoutBtn.classList.add('opacity-70', 'cursor-not-allowed');
     checkoutBtn.textContent = '⏳ Đang giữ chỗ trên máy chủ...';
-  }
-
-  const prevHoldCode = sessionStorage.getItem('sb_active_hold_code');
-  if (prevHoldCode) {
-    const okReplace = window.confirm(`Bạn đang có đơn giữ chỗ #${prevHoldCode} chưa thanh toán. Đặt đơn mới sẽ hủy giữ chỗ đơn cũ. Bạn có muốn tiếp tục?`);
-    if (!okReplace) {
-      resetProceedState();
-      return;
-    }
   }
   if (prevHoldCode && window.SanBongApp?.SanBongAPI?.requestJSON) {
     sessionStorage.removeItem('sb_active_hold_code');

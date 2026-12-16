@@ -557,6 +557,12 @@ function handleLogout() {
     document.addEventListener('keydown', handleKeyDown);
     window._sbActiveModalCleanup = () => {
       document.removeEventListener('keydown', handleKeyDown);
+      if (!closed) {
+        closed = true;
+        if (typeof onCancel === 'function') {
+          try { onCancel(); } catch (e) {}
+        }
+      }
     };
 
     overlay.addEventListener('click', (e) => {
