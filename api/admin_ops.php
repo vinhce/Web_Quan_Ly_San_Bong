@@ -103,6 +103,14 @@ if (in_array($action, ['manage_pitch', 'upsert_pitch'], true) && $method === 'PO
         } else {
             $weekendPrice = $basePrice;
         }
+        $minPitchPrice = min($basePrice, $peakPrice, $weekendPrice);
+        if ($minPitchPrice < 100000 && empty($data['confirm_low_price'])) {
+            json_error(
+                'Mức giá sân dưới 100.000đ/ca thấp bất thường. Vui lòng xác nhận rõ trước khi áp dụng.',
+                422,
+                'ERR_LOW_PRICE_CONFIRM_REQUIRED'
+            );
+        }
 
         $rawStatus = $data['status'] ?? null;
         if ($rawStatus !== null) {

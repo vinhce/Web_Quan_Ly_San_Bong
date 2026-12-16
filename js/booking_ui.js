@@ -78,10 +78,17 @@ function updateMonthlyPackage() {
   monthlyWeeks = Math.max(4, parseInt(select?.value || '12', 10) || 12);
 
   const db = window.SanBongApp?.SanBongDB || window.SanBongDB;
-  const promo = db?.getPackagePromotion ? db.getPackagePromotion(monthlyWeeks) : (window.SanBongData?.PACKAGE_PROMOTIONS?.[monthlyWeeks] || null);
+  const rawPromo = db?.getPackagePromotion ? db.getPackagePromotion(monthlyWeeks) : (window.SanBongData?.PACKAGE_PROMOTIONS?.[monthlyWeeks] || null);
+  const estPitch = (db?.getPitchById && typeof selectedPitchId !== 'undefined') ? db.getPitchById(selectedPitchId) : null;
+  const estSinglePrice = Number(estPitch?.basePrice || 350000);
+  const estOrderTotal = rawPromo
+    ? Math.max(0, Math.round(estSinglePrice * monthlyWeeks * (1 - (Number(rawPromo.discountRate) || 0))))
+    : null;
+  const promo = db?.getPackagePromotion ? db.getPackagePromotion(monthlyWeeks, estOrderTotal) : rawPromo;
 
   if (giftCard && promo) {
-    const giftsHtml = promo.perMatchGifts.map(g => `
+    const giftsHtml = (Array.isArray(promo.perMatchGifts) && promo.perMatchGifts.length > 0)
+      ? promo.perMatchGifts.map(g => `
       <div class="p-2.5 rounded-lg bg-emerald-50/80 border border-emerald-200 flex items-center gap-2.5">
         <span class="text-xl shrink-0">${g.icon || '🎁'}</span>
         <div class="flex-1">
@@ -89,7 +96,10 @@ function updateMonthlyPackage() {
           <div class="text-[11px] text-slate-500 font-medium">Tài trợ miễn phí: <span class="whitespace-nowrap"><b>${window.SanBongApp.formatVND(g.lineValue)}/trận</b> → <b class="text-[#15803D]">0đ</b></span></div>
         </div>
       </div>
-    `).join('');
+    `).join('')
+      : `<div class="sm:col-span-2 p-2.5 rounded-lg bg-emerald-50/80 border border-emerald-200 text-xs text-[#0F172A]">
+          🎁 ${promo.giftSummary || 'Quà tặng tài trợ được giới hạn tối đa theo giá trị đơn hàng.'}
+        </div>`;
 
     giftCard.innerHTML = `
       <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200">

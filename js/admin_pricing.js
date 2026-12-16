@@ -286,6 +286,23 @@ async function savePricingTable() {
     { key: 'p7', label: 'Sân 7 người', oldVal: pricingServerSnapshot.p7, newVal: cur.p7 },
     { key: 'p11', label: 'Sân 11 người', oldVal: pricingServerSnapshot.p11, newVal: cur.p11 }
   ];
+  const lowPriceTiers = tiers.filter(t => t.newVal < 100000);
+  let confirmLowPrice = false;
+  if (lowPriceTiers.length > 0) {
+    if (typeof showAdminConfirm === 'function') {
+      const lowLines = lowPriceTiers.map(t => `• ${t.label}: ${formatPriceInputVND(t.newVal)}`).join('\n');
+      const okLow = await showAdminConfirm({
+        title: 'Cảnh báo giá sân dưới 100.000đ/ca',
+        message: `Bảng giá có mức thấp bất thường (< 100.000đ/ca):\n${lowLines}\n\nBạn có chắc chắn muốn áp dụng?`,
+        confirmText: 'Xác nhận lưu giá thấp',
+        cancelText: 'Kiểm tra lại',
+        danger: true
+      });
+      if (!okLow) return;
+    }
+    confirmLowPrice = true;
+  }
+
   const largeChanges = tiers.filter(t => t.oldVal > 0 && Math.abs(t.newVal - t.oldVal) / t.oldVal > 0.20);
 
   if (largeChanges.length > 0 && typeof showAdminConfirm === 'function') {
@@ -319,6 +336,7 @@ async function savePricingTable() {
         p5_base: cur.p5,
         p7_base: cur.p7,
         p11_base: cur.p11,
+        confirm_low_price: confirmLowPrice,
         pricing_effective_from: cur.effective_from,
         effective_from: cur.effective_from,
         pricing: {

@@ -163,7 +163,12 @@ async function savePitchForm(e) {
   const size = (document.getElementById('pitch-form-size')?.value || '20m x 40m').trim();
   const grass = (document.getElementById('pitch-form-grass')?.value || 'Cỏ nhân tạo FIFA Quality Pro').trim();
   const defaultByType = type === 11 ? 900000 : (type === 7 ? 450000 : 350000);
-  const basePrice = Math.max(50000, parseInt(document.getElementById('pitch-form-base-price')?.value || String(defaultByType), 10));
+  const rawPrice = parseInt(document.getElementById('pitch-form-base-price')?.value || String(defaultByType), 10);
+  if (isNaN(rawPrice) || rawPrice < 50000 || rawPrice > 50000000) {
+    if (window.SanBongApp?.showToast) window.SanBongApp.showToast('Giá sân phải từ 50.000đ đến 50.000.000đ / ca 2 giờ!', 'warning');
+    return;
+  }
+  const basePrice = rawPrice;
   const peakPrice = basePrice;
   const weekendPrice = basePrice;
   const status = document.getElementById('pitch-form-status')?.value || 'Hoạt động';
@@ -177,6 +182,21 @@ async function savePitchForm(e) {
     return;
   }
 
+  let confirmLowPrice = false;
+  if (basePrice < 100000) {
+    if (typeof showAdminConfirm === 'function') {
+      const okLow = await showAdminConfirm({
+        title: 'Cảnh báo giá sân thấp bất thường',
+        message: `Giá sân ${name} (${basePrice.toLocaleString('vi-VN')}đ/ca) đang dưới ngưỡng 100.000đ/ca. Bạn có chắc chắn muốn lưu mức giá này?`,
+        confirmText: 'Xác nhận lưu giá thấp',
+        cancelText: 'Kiểm tra lại',
+        danger: true
+      });
+      if (!okLow) return;
+    }
+    confirmLowPrice = true;
+  }
+
   const payload = {
     sub_action: 'save',
     id,
@@ -188,7 +208,8 @@ async function savePitchForm(e) {
     basePrice,
     peakPrice,
     weekendPrice,
-    status
+    status,
+    confirm_low_price: confirmLowPrice
   };
 
   const r = await adminFetchJson('../api/admin.php?action=manage_pitch', {

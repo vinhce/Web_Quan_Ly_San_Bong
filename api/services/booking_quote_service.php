@@ -330,6 +330,7 @@ function compute_server_booking_quote(PDO $pdo, array $input, bool $forUpdate = 
         'originalPrice'          => $originalPrice,
         'discountAmount'         => $discountAmount,
         'totalPrice'             => $totalPrice,
+        'maxGiftValue'           => $totalPrice,
         'depositRate'            => $depositRate,
         'depositAmount'          => $depositAmount,
         'remainingAmount'        => $remainingAmount,

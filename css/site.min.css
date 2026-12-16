@@ -80,7 +80,6 @@ img,video{max-width:100%;height:auto}
 .-top-24{top:-6rem}
 .bottom-0{bottom:0}
 .bottom-1{bottom:.25rem}
-.bottom-16{bottom:4rem}
 .bottom-20{bottom:5rem}
 .bottom-3{bottom:.75rem}
 .bottom-4{bottom:1rem}
@@ -780,6 +779,7 @@ img,video{max-width:100%;height:auto}
 .text-rose-700{--tw-text-opacity:1;color:rgb(190 18 60/var(--tw-text-opacity,1))}
 .text-rose-800{--tw-text-opacity:1;color:rgb(159 18 57/var(--tw-text-opacity,1))}
 .text-rose-900{--tw-text-opacity:1;color:rgb(136 19 55/var(--tw-text-opacity,1))}
+.text-rose-950{--tw-text-opacity:1;color:rgb(76 5 25/var(--tw-text-opacity,1))}
 .text-sky-300{--tw-text-opacity:1;color:rgb(125 211 252/var(--tw-text-opacity,1))}
 .text-sky-600{--tw-text-opacity:1;color:rgb(2 132 199/var(--tw-text-opacity,1))}
 .text-sky-700{--tw-text-opacity:1;color:rgb(3 105 161/var(--tw-text-opacity,1))}
@@ -1006,7 +1006,6 @@ img,video{max-width:100%;height:auto}
 }
 @media (min-width:640px){.sm\:relative{position:relative}
 .sm\:bottom-5{bottom:1.25rem}
-.sm\:bottom-6{bottom:1.5rem}
 .sm\:left-auto{left:auto}
 .sm\:right-0{right:0}
 .sm\:right-5{right:1.25rem}

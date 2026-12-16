@@ -1930,13 +1930,41 @@ window.SanBongData = {
       return window.SanBongData?.PACKAGE_PROMOTIONS || {};
     },
 
-    getPackagePromotion(weeks) {
+    getPackagePromotion(weeks, maxOrderTotal = null) {
       const all = this.getPackagePromotions();
       const w = parseInt(weeks, 10) || 1;
-      if (w >= 12) return all[12] || null;
-      if (w >= 8) return all[8] || null;
-      if (w >= 4) return all[4] || null;
-      return null;
+      const rawPromo = w >= 12 ? (all[12] || null) : (w >= 8 ? (all[8] || null) : (w >= 4 ? (all[4] || null) : null));
+      if (!rawPromo) return null;
+      if (maxOrderTotal === null || maxOrderTotal === undefined || maxOrderTotal === '') {
+        return rawPromo;
+      }
+      const cap = Math.max(0, Math.round(Number(maxOrderTotal) || 0));
+      if (Number(rawPromo.totalGiftValue || 0) <= cap) {
+        return rawPromo;
+      }
+      const promoWeeks = Math.max(1, Number(rawPromo.weeks || w));
+      let runningTotal = 0;
+      const cappedGifts = [];
+      for (const g of (Array.isArray(rawPromo.perMatchGifts) ? rawPromo.perMatchGifts : [])) {
+        const giftBundleCost = Math.max(0, Number(g.lineValue || 0)) * promoWeeks;
+        if (giftBundleCost > 0 && runningTotal + giftBundleCost <= cap) {
+          cappedGifts.push(Object.assign({}, g));
+          runningTotal += giftBundleCost;
+        }
+      }
+      const cappedTotalGift = Math.min(cap, runningTotal > 0 ? runningTotal : cap);
+      const cappedPerMatch = Math.floor(cappedTotalGift / promoWeeks);
+      return Object.assign({}, rawPromo, {
+        perMatchGifts: cappedGifts,
+        perMatchGiftValue: cappedPerMatch,
+        totalGiftValue: cappedTotalGift,
+        uncappedTotalGiftValue: Number(rawPromo.totalGiftValue || 0),
+        giftCapped: true,
+        giftSummary: cappedGifts.length > 0
+          ? cappedGifts.map(g => g.name).join(' + ') + ' MỖI TRẬN'
+          : `Tài trợ tối đa theo giá trị đơn (${cappedTotalGift.toLocaleString('vi-VN')}đ)`,
+        description: `Giảm ${Math.round((rawPromo.discountRate || 0) * 100)}% tiền sân + Tài trợ quà tặng tối đa ${cappedTotalGift.toLocaleString('vi-VN')}đ (không vượt giá trị đơn)`
+      });
     },
 
     saveVoucher(v) {
@@ -2340,6 +2368,9 @@ window.SanBongData = {
       const depositRate = Math.max(10, Math.min(100, defaultDepositRate)) / 100;
       const depositAmount = Math.round(totalPrice * depositRate);
       const remainingAmount = totalPrice - depositAmount;
+      const cappedPackagePromotion = packagePromotion
+        ? (this.getPackagePromotion(weeks, totalPrice) || packagePromotion)
+        : null;
 
       return {
         pitchPrice,
@@ -2355,7 +2386,7 @@ window.SanBongData = {
         subtotal: rawSubtotal,
         netSubtotal: rawSubtotal,
         weeksCount: weeks,
-        packagePromotion,
+        packagePromotion: cappedPackagePromotion,
         isMonthly,
         depositRatePct: isMonthly ? 60 : Math.round(depositRate * 100),
         monthlyDiscountRate,

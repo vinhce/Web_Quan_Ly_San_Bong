@@ -333,6 +333,9 @@
       const depositRate = Math.max(10, Math.min(100, defaultDepositRate)) / 100;
       const depositAmount = Math.round(totalPrice * depositRate);
       const remainingAmount = totalPrice - depositAmount;
+      const cappedPackagePromotion = packagePromotion
+        ? (this.getPackagePromotion(weeks, totalPrice) || packagePromotion)
+        : null;
 
       return {
         pitchPrice,
@@ -348,7 +351,7 @@
         subtotal: rawSubtotal,
         netSubtotal: rawSubtotal,
         weeksCount: weeks,
-        packagePromotion,
+        packagePromotion: cappedPackagePromotion,
         isMonthly,
         depositRatePct: isMonthly ? 60 : Math.round(depositRate * 100),
         monthlyDiscountRate,

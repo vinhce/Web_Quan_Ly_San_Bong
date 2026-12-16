@@ -172,6 +172,13 @@ function handle_admin_pricing_packages(string $action, string $method, PDO $pdo,
                 json_error("Mức giá {$label} không hợp lệ (từ 50.000đ đến 50.000.000đ / ca 2 giờ).", 400, 'ERR_INVALID_PRICE');
             }
         }
+        if (min($p5Base, $p7Base, $p11Base) < 100000 && empty($data['confirm_low_price']) && empty($pricingSrc['confirm_low_price'])) {
+            json_error(
+                'Bảng giá có mức dưới 100.000đ/ca thấp bất thường. Vui lòng xác nhận rõ trước khi lưu.',
+                422,
+                'ERR_LOW_PRICE_CONFIRM_REQUIRED'
+            );
+        }
 
         $effectiveFrom = trim(sanitize_string((string)($data['pricing_effective_from'] ?? $data['effective_from'] ?? $pricingSrc['pricing_effective_from'] ?? $pricingSrc['effective_from'] ?? ''), 15));
         if ($effectiveFrom === '') {
