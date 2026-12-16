@@ -16,6 +16,25 @@
     return val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true');
   }
 
+  function getConflictingPitchIds(pitchId) {
+    const clean = String(pitchId || '').trim();
+    if (!clean) return [];
+    const linkMap = {
+      'P11-GH': ['P7-A', 'P7-B'],
+      'P7-A': ['P11-GH'],
+      'P7-B': ['P11-GH'],
+      'P11-B': ['P7-C', 'P7-D'],
+      'P7-C': ['P11-B'],
+      'P7-D': ['P11-B']
+    };
+    const ids = [clean];
+    const linked = linkMap[clean.toUpperCase()] || [];
+    for (const item of linked) {
+      if (!ids.includes(item)) ids.push(item);
+    }
+    return ids;
+  }
+
   function formatVND(amount) {
     const num = Math.round(Number(amount) || 0);
     const sign = num < 0 ? '-' : '';
@@ -515,6 +534,7 @@
 
   window.SanBongHelpers = {
     isTruthyFlag,
+    getConflictingPitchIds,
     escapeHTML,
     formatVND,
     formatDateVN,
@@ -537,6 +557,7 @@
   };
 
   window.isTruthyFlag = isTruthyFlag;
+  window.getConflictingPitchIds = getConflictingPitchIds;
   window.escapeHTML = escapeHTML;
   window.formatVND = formatVND;
   window.formatDateVN = formatDateVN;

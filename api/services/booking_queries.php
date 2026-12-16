@@ -208,6 +208,39 @@ function handle_booking_query(string $action, ?PDO $pdo): bool {
                     $mStmt->execute([$date]);
                 }
                 $maintWindows = $mStmt->fetchAll() ?: [];
+                if (!empty($conflictIds)) {
+                    $mPh = sql_in_placeholders($conflictIds);
+                    $psStmt = $pdo->prepare("SELECT id, name FROM pitches WHERE id IN ({$mPh}) AND status = 'Bảo trì'");
+                    $psStmt->execute($conflictIds);
+                    foreach ($psStmt->fetchAll(PDO::FETCH_ASSOC) ?: [] as $mpRow) {
+                        $maintWindows[] = [
+                            'id'         => 0,
+                            'pitch_id'   => (string)$mpRow['id'],
+                            'start_date' => $date,
+                            'end_date'   => $date,
+                            'start_time' => '05:30',
+                            'end_time'   => '23:00',
+                            'reason'     => ((string)($mpRow['name'] ?: $mpRow['id'])) . ' đang ở trạng thái Bảo trì',
+                            'status'     => 'in_progress'
+                        ];
+                    }
+                } else {
+                    $psStmt = $pdo->query("SELECT id, name FROM pitches WHERE status = 'Bảo trì'");
+                    foreach ($psStmt ? ($psStmt->fetchAll(PDO::FETCH_ASSOC) ?: []) : [] as $mpRow) {
+                        foreach (get_conflicting_pitch_ids((string)$mpRow['id']) as $cPid) {
+                            $maintWindows[] = [
+                                'id'         => 0,
+                                'pitch_id'   => $cPid,
+                                'start_date' => $date,
+                                'end_date'   => $date,
+                                'start_time' => '05:30',
+                                'end_time'   => '23:00',
+                                'reason'     => ((string)($mpRow['name'] ?: $mpRow['id'])) . ' đang ở trạng thái Bảo trì',
+                                'status'     => 'in_progress'
+                            ];
+                        }
+                    }
+                }
             } catch (Exception $me) {
                 $maintWindows = [];
             }

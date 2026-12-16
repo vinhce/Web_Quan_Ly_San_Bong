@@ -19,6 +19,9 @@ function get_conflicting_pitch_ids(string $pitchId): array {
         'P11-GH' => ['P7-A', 'P7-B'],
         'P7-A'   => ['P11-GH'],
         'P7-B'   => ['P11-GH'],
+        'P11-B'  => ['P7-C', 'P7-D'],
+        'P7-C'   => ['P11-B'],
+        'P7-D'   => ['P11-B'],
     ];
 
     $upperId = strtoupper($pitchId);

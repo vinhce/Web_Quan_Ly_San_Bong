@@ -256,10 +256,13 @@ function getSlotMaintenanceReason(pitchId, dateVal, slotTime, maintenanceWindows
   const slotEnd = parseTimeStrToMinutes(timeParts[1], -1);
   if (slotStart < 0 || slotEnd <= slotStart) return '';
 
+  const conflictIds = window.SanBongHelpers?.getConflictingPitchIds
+    ? window.SanBongHelpers.getConflictingPitchIds(pitchId)
+    : [pitchId];
   for (const mw of maintenanceWindows) {
     if (!mw) continue;
     const mwPitch = mw.pitch_id || mw.pitchId || '';
-    if (mwPitch && mwPitch !== pitchId) continue;
+    if (mwPitch && !conflictIds.includes(mwPitch)) continue;
     const mwStatus = String(mw.status || 'active').toLowerCase();
     if (!['active', 'scheduled', 'in_progress'].includes(mwStatus)) continue;
     const sDate = mw.start_date || mw.startDate || '';

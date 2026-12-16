@@ -49,9 +49,24 @@ try {
     try {
         $mStmt = $pdo->query("SELECT pitch_id, reason FROM pitch_maintenance WHERE status IN ('scheduled', 'in_progress') AND CURDATE() BETWEEN start_date AND end_date AND DATE_FORMAT(NOW(), '%H:%i') BETWEEN start_time AND end_time");
         while ($mRow = $mStmt->fetch()) {
-            $maintMap[$mRow['pitch_id']] = $mRow['reason'];
+            foreach (get_conflicting_pitch_ids((string)$mRow['pitch_id']) as $cPid) {
+                if (!isset($maintMap[$cPid])) {
+                    $maintMap[$cPid] = $mRow['reason'];
+                }
+            }
         }
     } catch (PDOException $mex) {}
+
+    $pitchMetaById = [];
+    try {
+        $metaRows = $pdo->query("SELECT id, name, status FROM pitches")->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($metaRows as $mr) {
+            $pitchMetaById[(string)$mr['id']] = [
+                'name'   => (string)($mr['name'] ?? $mr['id']),
+                'status' => (string)($mr['status'] ?? ''),
+            ];
+        }
+    } catch (PDOException $pmex) {}
 
     foreach ($pitches as &$p) {
         $p['amenities'] = !empty($p['amenities_json']) ? json_decode($p['amenities_json'], true) : [];
@@ -66,8 +81,16 @@ try {
         $p['rating'] = $ratingMap[$p['id']]['avg'] ?? 0;
         $p['reviewCount'] = $ratingMap[$p['id']]['count'] ?? 0;
         $isMaintStatus = (($p['status'] ?? '') === 'Bảo trì');
-        $p['inMaintenance'] = $isMaintStatus || isset($maintMap[$p['id']]);
-        $p['maintenanceReason'] = $maintMap[$p['id']] ?? ($isMaintStatus ? 'Sân đang bảo trì định kỳ' : null);
+        $linkedMaintName = null;
+        foreach (get_conflicting_pitch_ids((string)$p['id']) as $cPid) {
+            if ($cPid !== (string)$p['id'] && isset($pitchMetaById[$cPid]) && $pitchMetaById[$cPid]['status'] === 'Bảo trì') {
+                $linkedMaintName = $pitchMetaById[$cPid]['name'];
+                break;
+            }
+        }
+        $p['inMaintenance'] = $isMaintStatus || ($linkedMaintName !== null) || isset($maintMap[$p['id']]);
+        $p['maintenanceReason'] = $maintMap[$p['id']]
+            ?? ($isMaintStatus ? 'Sân đang bảo trì định kỳ' : ($linkedMaintName !== null ? ($linkedMaintName . ' đang ở trạng thái Bảo trì') : null));
     }
     unset($p);
 
@@ -130,7 +153,14 @@ try {
 
         foreach ($pitches as &$p) {
             $pid = (string)$p['id'];
-            if (($p['status'] ?? '') !== 'Hoạt động') {
+            $hasLinkedStatusMaint = false;
+            foreach (get_conflicting_pitch_ids($pid) as $cPid) {
+                if (isset($pitchMetaById[$cPid]) && $pitchMetaById[$cPid]['status'] === 'Bảo trì') {
+                    $hasLinkedStatusMaint = true;
+                    break;
+                }
+            }
+            if (($p['status'] ?? '') !== 'Hoạt động' || $hasLinkedStatusMaint) {
                 $p['availableSlotIds'] = [];
                 $p['availableSlotCount'] = 0;
                 continue;

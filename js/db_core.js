@@ -425,8 +425,12 @@
       const slotMatch = String(slotTime || '').match(/(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})/);
       const sStart = slotMatch ? parseMin(slotMatch[1]) : null;
       const sEnd = slotMatch ? parseMin(slotMatch[2]) : null;
+      const conflictIds = window.SanBongHelpers?.getConflictingPitchIds
+        ? window.SanBongHelpers.getConflictingPitchIds(pitchId)
+        : [pitchId];
       for (const m of list) {
-        if (m.pitchId !== pitchId && m.pitch_id !== pitchId) continue;
+        const mPid = m.pitchId || m.pitch_id || '';
+        if (!conflictIds.includes(mPid)) continue;
         const st = String(m.status || 'scheduled');
         if (st !== 'scheduled' && st !== 'in_progress') continue;
         const mStartDate = String(m.startDate || m.start_date || '');

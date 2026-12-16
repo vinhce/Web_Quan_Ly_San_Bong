@@ -770,6 +770,25 @@ window.SanBongData = {
     return val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true');
   }
 
+  function getConflictingPitchIds(pitchId) {
+    const clean = String(pitchId || '').trim();
+    if (!clean) return [];
+    const linkMap = {
+      'P11-GH': ['P7-A', 'P7-B'],
+      'P7-A': ['P11-GH'],
+      'P7-B': ['P11-GH'],
+      'P11-B': ['P7-C', 'P7-D'],
+      'P7-C': ['P11-B'],
+      'P7-D': ['P11-B']
+    };
+    const ids = [clean];
+    const linked = linkMap[clean.toUpperCase()] || [];
+    for (const item of linked) {
+      if (!ids.includes(item)) ids.push(item);
+    }
+    return ids;
+  }
+
   function formatVND(amount) {
     const num = Math.round(Number(amount) || 0);
     const sign = num < 0 ? '-' : '';
@@ -1269,6 +1288,7 @@ window.SanBongData = {
 
   window.SanBongHelpers = {
     isTruthyFlag,
+    getConflictingPitchIds,
     escapeHTML,
     formatVND,
     formatDateVN,
@@ -1291,6 +1311,7 @@ window.SanBongData = {
   };
 
   window.isTruthyFlag = isTruthyFlag;
+  window.getConflictingPitchIds = getConflictingPitchIds;
   window.escapeHTML = escapeHTML;
   window.formatVND = formatVND;
   window.formatDateVN = formatDateVN;
@@ -1733,8 +1754,12 @@ window.SanBongData = {
       const slotMatch = String(slotTime || '').match(/(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})/);
       const sStart = slotMatch ? parseMin(slotMatch[1]) : null;
       const sEnd = slotMatch ? parseMin(slotMatch[2]) : null;
+      const conflictIds = window.SanBongHelpers?.getConflictingPitchIds
+        ? window.SanBongHelpers.getConflictingPitchIds(pitchId)
+        : [pitchId];
       for (const m of list) {
-        if (m.pitchId !== pitchId && m.pitch_id !== pitchId) continue;
+        const mPid = m.pitchId || m.pitch_id || '';
+        if (!conflictIds.includes(mPid)) continue;
         const st = String(m.status || 'scheduled');
         if (st !== 'scheduled' && st !== 'in_progress') continue;
         const mStartDate = String(m.startDate || m.start_date || '');
@@ -1957,9 +1982,18 @@ window.SanBongData = {
     getSlots(pitchId, dateStr) {
       const slots = this.getTimeSlots();
       const pitch = this.getPitchById(pitchId);
-      const isPitchMaintenance = pitch && pitch.status === 'Bảo trì';
+      const conflictIds = window.SanBongHelpers?.getConflictingPitchIds
+        ? window.SanBongHelpers.getConflictingPitchIds(pitchId)
+        : [pitchId];
+      const isPitchMaintenance = Boolean(
+        (pitch && pitch.status === 'Bảo trì') ||
+        conflictIds.some(cid => {
+          const cp = this.getPitchById(cid);
+          return cp && cp.status === 'Bảo trì';
+        })
+      );
 
-      const bookings = this.getAllBookings().filter(b => b.pitchId === pitchId && b.date === dateStr && b.status !== 'Đã hủy' && b.status !== 'Khách chưa đến' && b.status !== 'Vắng mặt (No-Show)' && b.paymentStatus !== 'Tịch thu cọc 30%');
+      const bookings = this.getAllBookings().filter(b => conflictIds.includes(b.pitchId) && b.date === dateStr && b.status !== 'Đã hủy' && b.status !== 'Khách chưa đến' && b.status !== 'Vắng mặt (No-Show)' && b.paymentStatus !== 'Tịch thu cọc 30%');
 
       return slots.map(slot => {
         if (isPitchMaintenance) {
@@ -4702,6 +4736,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
   window.SanBongApp = Object.assign(window.SanBongApp || {}, {
     isTruthyFlag: helpers.isTruthyFlag || (val => val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true')),
+    getConflictingPitchIds: helpers.getConflictingPitchIds || (id => (id ? [String(id).trim()] : [])),
     escapeHTML: helpers.escapeHTML || (s => s),
     formatVND: helpers.formatVND || (n => {
       const num = Math.round(Number(n) || 0);
