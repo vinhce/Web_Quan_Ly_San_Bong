@@ -509,7 +509,7 @@
     }
 
     const featuredSig = featuredPitches
-      .map(p => `${p.id}:${p.name}:${p.status}:${p.basePrice}:${p.rating || 0}:${p.reviewCount || 0}`)
+      .map(p => `${p.id}:${p.name}:${p.status}:${p.basePrice}:${p.rating || 0}:${p.reviewCount || 0}:${p.todayFreeSlots ?? ''}:${p.todayHeldSlots ?? ''}:${p.todayConfirmedSlots ?? ''}`)
       .join('|');
     if (featuredSig === lastFeaturedSignature && grid.childElementCount > 0) {
       return;
@@ -522,6 +522,31 @@
     const renderPitchCardHtml = (p) => {
       const safeId = esc(p.id);
       const isMaint = p.status === 'Bảo trì' || isMaintFlag(p.inMaintenance);
+      const hasTodayCounts = p.todayFreeSlots !== undefined && p.todayFreeSlots !== null;
+      const freeSlots = hasTodayCounts ? Math.max(0, Number(p.todayFreeSlots) || 0) : null;
+      const heldSlots = hasTodayCounts ? Math.max(0, Number(p.todayHeldSlots) || 0) : 0;
+      let statusBadgeCls = 'bg-[#DCFCE7] text-[#166534]';
+      let statusBadgeText = 'Còn khung giờ trống hôm nay';
+      if (isMaint) {
+        statusBadgeCls = 'bg-[#FEE2E2] text-[#B91C1C]';
+        statusBadgeText = '🛠️ Bảo trì';
+      } else if (allPastToday) {
+        statusBadgeCls = 'bg-amber-100 text-amber-800';
+        statusBadgeText = '🕒 Hết ca hôm nay · Mở đặt ngày mai';
+      } else if (hasTodayCounts) {
+        if (freeSlots > 0) {
+          statusBadgeCls = 'bg-[#DCFCE7] text-[#166534]';
+          statusBadgeText = heldSlots > 0
+            ? `Còn ${freeSlots} ca trống hôm nay · ${heldSlots} đang giữ chỗ`
+            : `Còn ${freeSlots} ca trống hôm nay`;
+        } else if (heldSlots > 0) {
+          statusBadgeCls = 'bg-[#FEF3C7] text-[#B45309] border border-[#F59E0B]/40';
+          statusBadgeText = `⏳ Đang giữ chỗ (${heldSlots} ca)`;
+        } else {
+          statusBadgeCls = 'bg-slate-200 text-slate-700';
+          statusBadgeText = '🔒 Đã cọc kín hôm nay';
+        }
+      }
       const ratingBadge = Number(p.reviewCount || 0) > 0
         ? `<span class="text-[11px] font-bold text-[#0F172A] flex items-center gap-1"><span class="text-[#B45309]" aria-hidden="true">★</span> ${Number(p.rating || 5).toFixed(1)} (${Number(p.reviewCount)})</span>`
         : '';
@@ -533,9 +558,9 @@
           <div class="absolute top-3 left-3 flex gap-1.5">
             <span class="px-3 py-1 rounded-full text-xs font-bold bg-white text-[#0F172A] shadow-sm">${esc(p.typeName)}</span>
           </div>
-          <div class="absolute bottom-3 left-3">
-            <span class="px-2.5 py-1 rounded-full text-xs font-bold ${isMaint ? 'bg-[#FEE2E2] text-[#B91C1C]' : (allPastToday ? 'bg-amber-100 text-amber-800' : 'bg-[#DCFCE7] text-[#166534]')} shadow-sm">
-              ${isMaint ? 'Đang bảo trì mặt cỏ' : (allPastToday ? 'Hết ca hôm nay · Mở đặt ngày mai' : 'Còn khung giờ trống hôm nay')}
+          <div class="absolute bottom-3 left-3 right-3 flex">
+            <span class="px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-bold ${statusBadgeCls} shadow-sm leading-snug max-w-full truncate">
+              ${esc(statusBadgeText)}
             </span>
           </div>
         </button>

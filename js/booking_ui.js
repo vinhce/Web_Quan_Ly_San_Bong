@@ -374,18 +374,6 @@ function renderVoucherQuickList() {
     'bg-teal-50 hover:bg-teal-100 text-teal-700 border-teal-200'
   ];
 
-  const removeBtn = document.getElementById('remove-voucher-btn');
-  const voucherInputVal = String(document.getElementById('voucher-input')?.value || '').trim();
-  const hasVoucherText = Boolean((typeof appliedVoucherCode !== 'undefined' && appliedVoucherCode) || voucherInputVal);
-  if (removeBtn) {
-    removeBtn.hidden = !hasVoucherText;
-    if (hasVoucherText) {
-      removeBtn.classList.remove('hidden');
-    } else {
-      removeBtn.classList.add('hidden');
-    }
-  }
-
   const esc = window.SanBongApp?.escapeHTML || (s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])));
 
   if (!vouchers.length) {
@@ -464,12 +452,13 @@ function renderVoucherQuickList() {
       }
 
       const isEligible = !ineligibleReason;
-      const isApplied = typeof appliedVoucherCode !== 'undefined' && appliedVoucherCode && appliedVoucherCode.toUpperCase() === String(v.code || '').toUpperCase();
-      const fullTitle = esc([v.description || '', minOrderHint, ineligibleReason].filter(Boolean).join(' · '));
+      const activeVoucherUpper = String((typeof appliedVoucherCode !== 'undefined' && appliedVoucherCode) || document.getElementById('voucher-input')?.value || '').trim().toUpperCase();
+      const isApplied = Boolean(activeVoucherUpper && activeVoucherUpper === String(v.code || '').toUpperCase());
+      const fullTitle = esc([v.description || '', minOrderHint, ineligibleReason, isApplied ? 'Nhấn lần nữa để bỏ mã' : ''].filter(Boolean).join(' · '));
       const chipCls = !isEligible
         ? 'bg-slate-100 text-slate-500 border-slate-200 opacity-50 grayscale hover:opacity-75'
         : `${cls}${isApplied ? ' ring-2 ring-emerald-500 font-extrabold bg-emerald-100 border-emerald-400 shadow-sm' : ''}`;
-      return `<button type="button" data-code="${escCode}" data-eligible="${isEligible ? '1' : '0'}" ${isEligible ? '' : 'aria-disabled="true"'} onclick="quickApplyVoucher(this.getAttribute('data-code'))" title="${fullTitle}" class="px-2.5 py-1 rounded-lg ${chipCls} text-[11px] font-bold border transition-all cursor-pointer min-h-[32px]">${escCode} (${lbl})</button>`;
+      return `<button type="button" data-code="${escCode}" data-eligible="${isEligible ? '1' : '0'}" data-applied="${isApplied ? '1' : '0'}" aria-pressed="${isApplied ? 'true' : 'false'}" ${isEligible ? '' : 'aria-disabled="true"'} onclick="quickApplyVoucher(this.getAttribute('data-code'))" title="${fullTitle}" class="px-2.5 py-1 rounded-lg ${chipCls} text-[11px] font-bold border transition-all cursor-pointer min-h-[32px]">${escCode} (${lbl})</button>`;
     }).join('');
 }
 window.renderVoucherQuickList = renderVoucherQuickList;
@@ -501,6 +490,8 @@ function initBookingPage() {
   const today = window.SanBongApp?.getLocalTodayISO ? window.SanBongApp.getLocalTodayISO() : new Date().toISOString().split('T')[0];
 
   // Khôi phục lựa chọn từ sb_booking_draft_restore (nếu quay lại từ checkout) hoặc sb_booking_draft
+  let restoredFlashToast = '';
+  let shouldForceRefreshAfterRestore = false;
   const rawRestore = sessionStorage.getItem('sb_booking_draft_restore');
   const rawDraft = rawRestore || sessionStorage.getItem('sb_booking_draft');
   if (rawDraft) {
@@ -508,8 +499,8 @@ function initBookingPage() {
       const draft = JSON.parse(rawDraft);
       if (!rawRestore && draft && draft.submittedCode && !draft.serverCreatedCode) {
         sessionStorage.removeItem('sb_booking_draft');
-      } else if (draft && draft.pitchId) {
-        if (rawRestore || (!paramPitch && !paramType)) {
+      } else if (draft && (draft.pitchId || rawRestore)) {
+        if (draft.pitchId && (rawRestore || (!paramPitch && !paramType))) {
           selectedPitchId = draft.pitchId;
           const p = db.getPitchById(selectedPitchId);
           if (p && p.type) selectedPitchType = Number(p.type);
@@ -517,7 +508,19 @@ function initBookingPage() {
         if ((rawRestore || !paramDate) && draft.date && draft.date >= today) {
           selectedDate = draft.date;
         }
-        if ((rawRestore || !paramSlotId) && draft.slotId) {
+        if (rawRestore) {
+          if (draft.slotId && !paramSlotId) {
+            preselectedSlotId = draft.slotId;
+            selectedSlotId = draft.slotId;
+          } else if (!paramSlotId) {
+            preselectedSlotId = '';
+            selectedSlotId = '';
+          }
+          if (draft.flashToast) {
+            restoredFlashToast = String(draft.flashToast).trim();
+            shouldForceRefreshAfterRestore = true;
+          }
+        } else if (!paramSlotId && draft.slotId) {
           preselectedSlotId = draft.slotId;
           selectedSlotId = draft.slotId;
         }
@@ -538,16 +541,7 @@ function initBookingPage() {
           if (agreeBox) agreeBox.checked = true;
         }
 
-        if (draft.isBookingForFriend || draft.isBookingForOther) {
-          const friendChk = document.getElementById('booking-for-friend-checkbox');
-          const friendWrap = document.getElementById('booking-friend-fields-wrap');
-          const friendNameEl = document.getElementById('friend-name');
-          const friendPhoneEl = document.getElementById('friend-phone');
-          if (friendChk) friendChk.checked = true;
-          if (friendWrap) friendWrap.classList.remove('hidden');
-          if (friendNameEl) friendNameEl.value = draft.friendName || draft.customerName || '';
-          if (friendPhoneEl) friendPhoneEl.value = draft.friendPhone || draft.phone || '';
-        } else if (draft.phone) {
+        if (draft.phone) {
           const missingPhoneInp = document.getElementById('user-missing-phone');
           if (missingPhoneInp && !missingPhoneInp.value) {
             missingPhoneInp.value = draft.phone;
@@ -646,6 +640,19 @@ function initBookingPage() {
     if (typeof applyVoucher === 'function') {
       applyVoucher();
     }
+  }
+
+  if (restoredFlashToast && window.SanBongApp?.showToast) {
+    window.SanBongApp.showToast(restoredFlashToast, 'warning', 4500);
+  }
+  if (shouldForceRefreshAfterRestore && typeof fetchServerBookedSlots === 'function') {
+    fetchServerBookedSlots(selectedPitchId, selectedDate, true)
+      .then(() => {
+        if (typeof renderSlots === 'function') renderSlots(true);
+        if (bookingMode === 'monthly' && typeof updateMonthlyPackage === 'function') updateMonthlyPackage();
+        if (typeof updateBillSummary === 'function') updateBillSummary();
+      })
+      .catch(() => {});
   }
 
   function fillBookingUserInfo(u) {
@@ -780,23 +787,6 @@ function initBookingPage() {
     });
   }
 
-  // Nút Bỏ mã voucher
-  const removeVoucherBtn = document.getElementById('remove-voucher-btn');
-  if (removeVoucherBtn && !removeVoucherBtn._bound) {
-    removeVoucherBtn._bound = true;
-    removeVoucherBtn.addEventListener('click', () => {
-      appliedVoucherCode = '';
-      const input = document.getElementById('voucher-input');
-      if (input) input.value = '';
-      const msg = document.getElementById('voucher-msg');
-      if (msg) { msg.textContent = ''; msg.className = 'text-xs mt-1.5 font-semibold'; }
-      removeVoucherBtn.hidden = true;
-      removeVoucherBtn.classList.add('hidden');
-      updateBillSummary();
-      renderVoucherQuickList();
-    });
-  }
-
   const missingPhoneEl = document.getElementById('user-missing-phone');
   if (missingPhoneEl && !missingPhoneEl._noShowBound) {
     missingPhoneEl._noShowBound = true;
@@ -805,38 +795,6 @@ function initBookingPage() {
     missingPhoneEl.addEventListener('change', handleCheckPhone);
     missingPhoneEl.addEventListener('blur', handleCheckPhone);
     if (missingPhoneEl.value) handleCheckPhone();
-  }
-
-  const friendChkEl = document.getElementById('booking-for-friend-checkbox');
-  const friendWrapEl = document.getElementById('booking-friend-fields-wrap');
-  const friendPhoneEl = document.getElementById('friend-phone');
-  if (friendChkEl && !friendChkEl._bound) {
-    friendChkEl._bound = true;
-    friendChkEl.addEventListener('change', () => {
-      if (friendWrapEl) friendWrapEl.classList.toggle('hidden', !friendChkEl.checked);
-      ['friend-name-error', 'friend-phone-error'].forEach(id => {
-        const err = document.getElementById(id);
-        if (err) { err.textContent = ''; err.classList.add('hidden'); }
-      });
-      if (friendChkEl.checked) {
-        if (typeof checkBookingPhoneNoShow === 'function') checkBookingPhoneNoShow(friendPhoneEl?.value || '');
-      } else if (typeof checkBookingPhoneNoShow === 'function') {
-        const curU = window.SanBongApp?.SanBongDB?.getUser ? window.SanBongApp.SanBongDB.getUser() : null;
-        checkBookingPhoneNoShow(curU?.phone || document.getElementById('user-missing-phone')?.value || '');
-      }
-    });
-  }
-  if (friendPhoneEl && !friendPhoneEl._noShowBound) {
-    friendPhoneEl._noShowBound = true;
-    const handleCheckFriendPhone = () => {
-      if (friendChkEl?.checked && typeof checkBookingPhoneNoShow === 'function') {
-        checkBookingPhoneNoShow(friendPhoneEl.value);
-      }
-    };
-    friendPhoneEl.addEventListener('input', handleCheckFriendPhone);
-    friendPhoneEl.addEventListener('change', handleCheckFriendPhone);
-    friendPhoneEl.addEventListener('blur', handleCheckFriendPhone);
-    if (friendChkEl?.checked && friendPhoneEl.value) handleCheckFriendPhone();
   }
 
   const pitchSelect = document.getElementById('booking-pitch-select');
@@ -909,6 +867,14 @@ function initBookingPage() {
     let _voucherTimer = null;
     voucherInputEl.addEventListener('input', () => {
       clearTimeout(_voucherTimer);
+      if (voucherInputEl.value.trim() === '' && appliedVoucherCode) {
+        appliedVoucherCode = '';
+        const msg = document.getElementById('voucher-msg');
+        if (msg) { msg.textContent = ''; msg.className = 'text-xs mt-1.5 font-semibold'; }
+        updateBillSummary('');
+        renderVoucherQuickList();
+        return;
+      }
       _voucherTimer = setTimeout(() => {
         applyVoucher();
       }, 300);

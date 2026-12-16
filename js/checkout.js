@@ -6,7 +6,9 @@ let sepayInitTimer = null;
 let isSepayPollInFlight = false;
 let isPaymentAlreadyConfirmed = false;
 let redeemedBottles = 0;
-let activeHoldMinutes = 15;
+let activeHoldMinutes = 10;
+let serverHoldMinutesPinned = false;
+let hasShownThreeMinWarning = false;
 let countdownTimer = null;
 let checkoutFatalError = '';
 
@@ -193,8 +195,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
   sessionStorage.setItem('sb_booking_draft', JSON.stringify(currentDraft));
 
-  const sysCfg = db.getSystemConfig ? db.getSystemConfig() : { holdMinutes: 15 };
-  activeHoldMinutes = Math.max(5, Math.min(120, Number(sysCfg.holdMinutes) || 15));
+  const sysCfg = db.getSystemConfig ? db.getSystemConfig() : { holdMinutes: 10 };
+  activeHoldMinutes = Math.max(1, Math.min(120, Number(sysCfg.holdMinutes) || 10));
   const holdLabel = document.getElementById('hold-minutes-label');
   if (holdLabel) holdLabel.textContent = `${activeHoldMinutes} phút`;
 
@@ -221,8 +223,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   window.addEventListener('sb-data-synced', () => {
     const syncedCfg = db.getSystemConfig ? db.getSystemConfig() : null;
-    if (syncedCfg && syncedCfg.holdMinutes) {
-      activeHoldMinutes = Math.max(5, Math.min(120, Number(syncedCfg.holdMinutes) || 15));
+    if (!serverHoldMinutesPinned && syncedCfg && syncedCfg.holdMinutes) {
+      activeHoldMinutes = Math.max(1, Math.min(120, Number(syncedCfg.holdMinutes) || 10));
       const holdLabelEl = document.getElementById('hold-minutes-label');
       if (holdLabelEl) holdLabelEl.textContent = `${activeHoldMinutes} phút`;
     }
@@ -426,7 +428,8 @@ async function createInitialBookingRecord() {
     const srvHoldMins = Number(srvData.holdMinutes ?? srvData.hold_minutes ?? 0);
     const srvExpiresAt = srvData.expiresAt ?? srvData.expires_at ?? null;
     if (srvHoldMins > 0) {
-      activeHoldMinutes = Math.max(5, Math.min(120, srvHoldMins));
+      activeHoldMinutes = Math.max(1, Math.min(120, srvHoldMins));
+      serverHoldMinutesPinned = true;
       const holdLabelEl = document.getElementById('hold-minutes-label');
       if (holdLabelEl) holdLabelEl.textContent = `${activeHoldMinutes} phút`;
     }
@@ -547,7 +550,33 @@ async function createInitialBookingRecord() {
     if (!apiRes || !apiRes.success || !apiRes.data?.code) {
       if (countdownTimer) clearInterval(countdownTimer);
       if (sepayPollTimer) clearInterval(sepayPollTimer);
-      const restoreObj = buildRestoreDraftFromCurrent(currentDraft);
+
+      const ref = String(apiRes?.ref_code || apiRes?.code || '').toUpperCase();
+      const errCode = String(apiRes?.code || '').toUpperCase();
+      const errMsg = apiRes?.message || 'Khung giờ vừa có người khác đặt hoặc sân đang bảo trì. Vui lòng chọn giờ khác.';
+      const isOutOfStock = ref === 'ERR_OUT_OF_STOCK' || /tồn kho|chỉ còn\s*\d+/i.test(errMsg);
+      const isSlotHeldConflict = !isOutOfStock && (
+        apiRes?.status === 409 ||
+        ref === 'ERR_SLOT_HELD' || errCode === 'ERR_SLOT_HELD' ||
+        ref === 'ERR_DOUBLE_BOOKING' || errCode === 'ERR_DOUBLE_BOOKING'
+      );
+
+      const restoreObj = buildRestoreDraftFromCurrent(currentDraft) || {};
+      if (isSlotHeldConflict) {
+        hideCheckoutPaymentSurface('Khung giờ vừa có người giữ chỗ');
+        restoreObj.slotId = '';
+        restoreObj.flashToast = 'Khung giờ này vừa có người giữ chỗ. Vui lòng chọn khung giờ khác hoặc thử lại sau ít phút.';
+        try { sessionStorage.setItem('sb_booking_draft_restore', JSON.stringify(restoreObj)); } catch (err) {}
+        try {
+          sessionStorage.removeItem('sb_booking_draft');
+          sessionStorage.removeItem('sb_latest_booking');
+          sessionStorage.removeItem('sb_active_hold_code');
+          if (generatedBookingCode) localStorage.removeItem('sb_hold_expire_' + generatedBookingCode);
+        } catch (err) {}
+        window.location.replace(bookingUrl);
+        return false;
+      }
+
       if (restoreObj && restoreObj.pitchId) {
         try { sessionStorage.setItem('sb_booking_draft_restore', JSON.stringify(restoreObj)); } catch (err) {}
       }
@@ -558,11 +587,7 @@ async function createInitialBookingRecord() {
         if (generatedBookingCode) localStorage.removeItem('sb_hold_expire_' + generatedBookingCode);
       } catch (err) {}
 
-      const ref = String(apiRes?.ref_code || '').toUpperCase();
-      const errMsg = apiRes?.message || 'Khung giờ vừa có người khác đặt hoặc sân đang bảo trì. Vui lòng chọn giờ khác.';
-      const isOutOfStock = ref === 'ERR_OUT_OF_STOCK' || /tồn kho|chỉ còn\s*\d+/i.test(errMsg);
-      const isSlotConflict = !isOutOfStock && (apiRes?.status === 409 || /khung giờ|đã có người|bảo trì|giữ chỗ/i.test(errMsg));
-      const ctaText = isOutOfStock ? 'Quay lại chỉnh sửa' : (isSlotConflict ? 'Chọn khung giờ khác' : 'Quay lại chỉnh sửa');
+      const ctaText = isOutOfStock ? 'Quay lại chỉnh sửa' : 'Quay lại chỉnh sửa';
 
       if (window.SanBongApp?.showModal) {
         window.SanBongApp.showModal({
@@ -769,7 +794,7 @@ function renderCheckoutDetails(shouldLoadQR = true) {
   const coPolicyDesc = document.getElementById('co-policy-desc');
   const coPolicyAgreeText = document.getElementById('checkout-policy-agree-text');
   if (isMonthly) {
-    if (coPolicyTitle) coPolicyTitle.textContent = '2 quy định mốc 15 phút & Gói cố định:';
+    if (coPolicyTitle) coPolicyTitle.textContent = `2 quy định giữ chỗ (${activeHoldMinutes} phút) & Gói cố định:`;
     if (coPolicyDesc) {
       coPolicyDesc.innerHTML = `
         <div>• <strong>${activeHoldMinutes} phút chuyển khoản cọc:</strong> Đếm ngược từ lúc tạo đơn để hoàn tất chuyển khoản cọc 60% giữ trọn ${weeks} buổi; hết giờ chưa nhận cọc hệ thống tự nhả sân.</div>
@@ -779,7 +804,7 @@ function renderCheckoutDetails(shouldLoadQR = true) {
       coPolicyAgreeText.innerHTML = `Tôi đồng ý với 2 quy định: (1) <strong>${activeHoldMinutes} phút chuyển khoản cọc 60%</strong> kể từ lúc tạo đơn; (2) <strong>15 phút đến sân sau giờ bắt đầu ca</strong> (quá hạn sẽ hủy ca và tịch thu cọc).`;
     }
   } else {
-    if (coPolicyTitle) coPolicyTitle.textContent = '2 quy định mốc 15 phút quan trọng:';
+    if (coPolicyTitle) coPolicyTitle.textContent = `2 quy định giữ chỗ (${activeHoldMinutes} phút) & nhận sân:`;
     if (coPolicyDesc) {
       coPolicyDesc.innerHTML = `
         <div>• <strong>${activeHoldMinutes} phút chuyển khoản cọc:</strong> Đếm ngược từ lúc tạo đơn để hoàn tất chuyển khoản VietQR giữ sân; hết giờ chưa nhận cọc hệ thống tự động hủy giữ chỗ.</div>
@@ -903,7 +928,7 @@ function handleSePayUnderpaid(result) {
     badge.className = 'p-3 rounded-xl bg-amber-50 border-2 border-amber-400 text-amber-900 text-xs font-semibold flex items-start justify-center md:justify-start gap-2 shadow-sm';
   }
   if (text) {
-    const overduePrefix = isApiTruthy(result?.holdOverdue) ? '⏰ <strong>Đã quá 15 phút giữ chỗ — </strong>' : '⚠️ ';
+    const overduePrefix = isApiTruthy(result?.holdOverdue) ? `⏰ <strong>Đã quá ${activeHoldMinutes} phút giữ chỗ — </strong>` : '⚠️ ';
     const codeLabel = esc(generatedBookingCode || result?.code || '');
     text.innerHTML = `${overduePrefix}<strong>Chuyển thiếu tiền cọc!</strong> Đã nhận <strong>${esc(fmt(paidAmt))}</strong> / <strong>${esc(fmt(expAmt))}</strong>. Vui lòng chuyển bù thêm <strong class="text-rose-700">${esc(fmt(missingAmt))}</strong> với đúng nội dung <code>${codeLabel}</code> để hệ thống tự duyệt ngay.`;
   }
@@ -937,14 +962,35 @@ function startCountdown(seconds) {
     clearInterval(countdownTimer);
     countdownTimer = null;
   }
-  let remaining = seconds;
+  let remaining = Math.max(0, Number(seconds) || 0);
+  if (remaining > 180) {
+    hasShownThreeMinWarning = false;
+  }
   const timerEl = document.getElementById('countdown-timer');
   if (!timerEl) return;
 
+  const warnClasses = ['px-2', 'py-0.5', 'rounded-lg', 'bg-amber-200', 'text-[#92400E]', 'ring-2', 'ring-amber-500', 'animate-pulse'];
   const updateDisplay = (sec) => {
-    const m = Math.floor(sec / 60);
-    const s = sec % 60;
+    const safeSec = Math.max(0, Number(sec) || 0);
+    const m = Math.floor(safeSec / 60);
+    const s = safeSec % 60;
     timerEl.textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    if (safeSec <= 180 && safeSec > 0) {
+      if (timerEl.classList) timerEl.classList.add(...warnClasses);
+      if (!hasShownThreeMinWarning) {
+        hasShownThreeMinWarning = true;
+        if (window.SanBongApp?.showToast) {
+          window.SanBongApp.showToast(
+            '⏰ Còn dưới 3 phút giữ chỗ! Vui lòng hoàn tất chuyển khoản VietQR để không bị nhả sân.',
+            'warning',
+            5000
+          );
+        }
+      }
+    } else if (safeSec > 180) {
+      if (timerEl.classList) timerEl.classList.remove(...warnClasses);
+      hasShownThreeMinWarning = false;
+    }
   };
 
   updateDisplay(remaining);
@@ -1069,7 +1115,7 @@ async function confirmPayment(isAuto = false) {
     const policyAgreeChk = document.getElementById('checkout-policy-agree');
     if (policyAgreeChk && !policyAgreeChk.checked) {
       if (window.SanBongApp?.showToast) {
-        window.SanBongApp.showToast('Vui lòng tích đồng ý với 2 quy định mốc 15 phút trước khi xác nhận.', 'warning', 3500);
+        window.SanBongApp.showToast(`Vui lòng tích đồng ý với 2 quy định giữ chỗ (${activeHoldMinutes} phút) & nhận sân trước khi xác nhận.`, 'warning', 3500);
       }
       policyAgreeChk.focus();
       return;
@@ -1119,12 +1165,89 @@ async function confirmPayment(isAuto = false) {
       console.warn('Lỗi kiểm tra thanh toán:', e);
     }
 
+    let graceRes = null;
+    if (window.SanBongApp?.SanBongAPI?.requestJSON) {
+      try {
+        graceRes = await window.SanBongApp.SanBongAPI.requestJSON('api/bookings.php?action=extend_hold_grace', {
+          action: 'extend_hold_grace',
+          code: generatedBookingCode
+        });
+      } catch (e) {
+        graceRes = null;
+      }
+    }
+
+    if (graceRes && isApiTruthy(graceRes.paid)) {
+      isPaymentAlreadyConfirmed = true;
+      handleSePayPaymentSuccess(graceRes);
+      return;
+    }
+
+    const graceErrCode = String(graceRes?.ref_code || graceRes?.code || '').toUpperCase();
+    if (graceRes && (graceRes.status === 409 || graceErrCode === 'ERR_HOLD_EXPIRED')) {
+      handleExpiredCheckout(generatedBookingCode, graceRes.message);
+      return;
+    }
+
     if (btn) {
       btn.disabled = false;
       btn.textContent = '✓ Tôi đã chuyển khoản thành công';
     }
+
     const badge = document.getElementById('payment-status-badge');
     const text = document.getElementById('payment-status-text');
+
+    if (graceRes && graceRes.success && isApiTruthy(graceRes.extended)) {
+      const graceMins = Math.max(1, Number(graceRes.graceMinutes || 5));
+      let nextExpireMs = 0;
+      if (graceRes.expiresAt) {
+        const parsedExp = typeof graceRes.expiresAt === 'number'
+          ? (graceRes.expiresAt < 1e12 ? graceRes.expiresAt * 1000 : graceRes.expiresAt)
+          : Date.parse(String(graceRes.expiresAt).includes('T') ? String(graceRes.expiresAt) : String(graceRes.expiresAt).replace(' ', 'T'));
+        if (!isNaN(parsedExp) && parsedExp > Date.now()) {
+          nextExpireMs = parsedExp;
+        }
+      }
+      const nextSecondsLeft = Number(graceRes.holdSecondsLeft || 0) > 0
+        ? Math.ceil(Number(graceRes.holdSecondsLeft))
+        : (nextExpireMs > Date.now() ? Math.ceil((nextExpireMs - Date.now()) / 1000) : graceMins * 60);
+      if (!nextExpireMs || nextExpireMs <= Date.now()) {
+        nextExpireMs = Date.now() + nextSecondsLeft * 1000;
+      }
+      if (currentDraft) {
+        currentDraft.expiresAt = nextExpireMs;
+        try { sessionStorage.setItem('sb_booking_draft', JSON.stringify(currentDraft)); } catch (e) {}
+      }
+      try { localStorage.setItem('sb_hold_expire_' + generatedBookingCode, String(nextExpireMs)); } catch (e) {}
+      startCountdown(nextSecondsLeft);
+
+      if (badge && text) {
+        badge.className = 'p-2.5 rounded-lg bg-[#DBEAFE] border border-[#93C5FD] text-[#1E40AF] text-xs font-bold flex items-center justify-center md:justify-start gap-2';
+        text.textContent = `Đã gia hạn giữ chỗ thêm ${graceMins} phút. Hệ thống đang tiếp tục tự động đối soát giao dịch "${generatedBookingCode}"...`;
+      }
+      if (window.SanBongApp?.showToast) {
+        window.SanBongApp.showToast(`Đã gia hạn giữ chỗ thêm ${graceMins} phút để chờ ngân hàng đối soát.`, 'info', 5000);
+      }
+      startSePayAutoListener(generatedBookingCode);
+      return;
+    }
+
+    if (graceRes && isApiTruthy(graceRes.alreadyExtended)) {
+      if (badge && text) {
+        badge.className = 'p-2.5 rounded-lg bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] text-xs font-bold flex items-center justify-center md:justify-start gap-2';
+        text.textContent = `Lần gia hạn giữ chỗ 1 lần đang hoạt động. Hệ thống vẫn tự động kiểm tra giao dịch "${generatedBookingCode}"...`;
+      }
+      if (window.SanBongApp?.showToast) {
+        window.SanBongApp.showToast(
+          graceRes.message || 'Lần gia hạn giữ chỗ 1 lần đã được kích hoạt. Hệ thống vẫn đang tự động kiểm tra giao dịch của bạn.',
+          'info',
+          4500
+        );
+      }
+      startSePayAutoListener(generatedBookingCode);
+      return;
+    }
+
     if (badge && text) {
       badge.className = 'p-2.5 rounded-lg bg-[#FEE2E2] border border-[#FCA5A5] text-[#DC2626] text-xs font-bold flex items-center justify-center md:justify-start gap-2';
       text.textContent = `Chưa nhận được giao dịch với nội dung "${generatedBookingCode}". Vui lòng quét mã chuyển khoản trước!`;
@@ -1132,13 +1255,7 @@ async function confirmPayment(isAuto = false) {
 
     startSePayAutoListener(generatedBookingCode);
 
-    if (window.SanBongApp?.showModal) {
-      window.SanBongApp.showModal({
-        title: 'Chưa ghi nhận chuyển khoản đặt cọc',
-        message: `Hệ thống chưa ghi nhận giao dịch chuyển khoản cho mã đơn: ${generatedBookingCode}\n\n• Vui lòng mở App ngân hàng quét mã VietQR hoặc chuyển đúng nội dung "${generatedBookingCode}".\n• Sau khi chuyển tiền thành công, hệ thống sẽ tự động duyệt và cấp vé ngay lập tức!`,
-        type: 'warning', confirmVariant: 'warning', confirmText: 'Tôi đã hiểu'
-      });
-    } else if (window.SanBongApp?.showToast) {
+    if (window.SanBongApp?.showToast) {
       window.SanBongApp.showToast('⚠️ Hệ thống đang chờ nhận tiền cọc cho mã ' + generatedBookingCode + '. Quý khách vui lòng hoàn tất chuyển khoản!', 'warning', 5000);
     }
     return;

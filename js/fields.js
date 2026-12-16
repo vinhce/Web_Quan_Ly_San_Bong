@@ -3,6 +3,12 @@ let currentPitches = [];
 let selectedFilterDate = '';
 let selectedFilterTimeBand = 'all';
 
+const isFieldsTruthy = (val) => (
+  window.SanBongApp?.isTruthyFlag
+    ? window.SanBongApp.isTruthyFlag(val)
+    : (val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true'))
+);
+
 async function refreshFieldsAvailability() {
   const app = window.SanBongApp;
   const getRel = app?.getRelativePath ? app.getRelativePath : (p => '/' + String(p || '').replace(/^\/+/, ''));
@@ -145,11 +151,6 @@ function renderPitches() {
 
   let list = visibleBase.filter(p => {
     if (typeVal !== 'all' && String(p.type) !== String(typeVal)) return false;
-const isFieldsTruthy = (val) => (
-  window.SanBongApp?.isTruthyFlag
-    ? window.SanBongApp.isTruthyFlag(val)
-    : (val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true'))
-);
 
     if (activeOnly && (p.status !== 'Hoạt động' || isFieldsTruthy(p.inMaintenance))) return false;
     if (p.basePrice > maxPrice) return false;
@@ -191,11 +192,34 @@ const isFieldsTruthy = (val) => (
     const allPastToday = app?.areAllSlotsPastToday
       ? app.areAllSlotsPastToday(app?.SanBongDB?.getTimeSlots?.())
       : false;
-    const availBadgeText = isMaint
-      ? 'Đang bảo dưỡng mặt cỏ'
-      : (selectedFilterDate && p.availableSlotCount !== undefined
-        ? `Còn ${Number(p.availableSlotCount)} ca trống (${window.SanBongApp?.formatDateVN ? window.SanBongApp.formatDateVN(selectedFilterDate) : selectedFilterDate})`
-        : (allPastToday ? 'Hết ca hôm nay · Mở đặt ngày mai' : 'Sẵn sàng nhận lịch hôm nay'));
+    const hasTodayCounts = p.todayFreeSlots !== undefined && p.todayFreeSlots !== null;
+    const freeSlots = hasTodayCounts ? Math.max(0, Number(p.todayFreeSlots) || 0) : null;
+    const heldSlots = hasTodayCounts ? Math.max(0, Number(p.todayHeldSlots) || 0) : 0;
+    let availBadgeCls = 'bg-[#DCFCE7] text-[#166534]';
+    let availBadgeText = 'Sẵn sàng nhận lịch hôm nay';
+    if (isMaint) {
+      availBadgeCls = 'bg-[#FEE2E2] text-[#B91C1C]';
+      availBadgeText = '🛠️ Bảo trì';
+    } else if (selectedFilterDate && p.availableSlotCount !== undefined) {
+      availBadgeCls = 'bg-[#DCFCE7] text-[#166534]';
+      availBadgeText = `Còn ${Number(p.availableSlotCount)} ca trống (${window.SanBongApp?.formatDateVN ? window.SanBongApp.formatDateVN(selectedFilterDate) : selectedFilterDate})`;
+    } else if (allPastToday) {
+      availBadgeCls = 'bg-amber-100 text-amber-800';
+      availBadgeText = '🕒 Hết ca hôm nay · Mở đặt ngày mai';
+    } else if (hasTodayCounts) {
+      if (freeSlots > 0) {
+        availBadgeCls = 'bg-[#DCFCE7] text-[#166534]';
+        availBadgeText = heldSlots > 0
+          ? `Còn ${freeSlots} ca trống hôm nay · ${heldSlots} đang giữ chỗ`
+          : `Còn ${freeSlots} ca trống hôm nay`;
+      } else if (heldSlots > 0) {
+        availBadgeCls = 'bg-[#FEF3C7] text-[#B45309] border border-[#F59E0B]/40';
+        availBadgeText = `⏳ Đang giữ chỗ (${heldSlots} ca)`;
+      } else {
+        availBadgeCls = 'bg-slate-200 text-slate-700';
+        availBadgeText = '🔒 Đã cọc kín hôm nay';
+      }
+    }
     return `
       <div class="ui-card overflow-hidden flex flex-col hover:shadow-lg transition-all border-[#E2E8F0]">
         <button type="button" class="relative w-full text-left cursor-pointer overflow-hidden block border-0 p-0 bg-transparent" data-pitch-id="${safeId}" onclick="openPitchDetail(this.getAttribute('data-pitch-id'))" aria-label="Xem chi tiết sân ${esc(p.name)}">
@@ -207,8 +231,8 @@ const isFieldsTruthy = (val) => (
           <div class="absolute top-3 right-3">
             ${app?.statusPill ? app.statusPill(p.status) : `<span>${esc(p.status)}</span>`}
           </div>
-          <div class="absolute bottom-3 left-3">
-            <span class="px-2.5 py-1 rounded-full text-xs font-bold ${isMaint ? 'bg-[#FEE2E2] text-[#DC2626]' : 'bg-[#DCFCE7] text-[#16A34A]'} shadow-sm">
+          <div class="absolute bottom-3 left-3 right-3 flex">
+            <span class="px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-bold ${availBadgeCls} shadow-sm leading-snug max-w-full truncate">
               ${esc(availBadgeText)}
             </span>
           </div>

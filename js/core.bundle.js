@@ -3407,9 +3407,7 @@ function handleLogout() {
     const navItems = [
       { label: 'Trang chủ', href: getRelativePath('') },
       { label: 'Danh sách sân', href: getRelativePath('fields') },
-      { label: 'Đặt sân nhanh', href: getRelativePath('booking') },
-      ...(showMatchmaking ? [{ label: 'Tìm đối / Ghép kèo', href: getRelativePath('matchmaking') }] : []),
-      ...(currentUser ? [{ label: 'Lịch sử & Hội viên', href: getRelativePath('history') }] : [])
+      ...(showMatchmaking ? [{ label: 'Tìm đối / Ghép kèo', href: getRelativePath('matchmaking') }] : [])
     ];
 
     if (currentUser && currentUser.role === 'admin') {
@@ -5023,13 +5021,13 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
   window.SanBongApp = Object.assign(window.SanBongApp || {}, {
     isTruthyFlag: helpers.isTruthyFlag || (val => val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true')),
-    isTestPitch: helpers.isTestPitch || (p => Boolean(p && (/[s*TESTs*]/i.test(String(p.name || '')) || /(?:^|[-_])(?:QAVd*|TESTd*)(?:$|[-_])/i.test(String(p.id || ''))))),
+    isTestPitch: helpers.isTestPitch || (p => Boolean(p && (/\[\s*TEST\s*\]/i.test(String(p.name || '')) || /(?:^|[-_])(?:QAV\d*|TEST\d*)(?:$|[-_])/i.test(String(p.id || ''))))),
     getConflictingPitchIds: helpers.getConflictingPitchIds || (id => (id ? [String(id).trim()] : [])),
     escapeHTML: helpers.escapeHTML || (s => s),
     formatVND: helpers.formatVND || (n => {
       const num = Math.round(Number(n) || 0);
       const sign = num < 0 ? '-' : '';
-      return sign + Math.abs(num).toString().replace(/B(?=(d{3})+(?!d))/g, '.') + 'đ';
+      return sign + Math.abs(num).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.') + 'đ';
     }),
     formatDateVN: helpers.formatDateVN || (d => d),
     getVNClockNow: helpers.getVNClockNow || (() => ({ dateISO: '', hhmm: '00:00', minutes: 0 })),
@@ -5228,8 +5226,12 @@ window.SanBongApp.SanBongAPI = {
                   depositRate: Number(d.settings.depositRate ?? d.settings.deposit_rate ?? prevCfg.depositRate ?? 30),
                   hotline: d.settings.hotline || prevCfg.hotline || '0352 313 548',
                   openHours: d.settings.openHours || d.settings.open_hours || prevCfg.openHours || '05:30 - 22:30 hàng ngày (kể cả Lễ, Tết)',
-                  holdMinutes: Number(d.settings.holdMinutes ?? d.settings.hold_minutes ?? prevCfg.holdMinutes ?? 15),
-                  waitlistHoldMinutes: Number(d.settings.waitlistHoldMinutes ?? d.settings.waitlist_hold_minutes ?? prevCfg.waitlistHoldMinutes ?? 15),
+                  holdMinutes: Number(d.settings.holdMinutes ?? d.settings.hold_minutes ?? prevCfg.holdMinutes ?? 10),
+                  shortHoldMinutes: Number(d.settings.shortHoldMinutes ?? d.settings.short_hold_minutes ?? prevCfg.shortHoldMinutes ?? 5),
+                  shortHoldBeforeHours: Number(d.settings.shortHoldBeforeHours ?? d.settings.short_hold_before_hours ?? prevCfg.shortHoldBeforeHours ?? 2),
+                  graceMinutes: Number(d.settings.graceMinutes ?? d.settings.grace_minutes ?? prevCfg.graceMinutes ?? 5),
+                  releaseBufferMinutes: Number(d.settings.releaseBufferMinutes ?? d.settings.release_buffer_minutes ?? prevCfg.releaseBufferMinutes ?? 2),
+                  waitlistHoldMinutes: Number(d.settings.waitlistHoldMinutes ?? d.settings.waitlist_hold_minutes ?? prevCfg.waitlistHoldMinutes ?? 10),
                   refundFullHours: Number(d.settings.refundFullHours ?? d.settings.refund_full_hours ?? prevCfg.refundFullHours ?? 24),
                   refundPartialHours: Number(d.settings.refundPartialHours ?? d.settings.refund_partial_hours ?? prevCfg.refundPartialHours ?? 4),
                   autoCancelEnabled: autoRaw === undefined ? (prevCfg.autoCancelEnabled ?? true) : (autoRaw === true || autoRaw === 1 || autoRaw === '1' || autoRaw === 'true'),
@@ -5299,7 +5301,7 @@ window.SanBongApp.SanBongAPI = {
 
   async fetchBookedSlots(pitchId, date, force = false) {
     if (!pitchId || !date) {
-      return { bookedList: [], bookedIds: [], maintenanceWindows: [] };
+      return { bookedList: [], bookedIds: [], maintenanceWindows: [], serverNow: null, serverNowTs: 0, serverOffsetMs: 0 };
     }
     const key = `${pitchId}__${date}`;
     const now = Date.now();
@@ -5320,17 +5322,24 @@ window.SanBongApp.SanBongAPI = {
           const json = await res.json().catch(() => null);
           if (json && json.success) {
             const list = Array.isArray(json.data) ? json.data : [];
+            const serverNow = json.serverNow || null;
+            const parsedFromIso = serverNow ? Math.floor(Date.parse(String(serverNow)) / 1000) : 0;
+            const serverNowTs = Number(json.serverNowTs || 0) || (Number.isFinite(parsedFromIso) && parsedFromIso > 0 ? parsedFromIso : 0);
+            const serverOffsetMs = serverNowTs ? (serverNowTs * 1000 - Date.now()) : 0;
             const entry = {
               bookedList: list,
               bookedIds: list,
-              maintenanceWindows: Array.isArray(json.maintenanceWindows) ? json.maintenanceWindows : []
+              maintenanceWindows: Array.isArray(json.maintenanceWindows) ? json.maintenanceWindows : [],
+              serverNow,
+              serverNowTs,
+              serverOffsetMs
             };
             this._bookedSlotsCache[key] = { at: Date.now(), data: entry };
             return entry;
           }
         }
       } catch (e) {}
-      return this._bookedSlotsCache[key]?.data || { bookedList: [], bookedIds: [], maintenanceWindows: [] };
+      return this._bookedSlotsCache[key]?.data || { bookedList: [], bookedIds: [], maintenanceWindows: [], serverNow: null, serverNowTs: 0, serverOffsetMs: 0 };
     })();
 
     this._bookedSlotsInFlight[key] = promise;

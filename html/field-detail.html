@@ -28,7 +28,7 @@
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
   <link rel="alternate icon" type="image/x-icon" href="../favicon.ico">
   <link rel="apple-touch-icon" href="../favicon.svg">
-  <link rel="stylesheet" href="../css/site.min.css?v=20261216_v185">
+  <link rel="stylesheet" href="../css/site.min.css?v=20261216_v189">
 </head>
 <body class="min-h-screen flex flex-col antialiased">
 
@@ -94,7 +94,7 @@
             Đặt khung giờ sân này ngay →
           </a>
           <div class="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center text-xs text-[#64748B]">
-            <span>✓ Giữ chỗ 15 phút khi chờ QR</span>
+            <span id="detail-hero-hold-text">✓ Giữ chỗ 10 phút khi chờ QR</span>
             <span>·</span>
             <span>✓ Cọc 30% (đặt lẻ) · 60% (gói tháng)</span>
           </div>
@@ -161,7 +161,17 @@
             </div>
           </div>
 
-          <div id="detail-slots-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2">
+          <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 text-[11px] text-[#475569] p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
+            <div class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded border border-[#16A34A] bg-white shrink-0"></span>Còn trống</div>
+            <div class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-[#16A34A] shrink-0"></span>Đang chọn</div>
+            <div class="flex items-center gap-1.5"><span class="w-4 h-4 rounded bg-[#FEF3C7] border border-[#F59E0B] text-[#B45309] shrink-0 inline-flex items-center justify-center text-[10px] leading-none" aria-hidden="true">⏳</span>Đang giữ chỗ</div>
+            <div class="flex items-center gap-1.5"><span class="w-4 h-4 rounded bg-[#DCFCE7] border border-[#16A34A] text-[#15803D] shrink-0 inline-flex items-center justify-center text-[10px] font-bold leading-none" aria-hidden="true">✓</span>Đã cọc (của bạn)</div>
+            <div class="flex items-center gap-1.5"><span class="w-4 h-4 rounded bg-slate-200 border border-slate-300 text-slate-600 shrink-0 inline-flex items-center justify-center text-[10px] leading-none" aria-hidden="true">🔒</span>Đã cọc</div>
+            <div class="flex items-center gap-1.5"><span class="w-4 h-4 rounded bg-slate-100 border border-slate-200 text-slate-400 opacity-65 shrink-0 inline-flex items-center justify-center text-[10px] leading-none" aria-hidden="true">🕒</span>Đã qua</div>
+            <div class="flex items-center gap-1.5"><span class="w-4 h-4 rounded hatch-slate border border-[#CBD5E1] text-[#475569] shrink-0 inline-flex items-center justify-center text-[10px] leading-none" aria-hidden="true">🛠️</span>Bảo trì</div>
+          </div>
+
+          <div id="detail-slots-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 pt-2">
             
           </div>
         </div>
@@ -189,7 +199,7 @@
         <div class="ui-card p-6 space-y-5 border-slate-300 shadow-xl">
           <div class="flex items-center justify-between pb-3 border-b border-[#E2E8F0]">
             <h2 class="font-heading font-bold text-base text-[#0F172A]">Đặt sân nhanh</h2>
-            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#DCFCE7] text-[#16A34A]">Giữ chỗ 15p</span>
+            <span id="detail-hold-badge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#DCFCE7] text-[#16A34A]">Giữ chỗ 10p</span>
           </div>
 
           <div class="space-y-3.5 text-xs">
@@ -251,8 +261,8 @@
   </main>
 
   <div id="app-footer" class="mt-auto w-full bg-[#0F172A]"></div>
-  <script defer src="../js/core.bundle.js?v=20261216_v185"></script>
-  <script defer src="../js/field-detail.js?v=20261216_v185"></script>
+  <script defer src="../js/core.bundle.js?v=20261216_v189"></script>
+  <script defer src="../js/field-detail.js?v=20261216_v189"></script>
 </body>
 </html>
 
