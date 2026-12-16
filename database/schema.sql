@@ -184,15 +184,6 @@ CREATE TABLE IF NOT EXISTS `bookings` (
     INDEX `idx_bookings_client_ip_pending` (`client_ip`, `status`, `payment_status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- So thu noi bo cua doi, tach biet voi thanh toan cho san.
-CREATE TABLE IF NOT EXISTS `team_bill_splits` (
-    `booking_id` INT NOT NULL PRIMARY KEY,
-    `members_json` TEXT NOT NULL,
-    `revision` INT UNSIGNED NOT NULL DEFAULT 1,
-    `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    CONSTRAINT `fk_team_split_booking` FOREIGN KEY (`booking_id`) REFERENCES `bookings` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
 -- 8. Bảng Cài đặt hệ thống (Settings)
 CREATE TABLE IF NOT EXISTS `settings` (
     `setting_key` VARCHAR(100) PRIMARY KEY,
@@ -432,7 +423,7 @@ UPDATE `pitches` SET `weekend_price` = 700000 WHERE `type` = 7 AND `weekend_pric
 UPDATE `pitches` SET `weekend_price` = 1400000 WHERE `type` = 11 AND `weekend_price` = 0;
 
 -- ===============================================================
--- 13. GIAI ĐOẠN 5: CRM, LỊCH LẶP, WAITLIST, GIỜ VÀNG, GHÉP KÈO
+-- 13. GIAI ĐOẠN 5: CRM, LỊCH LẶP, GIỜ VÀNG, GHÉP KÈO
 -- ===============================================================
 
 CREATE TABLE IF NOT EXISTS `customer_crm` (
@@ -470,27 +461,6 @@ CREATE TABLE IF NOT EXISTS `recurring_schedules` (
     CONSTRAINT `fk_recurring_slot` FOREIGN KEY (`slot_id`) REFERENCES `time_slots`(`id`) ON DELETE CASCADE,
     INDEX `idx_recurring_day` (`day_of_week`, `slot_id`),
     INDEX `idx_recurring_phone` (`phone`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE IF NOT EXISTS `waitlist` (
-    `id` INT AUTO_INCREMENT PRIMARY KEY,
-    `pitch_id` VARCHAR(20) NOT NULL,
-    `booking_date` DATE NOT NULL,
-    `slot_id` VARCHAR(10) NOT NULL,
-    `customer_name` VARCHAR(100) NOT NULL,
-    `phone` VARCHAR(20) NOT NULL,
-    `user_id` INT NULL DEFAULT NULL,
-    `status` ENUM('waiting', 'notified', 'converted', 'cancelled') NOT NULL DEFAULT 'waiting',
-    `notified_at` DATETIME NULL DEFAULT NULL,
-    `note` VARCHAR(255) NULL,
-    `converted_booking_code` VARCHAR(40) NULL DEFAULT NULL,
-    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    CONSTRAINT `fk_waitlist_pitch` FOREIGN KEY (`pitch_id`) REFERENCES `pitches`(`id`) ON DELETE CASCADE,
-    CONSTRAINT `fk_waitlist_slot` FOREIGN KEY (`slot_id`) REFERENCES `time_slots`(`id`) ON DELETE CASCADE,
-    INDEX `idx_waitlist_lookup` (`pitch_id`, `booking_date`, `slot_id`),
-    INDEX `idx_waitlist_phone` (`phone`),
-    INDEX `idx_waitlist_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `golden_hour_rules` (
@@ -633,7 +603,6 @@ CREATE TABLE IF NOT EXISTS `points_log` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT IGNORE INTO `settings` (`setting_key`, `setting_value`) VALUES
-('waitlist_hold_minutes', '15'),
 ('matchmaking_enabled', '1'),
 ('matchmaking_require_approval', '0'),
 ('reminder_enabled', '1'),
@@ -650,7 +619,6 @@ INSERT IGNORE INTO `settings` (`setting_key`, `setting_value`) VALUES
 ('tg_event_shift_diff', '1'),
 ('tg_event_unmatched_tx', '1'),
 ('tg_event_low_stock', '1'),
-('tg_event_waitlist', '1'),
 ('tg_event_matchmaking', '1'),
 ('tg_event_review', '1'),
 ('loyalty_points_per_10k', '1'),

@@ -316,5 +316,25 @@ assertCheck(
     implode(' | ', $nodeOut)
 );
 
+// 7. Xác nhận CSDL, schema.sql, config/database.php và migration 030 sạch hoàn toàn
+$schemaSql = (string)file_get_contents($root . '/database/schema.sql');
+$dbCfgNow  = (string)file_get_contents($root . '/config/database.php');
+$mig030    = $root . '/database/migrations/030_drop_' . $kwQueue . '_and_' . $kwSplitSnake . '.sql';
+
+assertCheck(
+    'DB-01: Migration 030 tồn tại và database/schema.sql sạch 100% bảng/khóa đã gỡ',
+    is_file($mig030)
+    && stripos($schemaSql, $kwQueue) === false
+    && stripos($schemaSql, $kwBillTable) === false
+);
+
+assertCheck(
+    'DB-02: config/database.php sạch tham chiếu cũ, dùng marker .schema_v30_full_sync_ready và không chứa DROP TABLE',
+    stripos($dbCfgNow, $kwQueue) === false
+    && stripos($dbCfgNow, $kwBillTable) === false
+    && strpos($dbCfgNow, '.schema_v30_full_sync_ready') !== false
+    && stripos($dbCfgNow, 'DROP TABLE') === false
+);
+
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed > 0 ? 1 : 0);
