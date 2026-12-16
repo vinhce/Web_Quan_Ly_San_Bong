@@ -21,7 +21,7 @@
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
   <link rel="alternate icon" type="image/x-icon" href="../favicon.ico">
   <link rel="apple-touch-icon" href="../favicon.svg">
-  <link rel="stylesheet" href="../css/site.min.css?v=20261216_v172">
+  <link rel="stylesheet" href="../css/site.min.css?v=20261216_v173">
 </head>
 <body class="min-h-screen flex flex-col antialiased">
 
@@ -51,7 +51,25 @@
   </div>
 
   <main class="flex-1 max-w-7xl w-full mx-auto px-4 md:px-8 py-8">
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+    <section id="checkout-error-screen" hidden class="hidden ui-card max-w-lg mx-auto p-6 sm:p-8 text-center space-y-4 my-6 border-rose-200">
+      <div class="w-14 h-14 mx-auto rounded-2xl bg-rose-50 text-rose-600 border border-rose-100 flex items-center justify-center text-2xl shadow-sm" aria-hidden="true">
+        ⚠️
+      </div>
+      <div class="space-y-2">
+        <h2 id="checkout-error-title" class="font-heading font-extrabold text-xl text-[#0F172A]">Không thể thanh toán đơn đặt sân này</h2>
+        <p id="checkout-error-message" class="text-sm text-[#475569] leading-relaxed">Mã đặt sân không tồn tại, thuộc tài khoản khác hoặc thời gian giữ chỗ đã hết hạn.</p>
+      </div>
+      <div class="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
+        <a href="/history" id="checkout-error-history-btn" class="btn-base btn-primary w-full sm:w-auto px-5 font-bold">
+          Về Lịch sử đặt sân
+        </a>
+        <a href="/booking" id="checkout-error-booking-btn" class="btn-base btn-secondary w-full sm:w-auto px-5 font-bold">
+          Đặt sân mới
+        </a>
+      </div>
+    </section>
+
+    <div id="checkout-active-content" class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
 
       <div class="lg:col-span-7 space-y-6">
 
@@ -297,8 +315,8 @@
   </main>
 
   <div id="app-footer" class="mt-auto w-full bg-[#0F172A]"></div>
-  <script defer src="../js/core.bundle.js?v=20261216_v172"></script>
-  <script defer src="../js/checkout.js?v=20261216_v172"></script>
+  <script defer src="../js/core.bundle.js?v=20261216_v173"></script>
+  <script defer src="../js/checkout.js?v=20261216_v173"></script>
 </body>
 </html>
 

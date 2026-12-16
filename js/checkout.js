@@ -8,6 +8,7 @@ let isPaymentAlreadyConfirmed = false;
 let redeemedBottles = 0;
 let activeHoldMinutes = 15;
 let countdownTimer = null;
+let checkoutFatalError = '';
 
 const isApiTruthy = (val) => (
   window.SanBongApp?.isTruthyFlag
@@ -71,6 +72,42 @@ function hideCheckoutPaymentSurface(errorTitleText) {
     qrLoading.className = 'absolute inset-0 w-full h-full bg-white/95 flex flex-col items-center justify-center text-xs font-semibold gap-2 rounded-xl whitespace-normal text-center px-3';
     qrLoading.classList.remove('hidden');
     qrLoading.innerHTML = `<span class="text-rose-600 font-bold w-full whitespace-normal text-center leading-snug block">${window.SanBongApp?.escapeHTML ? window.SanBongApp.escapeHTML(errorTitleText) : 'Không thể tạo mã giữ chỗ'}</span>`;
+  }
+}
+
+function renderCheckoutErrorScreen(titleText, detailMessage) {
+  if (sepayPollTimer) clearInterval(sepayPollTimer);
+  if (countdownTimer) clearInterval(countdownTimer);
+  hideCheckoutPaymentSurface(titleText);
+
+  const activeContent = document.getElementById('checkout-active-content');
+  if (activeContent) {
+    activeContent.hidden = true;
+    activeContent.classList.add('hidden');
+  }
+  const confirmBtn = document.getElementById('confirm-payment-btn');
+  if (confirmBtn) {
+    confirmBtn.hidden = true;
+    confirmBtn.classList.add('hidden');
+  }
+
+  const errScreen = document.getElementById('checkout-error-screen');
+  const errTitle = document.getElementById('checkout-error-title');
+  const errMsg = document.getElementById('checkout-error-message');
+  const historyBtn = document.getElementById('checkout-error-history-btn');
+  const bookingBtn = document.getElementById('checkout-error-booking-btn');
+
+  if (errTitle && titleText) errTitle.textContent = titleText;
+  if (errMsg && detailMessage) errMsg.textContent = detailMessage;
+  if (historyBtn) {
+    historyBtn.href = window.SanBongApp?.getRelativePath ? window.SanBongApp.getRelativePath('history') : '/history';
+  }
+  if (bookingBtn) {
+    bookingBtn.href = window.SanBongApp?.getRelativePath ? window.SanBongApp.getRelativePath('booking') : '/booking';
+  }
+  if (errScreen) {
+    errScreen.hidden = false;
+    errScreen.classList.remove('hidden');
   }
 }
 
@@ -255,9 +292,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   const createdOk = await createInitialBookingRecord();
   if (createdOk !== true || !generatedBookingCode) {
     window._bookingCreatedOk = false;
-    hideCheckoutPaymentSurface('Không thể tạo mã giữ chỗ');
-    const timerEl = document.getElementById('countdown-timer');
-    if (timerEl) timerEl.textContent = '--:--';
+    const isCodeLookupFailure = Boolean(codeParam && (!currentDraft?.pitchId || !currentDraft?.slotId || !currentDraft?.date));
+    if (isCodeLookupFailure || checkoutFatalError) {
+      renderCheckoutErrorScreen(
+        'Không thể thanh toán đơn đặt sân này',
+        checkoutFatalError || 'Mã đặt sân không tồn tại, thuộc tài khoản khác hoặc thời gian giữ chỗ đã hết hạn.'
+      );
+    } else {
+      hideCheckoutPaymentSurface('Không thể tạo mã giữ chỗ');
+      const timerEl = document.getElementById('countdown-timer');
+      if (timerEl) timerEl.textContent = '--:--';
+    }
     return;
   }
 
@@ -428,23 +473,16 @@ async function createInitialBookingRecord() {
             applyServerBookingToUI(d);
             return true;
           }
+          checkoutFatalError = `Đơn đặt sân #${d.code} đã hủy hoặc hết hạn giữ chỗ.`;
         }
       }
       if (!currentDraft.pitchId || !currentDraft.slotId || !currentDraft.date) {
-        const lookupMsg = getRes?.message || 'Không tìm thấy đơn đặt sân hoặc đơn giữ chỗ đã hết hạn.';
-        if (window.SanBongApp?.showModal) {
-          window.SanBongApp.showModal({
-            title: 'Không thể tải thông tin thanh toán',
-            message: lookupMsg,
-            type: 'error',
-            confirmText: 'Quay lại đặt sân',
-            onConfirm: () => window.location.replace(bookingUrl)
-          });
-        }
+        checkoutFatalError = checkoutFatalError || getRes?.message || 'Không tìm thấy đơn đặt sân, mã đơn thuộc tài khoản khác hoặc đơn giữ chỗ đã hết hạn.';
         return false;
       }
     } catch (e) {
       if (!currentDraft.pitchId || !currentDraft.slotId || !currentDraft.date) {
+        checkoutFatalError = 'Không thể tải thông tin đơn đặt sân từ máy chủ. Vui lòng thử lại từ Lịch sử đặt sân.';
         return false;
       }
     }
