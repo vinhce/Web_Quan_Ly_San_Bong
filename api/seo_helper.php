@@ -274,10 +274,19 @@ function seo_serve_page(string $pageKey): void {
     if (!headers_sent()) {
         @header_remove('X-Powered-By');
         header('Content-Type: text/html; charset=UTF-8');
+        // Tự động xóa LiteSpeed Cache khi index.html vừa được cập nhật sau đợt deploy mới
+        $idxMtime = @filemtime($rootDir . '/index.html') ?: 0;
+        $lsPurgeMarker = $rootDir . '/logs/.lscache_purged_mtime';
+        if ($idxMtime > 0 && trim((string)@file_get_contents($lsPurgeMarker)) !== (string)$idxMtime) {
+            header('X-LiteSpeed-Purge: *');
+            @file_put_contents($lsPurgeMarker, (string)$idxMtime);
+        }
         if (isset($publicRoutes[$pageKey])) {
-            header('Cache-Control: public, max-age=60, s-maxage=300, stale-while-revalidate=600');
+            header('Cache-Control: public, max-age=60, s-maxage=60, stale-while-revalidate=120');
+            header('X-LiteSpeed-Cache-Control: public, max-age=60');
         } else {
             header('Cache-Control: private, no-cache, no-store, must-revalidate, max-age=0');
+            header('X-LiteSpeed-Cache-Control: no-cache');
             header('Pragma: no-cache');
             header('Expires: 0');
         }

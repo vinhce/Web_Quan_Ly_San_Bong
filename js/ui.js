@@ -814,7 +814,9 @@ Hệ thống áp dụng các biện pháp mã hóa đường truyền HTTPS/TLS,
           }
         });
         let fabRafId = 0;
+        // Bỏ qua đo bố cục nút nổi trên màn hình mobile (đã ẩn bằng CSS) để tránh forced reflow
         const syncFabVisibility = () => {
+          if (typeof window !== 'undefined' && Number(window.innerWidth) > 0 && window.innerWidth <= 640) return;
           const fab = document.getElementById('sb-floating-contact');
           if (!fab) return;
           const rFab = fab.getBoundingClientRect();

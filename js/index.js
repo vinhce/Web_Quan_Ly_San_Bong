@@ -12,7 +12,12 @@
 
     const heroBg = document.getElementById('hero-pitch-bg');
     if (heroBg && app?.renderPitchSVG) {
-      heroBg.innerHTML = app.renderPitchSVG('hero', 'h-full');
+      const paintHeroBg = () => { heroBg.innerHTML = app.renderPitchSVG('hero', 'h-full'); };
+      if (typeof setTimeout === 'function' && typeof window !== 'undefined' && Number(window.innerWidth) > 0 && window.innerWidth < 640) {
+        setTimeout(paintHeroBg, 180);
+      } else {
+        paintHeroBg();
+      }
     }
 
     const escapeHTML = (str) => (app?.escapeHTML ? app.escapeHTML(str) : String(str ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])));
@@ -268,8 +273,11 @@
       }
     }
 
-    renderVouchersAndPricing();
-    loadHomeReviews();
+    const yieldMain = (typeof setTimeout === 'function') ? (fn) => setTimeout(fn, 0) : (fn) => fn();
+    yieldMain(() => {
+      renderVouchersAndPricing();
+      loadHomeReviews();
+    });
     loadHomeUpcomingBooking();
 
     if (!window._homeDataSyncedBound) {
@@ -555,10 +563,10 @@
         <!-- Pitch Graphic -->
         <button type="button" class="relative w-full text-left cursor-pointer block border-0 p-0 bg-transparent" data-pitch-id="${safeId}" onclick="openPitchDetail(this.getAttribute('data-pitch-id'))" aria-label="Xem chi tiết sân ${esc(p.name)}" title="Bấm xem chi tiết sân ${esc(p.name)}">
           ${app.renderPitchSVG(p.variant || 'standard', 'h-28 sm:h-48')}
-          <div class="absolute top-3 left-3 flex gap-1.5">
+          <div aria-hidden="true" class="absolute top-3 left-3 flex gap-1.5">
             <span class="px-3 py-1 rounded-full text-xs font-bold bg-white text-[#0F172A] shadow-sm">${esc(p.typeName)}</span>
           </div>
-          <div class="absolute bottom-3 left-3 right-3 flex">
+          <div aria-hidden="true" class="absolute bottom-3 left-3 right-3 flex">
             <span class="px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-bold ${statusBadgeCls} shadow-sm leading-snug max-w-full truncate">
               ${esc(statusBadgeText)}
             </span>
@@ -590,7 +598,7 @@
               ${isMaint ? `
                 <span class="btn-sm btn-disabled flex-1 whitespace-nowrap justify-center text-xs font-bold px-3 opacity-60 cursor-not-allowed">Bảo trì</span>
               ` : `
-                <a href="${app.getRelativePath ? app.getRelativePath(`booking?pitchId=${encodeURIComponent(p.id)}`) : `/booking?pitchId=${encodeURIComponent(p.id)}`}" aria-label="Đặt ${esc(p.name)} ngay" class="btn-sm btn-primary flex-1 whitespace-nowrap justify-center text-xs font-bold px-3 shadow-sm hover:bg-[#166534] transition-colors">
+                <a href="${app.getRelativePath ? app.getRelativePath(`booking?pitchId=${encodeURIComponent(p.id)}`) : `/booking?pitchId=${encodeURIComponent(p.id)}`}" aria-label="Đặt sân ngay - ${esc(p.name)}" class="btn-sm btn-primary flex-1 whitespace-nowrap justify-center text-xs font-bold px-3 shadow-sm hover:bg-[#166534] transition-colors">
                   Đặt sân ngay
                 </a>
               `}
@@ -601,7 +609,7 @@
     `;
     };
 
-    const INITIAL_CAROUSEL_COUNT = 6;
+    const INITIAL_CAROUSEL_COUNT = (typeof window !== 'undefined' && Number(window.innerWidth) > 0 && window.innerWidth < 640) ? 3 : 6;
     grid.innerHTML = featuredPitches.slice(0, INITIAL_CAROUSEL_COUNT).map(renderPitchCardHtml).join('');
     grid._remainingPitches = featuredPitches.slice(INITIAL_CAROUSEL_COUNT);
     grid._renderPitchCardHtml = renderPitchCardHtml;
