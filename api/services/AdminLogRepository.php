@@ -270,6 +270,50 @@ final class AdminLogRepository
         return [$whereSql, $params];
     }
 
+    /**
+     * Build ORDER BY SQL prioritizing exact code/phrase matches over scattered token matches.
+     *
+     * @return array{0: string, 1: array}
+     */
+    private static function buildOrderByClause(array $filters): array
+    {
+        $search = trim((string)($filters['search'] ?? ''));
+        if ($search === '') {
+            return ['ORDER BY a.created_at DESC, a.id DESC', []];
+        }
+        $tokens = preg_split('/[\s,+]+/u', $search, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $allCategoryTokens = $tokens !== [];
+        foreach ($tokens as $tok) {
+            if (self::resolveCategoryToken($tok) === null) {
+                $allCategoryTokens = false;
+                break;
+            }
+        }
+        if ($allCategoryTokens) {
+            return ['ORDER BY a.created_at DESC, a.id DESC', []];
+        }
+
+        $phrase = trim((string)(preg_replace('/\s+/u', ' ', $search) ?? $search));
+        $like = '%' . $phrase . '%';
+        $sql = "ORDER BY (CASE
+            WHEN LOWER(COALESCE(a.object_code, '')) = LOWER(?)
+              OR LOWER(COALESCE(a.target_id, '')) = LOWER(?)
+              OR LOWER(COALESCE(a.booking_id, '')) = LOWER(?) THEN 3
+            WHEN COALESCE(a.object_code, '') LIKE ?
+              OR COALESCE(a.target_id, '') LIKE ?
+              OR COALESCE(a.booking_id, '') LIKE ?
+              OR COALESCE(a.actor_name, '') LIKE ?
+              OR COALESCE(a.action, '') LIKE ?
+              OR COALESCE(a.data_group, '') LIKE ?
+              OR COALESCE(a.new_value, '') LIKE ?
+              OR COALESCE(a.old_value, '') LIKE ? THEN 2
+            ELSE 0
+        END) DESC, a.created_at DESC, a.id DESC";
+
+        $orderParams = [$phrase, $phrase, $phrase, $like, $like, $like, $like, $like, $like, $like, $like];
+        return [$sql, $orderParams];
+    }
+
     private static function resolveLegacyOrDataGroupCodes(string $groupKey): array
     {
         $legacyMap = [
@@ -301,6 +345,7 @@ final class AdminLogRepository
         AdminLogIndexer::backfillMissing($pdo, 500);
 
         [$whereSql, $params] = self::buildWhereClause($filters, $pdo);
+        [$orderSql, $orderParams] = self::buildOrderByClause($filters);
         $offset = ($page - 1) * $limit;
 
         $countStmt = $pdo->prepare("
@@ -325,10 +370,10 @@ final class AdminLogRepository
             LEFT JOIN users u ON u.id = a.user_id
             LEFT JOIN audit_reviews ar ON ar.log_id = a.id
             {$whereSql}
-            ORDER BY a.created_at DESC, a.id DESC
+            {$orderSql}
             LIMIT {$limit} OFFSET {$offset}
         ");
-        $stmt->execute($params);
+        $stmt->execute(array_merge($params, $orderParams));
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
 
         $staffStmt = $pdo->query("SELECT id, username, full_name, role FROM users WHERE role IN ('admin', 'manager', 'staff') ORDER BY FIELD(role, 'admin', 'manager', 'staff'), id ASC");
@@ -360,6 +405,7 @@ final class AdminLogRepository
         AdminLogIndexer::backfillMissing($pdo, 500);
 
         [$whereSql, $params] = self::buildWhereClause($filters, $pdo);
+        [$orderSql, $orderParams] = self::buildOrderByClause($filters);
         $limit = max(1, min(10000, $maxRows));
         $stmt = $pdo->prepare("
             SELECT a.*,
@@ -373,10 +419,10 @@ final class AdminLogRepository
             LEFT JOIN users u ON u.id = a.user_id
             LEFT JOIN audit_reviews ar ON ar.log_id = a.id
             {$whereSql}
-            ORDER BY a.created_at DESC, a.id DESC
+            {$orderSql}
             LIMIT {$limit}
         ");
-        $stmt->execute($params);
+        $stmt->execute(array_merge($params, $orderParams));
         return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
     }
 
