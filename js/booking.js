@@ -115,8 +115,8 @@ function initDateStrip() {
   const now = new Date();
   const days = [];
   const dayNames = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
-  for (let i = 0; i < 5; i++) {
-    const d = new Date();
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(now);
     d.setDate(now.getDate() + i);
     const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const dayLabel = dayNames[d.getDay()];
@@ -126,7 +126,7 @@ function initDateStrip() {
   strip.innerHTML = days.map(d => {
     const isAct = d.iso === selectedDate;
     return `
-      <button type="button" onclick="selectQuickDate('${d.iso}')" class="w-full py-2 px-1 rounded-xl border cursor-pointer transition-all ${
+      <button type="button" onclick="selectQuickDate('${d.iso}')" class="shrink-0 min-w-[64px] sm:min-w-0 sm:w-full min-h-[44px] py-2 px-2 rounded-xl border cursor-pointer transition-all ${
         isAct ? 'bg-[#16A34A] text-white border-[#16A34A] font-bold shadow-sm' : 'bg-white border-[#E2E8F0] text-[#475569] hover:border-[#16A34A]'
       }">
         <div class="text-[10px] uppercase font-semibold">${d.dayLabel}</div>
@@ -365,9 +365,15 @@ function renderSlots(skipServerFetch = false) {
   const selEnd = activeSlotObj ? String(activeSlotObj.end || (activeSlotObj.time ? activeSlotObj.time.split('-')[1] : '') || '').trim() : '';
 
   const renderKeySig = `${cacheKey}::${_bookedSlotsSignatures[cacheKey] || ''}::${selectedSlotId || ''}::${typeof bookingMode !== 'undefined' ? bookingMode : ''}`;
+  const curPitchObj = db.getPitchById ? db.getPitchById(selectedPitchId) : null;
+  const baseSlotFallback = Number(curPitchObj?.basePrice || 0);
+  const fmtVnd = window.SanBongApp?.formatVND || (n => Number(n || 0).toLocaleString('vi-VN') + 'đ');
   if (!skipServerFetch || _lastRenderedSlotsKeySig !== renderKeySig) {
     _lastRenderedSlotsKeySig = renderKeySig;
     container.innerHTML = slotsWithStatus.map(s => {
+    const slotCalc = db.calculatePrice ? db.calculatePrice(selectedPitchId, selectedDate, s.id, [], '', 1) : null;
+    const slotPrice = Number(slotCalc?.pitchPrice || 0) + Number(slotCalc?.goldenHourDelta || 0) || baseSlotFallback;
+    const slotPriceText = slotPrice > 0 ? fmtVnd(slotPrice) : '';
     const isPast = isSlotPast(s);
     const isSelected = s.id === selectedSlotId;
     const isMaint = s.status === 'Bảo trì';
@@ -466,10 +472,13 @@ function renderSlots(skipServerFetch = false) {
     } else {
       clickAttr = `onclick="selectSlot(this.getAttribute('data-slot-id'))"`;
     }
+    const timeStrikeCls = (isBooked && isDeposited && !isOwner) ? 'line-through' : '';
+    const priceLineCls = isSelected ? 'text-emerald-100' : (isPast || (isBooked && isDeposited && !isOwner) ? 'text-slate-400' : 'text-[#15803D]');
     return `
-      <button type="button" data-slot-id="${safeId}" data-slot-time="${safeTime}" ${clickAttr} ${isSoftDisabled ? 'aria-disabled="true"' : ''} class="slot-chip w-full p-3 rounded-xl text-center flex flex-col justify-between ${chipCls}" title="${chipTitle}">
-        <div class="text-xs sm:text-sm font-extrabold">${safeTime}</div>
-        <div class="mt-1">${statusBadge}</div>
+      <button type="button" data-slot-id="${safeId}" data-slot-time="${safeTime}" ${clickAttr} ${isSoftDisabled ? 'aria-disabled="true"' : ''} class="slot-chip w-full min-h-[68px] p-3 rounded-xl text-center flex flex-col justify-between ${chipCls}" title="${chipTitle}">
+        <div class="text-xs sm:text-sm font-extrabold ${timeStrikeCls}">${safeTime}</div>
+        ${slotPriceText ? `<div class="text-[11px] font-bold ${priceLineCls}">${esc(slotPriceText)}</div>` : ''}
+        <div class="mt-0.5">${statusBadge}</div>
       </button>
     `;
   }).join('');
@@ -853,6 +862,14 @@ function applyQuoteToSummaryUI(quote, weeks) {
   const depRatePct = String(quote.depositRate ?? quote.depositRatePct ?? (weeks > 1 ? 60 : 30));
   const depPctEl = document.getElementById('summary-deposit-rate-pct');
   if (depPctEl) depPctEl.textContent = depRatePct;
+
+  const hoursCount = (weeks > 1 ? weeks * 2 : 2);
+  const mobileStickySummary = document.getElementById('mobile-sticky-summary');
+  if (mobileStickySummary) {
+    mobileStickySummary.textContent = selectedSlotId
+      ? `Đã chọn: ${hoursCount} giờ · ${window.SanBongApp.formatVND(quote.totalPrice)}`
+      : 'Chưa chọn giờ · 0đ';
+  }
 }
 
 function updateBillSummary(probeVoucherCode = '') {
@@ -922,6 +939,13 @@ function updateBillSummary(probeVoucherCode = '') {
     if (elTot) elTot.textContent = window.SanBongApp.formatVND(calc.totalPrice);
     if (elDep) elDep.textContent = window.SanBongApp.formatVND(calc.depositAmount);
     if (elRem) elRem.textContent = window.SanBongApp.formatVND(calc.remainingAmount);
+    const hoursCount = (weeks > 1 ? weeks * 2 : 2);
+    const mobileStickySummary = document.getElementById('mobile-sticky-summary');
+    if (mobileStickySummary) {
+      mobileStickySummary.textContent = selectedSlotId
+        ? `Đã chọn: ${hoursCount} giờ · ${window.SanBongApp.formatVND(calc.totalPrice)}`
+        : 'Chưa chọn giờ · 0đ';
+    }
 
     const isMonthly = (bookingMode === 'monthly');
     const depPctEl = document.getElementById('summary-deposit-rate-pct');
@@ -1646,6 +1670,36 @@ window.openWaitlistPrompt = function(slotId, slotTime) {
     }
   });
 };
+
+function handleMobileStickyBookClick() {
+  if (!selectedSlotId) {
+    if (window.SanBongApp?.showToast) {
+      window.SanBongApp.showToast('Vui lòng chọn một khung giờ thi đấu bên trên trước khi đặt sân.', 'warning', 3500);
+    }
+    const slotsEl = document.getElementById('slots-container');
+    if (slotsEl && typeof slotsEl.scrollIntoView === 'function') {
+      slotsEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    return;
+  }
+  const policyEl = document.getElementById('policy-agree');
+  if (policyEl && !policyEl.checked) {
+    if (policyEl.parentElement && policyEl.parentElement.classList) {
+      policyEl.parentElement.classList.add('text-rose-600', 'font-bold');
+    }
+    if (window.SanBongApp?.showToast) {
+      window.SanBongApp.showToast('Vui lòng đọc và đánh dấu đồng ý quy định giữ chỗ & nhận sân bên dưới.', 'warning', 4000);
+    }
+    if (typeof policyEl.scrollIntoView === 'function') {
+      policyEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    return;
+  }
+  if (typeof proceedToCheckout === 'function') {
+    proceedToCheckout();
+  }
+}
+window.handleMobileStickyBookClick = handleMobileStickyBookClick;
 
 // Tự động đồng bộ trạng thái cọc giữa các tài khoản và thiết bị khác nhau mỗi 20 giây (chỉ khi tab hiển thị & dữ liệu đổi)
 if (!window._bookingAutoSyncTimer) {

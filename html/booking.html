@@ -57,8 +57,25 @@
     </div>
   </div>
 
-  <main class="flex-1 max-w-7xl w-full mx-auto px-4 md:px-8 py-8">
+  <div id="mobile-booking-header" class="sm:hidden bg-white border-b border-[#E2E8F0] px-4 py-2.5 flex items-center gap-3">
+    <a href="/fields" aria-label="Quay lại danh sách sân" class="w-11 h-11 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-center text-[#0F172A] shrink-0">
+      <svg aria-hidden="true" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="m15 18-6-6 6-6"/></svg>
+    </a>
+    <div id="mobile-booking-pitch-title" class="font-heading font-extrabold text-base text-[#0F172A] truncate">Chọn giờ &amp; đặt sân</div>
+  </div>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 md:px-8 pt-6 pb-24 sm:py-8">
     <h1 class="sr-only">Đặt sân bóng đá trực tuyến</h1>
+    <div id="mobile-pitch-hero-card" class="sm:hidden ui-card overflow-hidden border-[#E2E8F0] mb-4">
+      <div id="mobile-pitch-svg" class="w-full"></div>
+      <div class="p-3.5 space-y-1">
+        <div class="flex items-center justify-between gap-2">
+          <h2 id="mobile-pitch-name" class="font-heading font-extrabold text-base text-[#0F172A] truncate">Sân bóng</h2>
+          <span id="mobile-pitch-rating" class="hidden text-xs font-bold text-[#0F172A] shrink-0"></span>
+        </div>
+        <div id="mobile-pitch-meta" class="text-xs text-[#475569] leading-snug">Khu liên hợp Thể thao Pro, Số 18 Lê Đức Thọ, Mỹ Đình, Hà Nội</div>
+      </div>
+    </div>
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
 
       <div class="lg:col-span-7 min-w-0 space-y-6">
@@ -141,7 +158,7 @@
 
           <div class="pt-2">
             <label class="block text-xs font-semibold text-[#64748B] mb-2">Chọn nhanh ngày trong tuần:</label>
-            <div id="quick-date-strip" class="grid grid-cols-5 gap-2 text-center text-xs">
+            <div id="quick-date-strip" class="flex overflow-x-auto no-scrollbar gap-2 pb-1 sm:grid sm:grid-cols-7 text-center text-xs">
               
             </div>
           </div>
@@ -445,6 +462,18 @@
 
     </div>
   </main>
+
+  <div id="mobile-booking-sticky-bar" class="sm:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#E2E8F0] px-4 py-3 shadow-[0_-6px_20px_rgba(15,23,42,0.08)]" style="padding-bottom: max(12px, env(safe-area-inset-bottom));">
+    <div class="flex items-center justify-between gap-3">
+      <div class="min-w-0">
+        <div class="text-[11px] font-semibold text-[#64748B]">Tạm tính</div>
+        <div id="mobile-sticky-summary" class="font-heading font-extrabold text-sm text-[#0F172A] truncate">Chưa chọn giờ · 0đ</div>
+      </div>
+      <button type="button" id="mobile-sticky-book-btn" onclick="window.handleMobileStickyBookClick && window.handleMobileStickyBookClick()" class="min-h-[44px] px-5 rounded-xl bg-[#16A34A] hover:bg-[#15803D] text-white font-heading font-bold text-sm shadow-md shrink-0 cursor-pointer">
+        Đặt sân
+      </button>
+    </div>
+  </div>
 
   <div id="app-footer" class="mt-auto w-full bg-[#0F172A]"></div>
 

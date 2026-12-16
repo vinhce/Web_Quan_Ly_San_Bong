@@ -1049,7 +1049,35 @@ window.selectPitchType = function(type) {
   syncBookingBreadcrumb();
 };
 
+function syncMobilePitchHeroCard() {
+  const db = window.SanBongApp?.SanBongDB || window.SanBongDB;
+  const app = window.SanBongApp;
+  if (!db) return;
+  const p = db.getPitchById ? db.getPitchById(selectedPitchId) : null;
+  if (!p) return;
+  const titleEl = document.getElementById('mobile-booking-pitch-title');
+  const nameEl = document.getElementById('mobile-pitch-name');
+  const svgEl = document.getElementById('mobile-pitch-svg');
+  const metaEl = document.getElementById('mobile-pitch-meta');
+  const ratingEl = document.getElementById('mobile-pitch-rating');
+  if (titleEl) titleEl.textContent = p.name || 'Đặt sân';
+  if (nameEl) nameEl.textContent = p.name || 'Sân bóng';
+  if (svgEl && app?.renderPitchSVG) svgEl.innerHTML = app.renderPitchSVG(p.variant || 'standard', 'h-36');
+  if (metaEl) metaEl.textContent = `${p.typeName || ''} · ${p.grass || 'Mặt cỏ chuẩn FIFA'} · Số 18 Lê Đức Thọ, Mỹ Đình`;
+  if (ratingEl) {
+    const rc = Number(p.reviewCount || 0);
+    if (rc > 0) {
+      ratingEl.textContent = `★ ${Number(p.rating || 5).toFixed(1)} (${rc})`;
+      ratingEl.classList.remove('hidden');
+    } else {
+      ratingEl.textContent = '';
+      ratingEl.classList.add('hidden');
+    }
+  }
+}
+
 function syncBookingBreadcrumb() {
+  syncMobilePitchHeroCard();
   const renderBc = window.SanBongUI?.renderBreadcrumb || window.SanBongApp?.renderBreadcrumb;
   if (typeof renderBc !== 'function') return;
   renderBc([
