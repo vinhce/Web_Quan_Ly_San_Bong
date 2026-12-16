@@ -933,6 +933,9 @@ function updateBillSummary(probeVoucherCode = '') {
         promoRow.classList.remove('flex');
       }
     }
+    if (typeof window.renderVoucherQuickList === 'function' && !explicitProbe) {
+      window.renderVoucherQuickList();
+    }
   }
 
   // T3-01: Lấy báo giá chuẩn từ server để bảo đảm 100% khớp giữa giao diện & Checkout

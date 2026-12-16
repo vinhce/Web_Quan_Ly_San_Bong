@@ -576,3 +576,10 @@ select.input-field.text-xs {
     min-height: 380px;
   }
 }
+
+.hidden,
+.btn-base.hidden,
+.btn-sm.hidden,
+.input-field.hidden {
+  display: none !important;
+}

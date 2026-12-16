@@ -152,6 +152,10 @@ select.input-field.sm\:text-sm{font-size: 14px;}
 .sb-detail-pitch-hero{aspect-ratio: 15 / 8;}
 @media (min-width: 1024px){.sb-detail-pitch-hero{aspect-ratio: auto;min-height: 380px;}
 }
+.hidden,
+.btn-base.hidden,
+.btn-sm.hidden,
+.input-field.hidden{display: none !important;}
 
 .slot-chip{transition: all 0.15s ease;cursor: pointer;user-select: none;}
 

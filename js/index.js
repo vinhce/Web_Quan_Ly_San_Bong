@@ -86,7 +86,7 @@
         const discountPct = pkg3m?.discountRate ? Math.round(pkg3m.discountRate * 100) : 15;
         const giftValueText = app.formatVND(pkg3m?.perMatchGiftValue || 390000);
         const minMonthlyHint = monthlyVoucher && Number(monthlyVoucher.minOrder) > 0
-          ? `Đơn từ ${app.formatVND(monthlyVoucher.minOrder)} · ` : 'Lịch 12 tuần · ';
+          ? `Tổng đơn từ ${app.formatVND(monthlyVoucher.minOrder)} (tiền sân + dịch vụ) · ` : 'Lịch 12 tuần · ';
         const monthlyCopyBtn = monthlyVoucher
           ? `<button type="button" data-voucher-code="${escapeHTML(monthlyVoucher.code)}" onclick="useVoucher(this.getAttribute('data-voucher-code'), true)" class="btn-sm btn-secondary !h-7 !px-2.5 text-[11px] font-bold hover:border-[#16A34A] hover:text-[#16A34A]">Dùng ngay</button>`
           : '';
@@ -124,7 +124,7 @@
           const safeCode = escapeHTML(v.code);
           const isGreen = v.code === 'WELCOME10';
           const isPurple = v.code === 'VIPGOLD';
-          const minLabel = Number(v.minOrder) > 0 ? `Đơn từ ${app.formatVND(v.minOrder)}` : 'Áp dụng mọi đơn';
+          const minLabel = Number(v.minOrder) > 0 ? `Tổng đơn từ ${app.formatVND(v.minOrder)} (tiền sân + dịch vụ)` : 'Áp dụng mọi tổng đơn (tiền sân + dịch vụ)';
           const borderClass = isPurple
             ? 'border-l-purple-600 bg-purple-50/30'
             : (isGreen ? 'border-l-[#15803D]' : 'border-l-[#B45309]');

@@ -365,8 +365,11 @@ function renderVoucherQuickList() {
   ];
 
   const removeBtn = document.getElementById('remove-voucher-btn');
+  const voucherInputVal = String(document.getElementById('voucher-input')?.value || '').trim();
+  const hasVoucherText = Boolean((typeof appliedVoucherCode !== 'undefined' && appliedVoucherCode) || voucherInputVal);
   if (removeBtn) {
-    if (typeof appliedVoucherCode !== 'undefined' && appliedVoucherCode) {
+    removeBtn.hidden = !hasVoucherText;
+    if (hasVoucherText) {
       removeBtn.classList.remove('hidden');
     } else {
       removeBtn.classList.add('hidden');
@@ -383,6 +386,37 @@ function renderVoucherQuickList() {
     return;
   }
 
+  const fmtVnd = window.SanBongApp?.formatVND || (n => (Number(n) || 0).toLocaleString('vi-VN') + 'đ');
+  const weeks = (typeof bookingMode !== 'undefined' && bookingMode === 'monthly') ? (Number(monthlyWeeks) || 12) : 1;
+  const curPitch = db.getPitchById ? db.getPitchById(typeof selectedPitchId !== 'undefined' ? selectedPitchId : '') : null;
+  const baseCalc = db.calculatePrice
+    ? db.calculatePrice(
+        typeof selectedPitchId !== 'undefined' ? selectedPitchId : '',
+        typeof selectedDate !== 'undefined' ? selectedDate : '',
+        typeof selectedSlotId !== 'undefined' ? selectedSlotId : '',
+        typeof appliedServices !== 'undefined' ? appliedServices : [],
+        '',
+        weeks
+      )
+    : null;
+  const currentSubtotal = baseCalc
+    ? Math.max(0, Number(baseCalc.pitchPrice || 0) + Number(baseCalc.serviceTotal || 0) + Number(baseCalc.goldenHourDelta || 0))
+    : 0;
+  const todayLocal = window.SanBongApp?.getLocalTodayISO ? window.SanBongApp.getLocalTodayISO() : new Date().toISOString().split('T')[0];
+  const curUser = db.getUser ? db.getUser() : null;
+  const tierRank = { standard: 1, bronze: 2, silver: 3, regular: 4, gold: 4, vip: 5, diamond: 5 };
+  const legacyTiers = {
+    'hội viên': 'standard',
+    'hội viên đồng': 'bronze',
+    'hội viên bạc': 'silver',
+    'hội viên vàng': 'gold',
+    'hội viên kim cương': 'diamond',
+    'khách vip': 'vip',
+    'khách thân thiết': 'regular'
+  };
+  const rawUserTier = String(curUser?.customer_tier || curUser?.tier || 'standard').trim().toLowerCase();
+  const canonicalUserTier = legacyTiers[rawUserTier] || rawUserTier;
+
   container.innerHTML = '<span class="text-[11px] text-[#64748B]">Gợi ý 1 chạm:</span>' +
     vouchers.map((v, idx) => {
       const cls = palettes[idx % palettes.length];
@@ -392,10 +426,40 @@ function renderVoucherQuickList() {
         ? `-${vVal}%`
         : (vVal >= 1000 && vVal % 1000 === 0 ? `-${Math.round(vVal / 1000)}k` : `-${vVal.toLocaleString('vi-VN')}đ`);
       const escCode = esc(v.code || '');
-      const escDesc = esc(v.description || '');
+      const minOrderVal = Math.max(0, Number(v.minOrder ?? v.min_order ?? 0) || 0);
+      const minOrderHint = minOrderVal > 0
+        ? `Tổng đơn từ ${fmtVnd(minOrderVal)} (tiền sân + dịch vụ)`
+        : 'Áp dụng mọi tổng đơn (tiền sân + dịch vụ)';
+
+      let ineligibleReason = '';
+      if ((v.validFrom && todayLocal < v.validFrom) || (v.validTo && todayLocal > v.validTo)) {
+        ineligibleReason = 'Mã chưa đến ngày áp dụng hoặc đã hết hạn.';
+      } else if (v.pitchTypeLimit && curPitch && Number(v.pitchTypeLimit) !== Number(curPitch.type)) {
+        ineligibleReason = `Chỉ áp dụng cho Sân ${v.pitchTypeLimit} người.`;
+      } else if (Number(v.maxUsage || 0) > 0 && Number(v.usedCount || 0) >= Number(v.maxUsage)) {
+        ineligibleReason = 'Mã đã hết lượt sử dụng.';
+      } else if (minOrderVal > 0 && currentSubtotal < minOrderVal) {
+        ineligibleReason = `Chưa đủ điều kiện: ${minOrderHint} (hiện tại ${fmtVnd(currentSubtotal)}).`;
+      } else {
+        const reqTier = String(v.requiredTier ?? v.required_tier ?? (String(v.code || '').toUpperCase() === 'VIPGOLD' ? 'vip,regular' : '')).trim().toLowerCase();
+        if (reqTier && reqTier !== 'standard' && reqTier !== 'all') {
+          if (!curUser || !(curUser.id || curUser.name || curUser.full_name)) {
+            ineligibleReason = 'Chỉ dành cho hội viên hạng ưu đãi đã đăng nhập.';
+          } else {
+            const reqList = reqTier.split(',').map(t => t.trim()).filter(Boolean);
+            const okTier = reqList.some(t => (tierRank[canonicalUserTier] || 1) >= (tierRank[t] || 99));
+            if (!okTier) ineligibleReason = 'Hạng thành viên hiện tại chưa đủ điều kiện.';
+          }
+        }
+      }
+
+      const isEligible = !ineligibleReason;
       const isApplied = typeof appliedVoucherCode !== 'undefined' && appliedVoucherCode && appliedVoucherCode.toUpperCase() === String(v.code || '').toUpperCase();
-      const activeCls = isApplied ? ' ring-2 ring-emerald-500 font-extrabold bg-emerald-100 border-emerald-400 shadow-sm' : '';
-      return `<button type="button" data-code="${escCode}" onclick="quickApplyVoucher(this.getAttribute('data-code'))" title="${escDesc}" class="px-2.5 py-1 rounded-lg ${cls}${activeCls} text-[11px] font-bold border transition-all cursor-pointer min-h-[32px]">${escCode} (${lbl})</button>`;
+      const fullTitle = esc([v.description || '', minOrderHint, ineligibleReason].filter(Boolean).join(' · '));
+      const chipCls = !isEligible
+        ? 'bg-slate-100 text-slate-500 border-slate-200 opacity-50 grayscale hover:opacity-75'
+        : `${cls}${isApplied ? ' ring-2 ring-emerald-500 font-extrabold bg-emerald-100 border-emerald-400 shadow-sm' : ''}`;
+      return `<button type="button" data-code="${escCode}" data-eligible="${isEligible ? '1' : '0'}" ${isEligible ? '' : 'aria-disabled="true"'} onclick="quickApplyVoucher(this.getAttribute('data-code'))" title="${fullTitle}" class="px-2.5 py-1 rounded-lg ${chipCls} text-[11px] font-bold border transition-all cursor-pointer min-h-[32px]">${escCode} (${lbl})</button>`;
     }).join('');
 }
 window.renderVoucherQuickList = renderVoucherQuickList;
@@ -716,6 +780,7 @@ function initBookingPage() {
       if (input) input.value = '';
       const msg = document.getElementById('voucher-msg');
       if (msg) { msg.textContent = ''; msg.className = 'text-xs mt-1.5 font-semibold'; }
+      removeVoucherBtn.hidden = true;
       removeVoucherBtn.classList.add('hidden');
       updateBillSummary();
       renderVoucherQuickList();
