@@ -119,8 +119,20 @@ function updateMonthlyPackage() {
     countBadge.textContent = `${monthlyWeeks} buổi thi đấu (${promo ? promo.months + ' tháng' : ''})`;
   }
 
-  if (!selectedDate) {
-    selectedDate = window.SanBongApp?.getLocalTodayISO ? window.SanBongApp.getLocalTodayISO() : new Date().toISOString().split('T')[0];
+  const slotsList = db?.getTimeSlots ? db.getTimeSlots() : [];
+  const todayISO = window.SanBongApp?.getLocalTodayISO ? window.SanBongApp.getLocalTodayISO() : new Date().toISOString().split('T')[0];
+  const defaultStart = window.SanBongApp?.getDefaultBookingDateISO
+    ? window.SanBongApp.getDefaultBookingDateISO(slotsList)
+    : todayISO;
+  const allPastToday = window.SanBongApp?.areAllSlotsPastToday
+    ? window.SanBongApp.areAllSlotsPastToday(slotsList)
+    : false;
+
+  if (!selectedDate || (selectedDate === todayISO && allPastToday && !selectedSlotId)) {
+    selectedDate = defaultStart;
+    const dateInput = document.getElementById('booking-date-input');
+    if (dateInput) dateInput.value = selectedDate;
+    if (typeof initDateStrip === 'function') initDateStrip();
   }
 
   const baseDate = new Date(selectedDate + 'T00:00:00');
@@ -132,31 +144,57 @@ function updateMonthlyPackage() {
     const mm = String(d.getMonth() + 1).padStart(2, '0');
     const dd = String(d.getDate()).padStart(2, '0');
     const iso = `${yyyy}-${mm}-${dd}`;
+    let statusType = 'free';
     let isFree = true;
-    if (db && selectedPitchId && selectedSlotId) {
-      const daySlots = db.getSlotsWithStatus(selectedPitchId, iso);
-      const found = daySlots.find(s => s.id === selectedSlotId);
-      if (found && (found.status === 'Đã đặt' || found.status === 'Đang đá' || found.status === 'Bảo trì')) {
+    if (!selectedSlotId) {
+      statusType = 'unselected';
+      isFree = false;
+    } else {
+      const slotDef = slotsList.find(s => s.id === selectedSlotId) || { id: selectedSlotId };
+      const isPastOcc = window.SanBongApp?.isSlotPast ? window.SanBongApp.isSlotPast(slotDef, iso) : false;
+      if (isPastOcc) {
+        statusType = 'past';
         isFree = false;
+      } else if (db && selectedPitchId) {
+        const daySlots = db.getSlotsWithStatus(selectedPitchId, iso);
+        const found = daySlots.find(s => s.id === selectedSlotId);
+        const cacheEntry = (typeof serverBookedSlotsCache !== 'undefined' && serverBookedSlotsCache)
+          ? serverBookedSlotsCache[`${selectedPitchId}__${iso}`]
+          : null;
+        const srvBusy = Array.isArray(cacheEntry?.bookedList) && cacheEntry.bookedList.some(b => (b.slotId || b.slot_id) === selectedSlotId);
+        if ((found && (found.status === 'Đã đặt' || found.status === 'Đang đá' || found.status === 'Bảo trì')) || srvBusy) {
+          statusType = 'busy';
+          isFree = false;
+        }
       }
     }
-    dates.push({ iso, label: `${dd}/${mm}/${yyyy}`, isFree, index: i + 1 });
+    dates.push({ iso, label: `${dd}/${mm}/${yyyy}`, isFree, statusType, index: i + 1 });
   }
   monthlyDates = dates;
 
   updatePackageServicesUI();
   renderServices();
   if (preview) {
-    preview.innerHTML = dates.map(item => `
-      <span class="px-2.5 py-1 rounded-lg border text-[11px] font-bold flex items-center gap-1 ${
-        item.isFree
-          ? 'bg-white border-emerald-300 text-[#15803D]'
-          : 'bg-amber-50 border-amber-300 text-amber-800'
-      }">
+    preview.innerHTML = dates.map(item => {
+      let badgeCls = 'bg-white border-emerald-300 text-[#15803D]';
+      let badgeText = '✓ Trống';
+      if (item.statusType === 'unselected') {
+        badgeCls = 'bg-slate-50 border-slate-200 text-slate-600';
+        badgeText = '⏳ Chọn giờ để kiểm tra';
+      } else if (item.statusType === 'past') {
+        badgeCls = 'bg-amber-50 border-amber-300 text-amber-800';
+        badgeText = '⏱️ Ca đã qua (đổi ngày/giờ)';
+      } else if (!item.isFree) {
+        badgeCls = 'bg-amber-50 border-amber-300 text-amber-800';
+        badgeText = '⚠️ Đổi giờ linh hoạt';
+      }
+      return `
+      <span class="px-2.5 py-1 rounded-lg border text-[11px] font-bold flex items-center gap-1 ${badgeCls}">
         <span>Buổi ${item.index}: ${item.label}</span>
-        <span>${item.isFree ? '✓ Trống' : '⚠️ Đổi giờ linh hoạt'}</span>
+        <span>${badgeText}</span>
       </span>
-    `).join('');
+    `;
+    }).join('');
   }
 
   updateBillSummary();
