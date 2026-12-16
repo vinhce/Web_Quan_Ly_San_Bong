@@ -514,37 +514,32 @@ function ensureHoldUniqueGraceAndBufferSchema(PDO $pdo): void {
         ensureColumnExists($pdo, 'bookings', 'grace_extended_at', 'DATETIME NULL DEFAULT NULL AFTER `grace_extended`');
         ensureIndexExists($pdo, 'bookings', 'idx_bookings_client_ip_pending', '`client_ip`, `status`, `payment_status`');
 
-        $usedCompositeDateUnique = false;
         $colChk = $pdo->prepare("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'bookings' AND COLUMN_NAME = 'active_slot_key'");
-        $colChk->execute();
-        if ((int)$colChk->fetchColumn() === 0) {
-            $caseCond = "`status` NOT IN ('Đã hủy', 'Khách chưa đến') AND `payment_status` NOT IN ('Đã hủy', 'Tịch thu cọc 30%', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc')";
-            try {
-                $pdo->exec("ALTER TABLE `bookings` ADD COLUMN `active_slot_key` VARCHAR(64) GENERATED ALWAYS AS (CASE WHEN {$caseCond} THEN CONCAT(`pitch_id`, '|', DATE_FORMAT(`booking_date`, '%Y-%m-%d'), '|', `slot_id`) ELSE NULL END) VIRTUAL AFTER `grace_extended_at`");
-            } catch (Throwable $genEx) {
-                $usedCompositeDateUnique = true;
-                try {
-                    $pdo->exec("ALTER TABLE `bookings` ADD COLUMN `active_slot_key` VARCHAR(64) GENERATED ALWAYS AS (CASE WHEN {$caseCond} THEN CONCAT(`pitch_id`, '|', `slot_id`) ELSE NULL END) VIRTUAL AFTER `grace_extended_at`");
-                } catch (Throwable $genEx2) {
-                    $pdo->exec("ALTER TABLE `bookings` ADD COLUMN `active_slot_key` VARCHAR(64) GENERATED ALWAYS AS (CASE WHEN {$caseCond} THEN CONCAT(`pitch_id`, '|', `slot_id`) ELSE NULL END) PERSISTENT");
-                }
-            }
-        } else {
-            $genExprStmt = $pdo->prepare("SELECT GENERATION_EXPRESSION FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'bookings' AND COLUMN_NAME = 'active_slot_key'");
-            $genExprStmt->execute();
-            $genExpr = (string)($genExprStmt->fetchColumn() ?: '');
-            if ($genExpr !== '' && stripos($genExpr, 'booking_date') === false) {
-                $usedCompositeDateUnique = true;
-            }
-        }
-
         $uniqChk = $pdo->prepare("SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'bookings' AND INDEX_NAME = 'uniq_bookings_active_slot_key'");
         $uniqChk->execute();
-        if ((int)$uniqChk->fetchColumn() === 0) {
-            if ($usedCompositeDateUnique) {
+        $hasUniq = ((int)$uniqChk->fetchColumn() > 0);
+
+        if (!$hasUniq) {
+            $colChk->execute();
+            if ((int)$colChk->fetchColumn() > 0) {
+                // Gỡ cột VIRTUAL cũ chưa có UNIQUE INDEX (ví dụ cột chứa DATE_FORMAT bị MariaDB chặn 1901 khi đánh index)
+                $pdo->exec("ALTER TABLE `bookings` DROP COLUMN `active_slot_key`");
+            }
+            $caseCond = "`status` NOT IN ('Đã hủy', 'Khách chưa đến') AND `payment_status` NOT IN ('Đã hủy', 'Tịch thu cọc 30%', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc')";
+            try {
+                $pdo->exec("ALTER TABLE `bookings` ADD COLUMN `active_slot_key` VARCHAR(64) GENERATED ALWAYS AS (CASE WHEN {$caseCond} THEN CONCAT(`pitch_id`, '|', `slot_id`) ELSE NULL END) VIRTUAL AFTER `grace_extended_at`");
                 $pdo->exec("ALTER TABLE `bookings` ADD UNIQUE INDEX `uniq_bookings_active_slot_key` (`active_slot_key`, `booking_date`)");
-            } else {
-                $pdo->exec("ALTER TABLE `bookings` ADD UNIQUE INDEX `uniq_bookings_active_slot_key` (`active_slot_key`)");
+            } catch (Throwable $virtIdxEx) {
+                $colChk->execute();
+                if ((int)$colChk->fetchColumn() > 0) {
+                    $pdo->exec("ALTER TABLE `bookings` DROP COLUMN `active_slot_key`");
+                }
+                try {
+                    $pdo->exec("ALTER TABLE `bookings` ADD COLUMN `active_slot_key` VARCHAR(64) GENERATED ALWAYS AS (CASE WHEN {$caseCond} THEN CONCAT(`pitch_id`, '|', `slot_id`) ELSE NULL END) PERSISTENT AFTER `grace_extended_at`");
+                } catch (Throwable $persSyntaxEx) {
+                    $pdo->exec("ALTER TABLE `bookings` ADD COLUMN `active_slot_key` VARCHAR(64) GENERATED ALWAYS AS (CASE WHEN {$caseCond} THEN CONCAT(`pitch_id`, '|', `slot_id`) ELSE NULL END) STORED AFTER `grace_extended_at`");
+                }
+                $pdo->exec("ALTER TABLE `bookings` ADD UNIQUE INDEX `uniq_bookings_active_slot_key` (`active_slot_key`, `booking_date`)");
             }
         }
 
