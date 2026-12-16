@@ -46,7 +46,7 @@ final class AdminLogIndexer
     private const TARGET_LABELS = [
         'shift' => 'Ca trực', 'shifts' => 'Ca trực',
         'booking' => 'Mã ca', 'bookings' => 'Mã ca', 'recurring' => 'Mã ca',
-        'waitlist' => 'Mã ca', 'matchmaking' => 'Mã ca',
+        'matchmaking' => 'Mã ca',
         'user' => 'Hội viên', 'users' => 'Hội viên', 'customer' => 'Hội viên', 'member' => 'Hội viên',
         'pitch' => 'Sân bóng', 'pitches' => 'Sân bóng', 'maintenance' => 'Sân bóng',
         'service' => 'Dịch vụ', 'services' => 'Dịch vụ', 'inventory' => 'Dịch vụ',

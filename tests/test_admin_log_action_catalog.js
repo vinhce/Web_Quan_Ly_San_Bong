@@ -44,7 +44,7 @@ assert.deepStrictEqual(Array.from(allowedDataGroups), Array.from(catalog.dataGro
 // 2. Quét toàn bộ file PHP tìm mọi mã action log
 function collectPhpFiles(dir, out = []) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-        if (['.git', 'vendor', 'node_modules', 'tests', 'scratch'].includes(entry.name)) continue;
+        if (['.git', 'vendor', 'node_modules', 'tests', 'scratch', 'qa_evidence', '.agents'].includes(entry.name)) continue;
         const full = path.join(dir, entry.name);
         if (entry.isDirectory()) collectPhpFiles(full, out);
         else if (entry.name.endsWith('.php')) out.push(full);
@@ -108,5 +108,11 @@ for (const [code, entry] of Object.entries(catalog.actions)) {
     assert.ok(expectedCategories.includes(entry.category), `${code}: category ${entry.category} không thuộc 6 nhóm`);
     assert.ok(allowedDataGroups.has(entry.dataGroup), `${code}: dataGroup ${entry.dataGroup} không hợp lệ`);
 }
+
+// 5. Fallback an toàn cho mã hành động cũ/không xác định: trả về nguyên mã gốc và không chứa undefined
+const unknownMeta = sandbox.resolveActionMeta('LEGACY_UNKNOWN_CODE', {});
+assert.strictEqual(unknownMeta.label, 'LEGACY_UNKNOWN_CODE', 'resolveActionMeta phải trả label === mã gốc cho action lạ');
+assert.ok(unknownMeta.category && unknownMeta.categoryMeta && unknownMeta.dataGroup, 'Fallback action lạ phải đủ category/categoryMeta/dataGroup');
+assert.strictEqual(JSON.stringify(unknownMeta).includes('undefined'), false, 'Fallback action lạ không được chứa undefined');
 
 console.log(`PASS test_admin_log_action_catalog: ${jsKeys.length} JS & PHP actions synced 100% (${discoveredActions.size} scanned).`);

@@ -745,7 +745,6 @@ class AdminLogService
             'booking'          => 'Mã ca',
             'bookings'         => 'Mã ca',
             'recurring'        => 'Mã ca',
-            'waitlist'         => 'Mã ca',
             'matchmaking'      => 'Mã ca',
             'user'             => 'Hội viên',
             'users'            => 'Hội viên',
