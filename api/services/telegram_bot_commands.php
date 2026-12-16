@@ -245,17 +245,8 @@ function tg_bot_cmd_user_show(PDO $pdo): string {
 }
 
 function tg_bot_cmd_pending(PDO $pdo): string {
-    $bStmt = $pdo->query("
-        SELECT b.code, b.customer_name, b.phone, b.booking_date, b.slot_time,
-               b.deposit_amount, b.total_price, b.payment_status, p.name AS pitch_name
-        FROM bookings b
-        LEFT JOIN pitches p ON b.pitch_id = p.id
-        WHERE b.payment_status IN ('Chờ duyệt cọc', 'Chờ cọc 30%')
-          AND b.status NOT IN ('Đã hủy', 'Khách chưa đến', 'Hoàn thành', 'completed')
-        ORDER BY b.booking_date ASC, b.id DESC
-        LIMIT 20
-    ");
-    $pendingBookings = $bStmt ? $bStmt->fetchAll(PDO::FETCH_ASSOC) : [];
+    require_once __DIR__ . '/finance_metrics_helper.php';
+    $pendingBookings = query_pending_vietqr_deposits($pdo, 20, true);
 
     $txStmt = $pdo->query("
         SELECT id, transfer_amount, match_status, detected_booking_code, transaction_content

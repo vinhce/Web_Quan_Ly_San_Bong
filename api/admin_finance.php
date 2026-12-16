@@ -223,12 +223,9 @@ if ($action === 'pending_deposits') {
 
             $pendingTxCount = (int)$pdo->query("SELECT COUNT(*) FROM bank_transactions WHERE match_status IN ('unmatched', 'underpaid', 'overpaid')")->fetchColumn();
             $unmatchedCount = (int)$pdo->query("SELECT COUNT(*) FROM bank_transactions WHERE match_status = 'unmatched'")->fetchColumn();
-            $pendingBookingCount = (int)$pdo->query("
-                SELECT COUNT(*) FROM bookings
-                WHERE payment_status IN ('Chờ duyệt cọc', 'Chờ cọc 30%')
-                  AND status NOT IN ('Đã hủy', 'Khách chưa đến', 'Hoàn thành')
-                  AND (payment_method IS NULL OR (payment_method NOT LIKE '%Khách quen%' AND payment_method NOT LIKE '%Chưa cọc%'))
-            ")->fetchColumn();
+            $pendingBookingCount = function_exists('count_pending_vietqr_deposits')
+                ? count_pending_vietqr_deposits($pdo, true)
+                : 0;
             $pendingRefundCount = 0;
             if (db_table_has_column($pdo, 'bookings', 'refund_status')) {
                 $pendingRefundCount = (int)$pdo->query("SELECT COUNT(*) FROM bookings WHERE refund_status = 'pending' AND refund_amount > 0")->fetchColumn();

@@ -541,12 +541,9 @@ try {
             $todayStats['today_total'] = null;
         }
 
-        $pendingVietqrCount = (int)$pdo->query("
-            SELECT COUNT(*)
-            FROM bookings b
-            WHERE b.payment_status IN ('Chờ duyệt cọc', 'Chờ cọc 30%')
-              AND b.status NOT IN ('Đã hủy')
-        ")->fetchColumn();
+        $pendingVietqrCount = function_exists('count_pending_vietqr_deposits')
+            ? count_pending_vietqr_deposits($pdo, true)
+            : 0;
 
         json_response([
             'success' => true,

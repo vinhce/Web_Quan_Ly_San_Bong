@@ -168,11 +168,7 @@ $remainingCol       = max(0, $collectedRev - $depositCollected);
 $uncollectedRev     = max(0, $recognizedRev - $collectedRev);
 
 // Pending VietQR toàn hệ thống
-$pendingVietqrCount = (int)$pdo->query("
-    SELECT COUNT(*) FROM bookings
-    WHERE status NOT IN ('Đã hủy', 'Khách chưa đến')
-      AND payment_status IN ('Chờ duyệt cọc', 'Chờ cọc 30%')
-")->fetchColumn();
+$pendingVietqrCount = count_pending_vietqr_deposits($pdo, true);
 
 // Đếm số khung giờ giao với giờ cao điểm 17:30-21:00 trong time_slots (mặc định 2 ca: 16:30-18:30 & 18:30-20:30 hoặc 20:30-22:30)
 $peakSlotsPerPitch = 2;
