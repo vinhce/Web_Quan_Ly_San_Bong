@@ -11,9 +11,9 @@ Website đặt sân bóng đá trực tuyến tích hợp thanh toán cọc **Vi
 
 ### Dành cho Khách hàng
 * **Tìm & xem sân trực quan:** Danh mục **26 sân bóng** (9 sân 5 người, 10 sân 7 người, 7 sân 11 người) kèm bảng giá theo khung giờ và dự báo thời tiết.
-* **Đặt sân & Gói cố định:** Chọn nhanh theo **7 khung giờ liên tiếp (2 tiếng/ca, `05:30–22:30`)** tự động chống đặt trùng giờ; hỗ trợ gói cố định **4 / 8 / 12 tuần** (giảm 5%–15%) và đăng ký danh sách chờ.
+* **Đặt sân & Gói cố định:** Chọn nhanh theo **7 khung giờ liên tiếp (2 tiếng/ca, `05:30–22:30`)** tự động chống đặt trùng giờ; hỗ trợ gói cố định **4 / 8 / 12 tuần** (giảm 5%–15%).
 * **Thanh toán cọc tự động:** Quét mã **VietQR SePay** đặt cọc 30% và tự động xác nhận đơn qua webhook ngân hàng.
-* **Tiện ích sau đặt sân:** Phát hành vé QR Check-in, xem lịch sử đặt sân tiếng Việt rõ ràng, chọn voucher 1 chạm, tích điểm đổi quà, chia tiền đội bóng, tìm đối ghép kèo và đặt lại mật khẩu.
+* **Tiện ích sau đặt sân:** Phát hành vé QR Check-in, xem lịch sử đặt sân tiếng Việt rõ ràng, chọn voucher 1 chạm, tích điểm đổi quà, tìm đối ghép kèo và đặt lại mật khẩu.
 
 ### Dành cho Quản trị (`/portal-admin` — Nhân viên / Quản lý / Chủ sân)
 1. **Tổng quan & Đang chơi:** Theo dõi doanh thu, tỷ lệ lấp đầy sân và quét mã QR Check-in tại quầy.

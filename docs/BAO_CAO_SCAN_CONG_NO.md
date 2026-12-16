@@ -9,7 +9,7 @@
 - Tổng số vị trí phát hiện từ khóa liên quan đến nợ (`công nợ`, `nợ`, `debt`, `outstanding`, `receivable`, `còn phải thu`, `còn thiếu`, `unpaid`): **72 dòng code/tài liệu**.
 - Phân loại xử lý:
   - **DELETE completely (Xóa sạch hoàn toàn):** 28 vị trí (các hàm tính tổng nợ khách hàng, cột `Công nợ` trên CRM, bộ lọc `debt`, cảnh báo nợ khi đặt sân, nhãn "Đơn đang nợ").
-  - **KEEP if payment of current booking (Giữ lại vì là thanh toán ca hiện tại):** 18 vị trí (tiền còn phải thu 70% tại quầy lúc nhận sân / in hóa đơn / quét QR check-in, tính năng chia tiền theo nhóm `team_split`).
+  - **KEEP if payment of current booking (Giữ lại vì là thanh toán ca hiện tại):** 16 vị trí (tiền còn phải thu 70% tại quầy lúc nhận sân / in hóa đơn / quét QR check-in).
   - **UNCLEAR / RENAME (Đổi tên ngữ nghĩa cho chuẩn):** 6 vị trí (báo cáo tài chính `rpt-f1-debt` đổi thành `Chưa thu / Còn lại`, tránh ngộ nhận là nợ đọng xấu).
   - **KEEP / FALSE POSITIVE (Giữ nguyên - không phải công nợ khách hàng):** 20 vị trí (từ ngữ "còn thiếu cột", mã test booking `[TEST]P11_UNPAID_06`, chính sách hủy `unpaid_free_cancel`).
 
@@ -57,8 +57,6 @@
 | 32 | `js/admin_invoices.js:116` | Text: `<span>SỐ TIỀN CÒN PHẢI THU:</span>` | **KEEP if payment of current booking** | Đây là phiếu in hóa đơn cho ca đặt sân hiện tại để thu nốt tiền tại sân. Rất chuẩn xác, giữ nguyên. |
 | 33 | `js/admin_qr.js:340` & `scripts/patch_admin_qr.js:400` | Text: `Còn phải thu: <b>...đ</b>` khi quét vé QR | **KEEP if payment of current booking** | Nhân viên quầy cần biết số tiền phải thu nốt của khách khi khách đến sân. Giữ nguyên. |
 | 34 | `api/sepay_webhook.php:466` | Thông báo Telegram: `(Còn thiếu: ... đ)` | **KEEP if payment of current booking** | Báo động khi khách chuyển khoản thiếu tiền cọc của đơn đang đặt. Giữ nguyên. |
-| 35 | `api/team_split.php:73` & `api/team_split_helper.php:21,45,50` | Biến `outstandingAmount` | **KEEP** | Tính năng chia tiền theo nhóm (Team Split); `outstandingAmount` là số tiền các thành viên trong nhóm chưa nộp. Không phải công nợ khách hàng. |
-| 36 | `js/team_split.js:64,71,72,75` | Biển `outstanding`, text `Còn thiếu theo thành viên` | **KEEP** | Giữ nguyên cho tính năng chia hóa đơn trận đấu. |
 | **E** | **TEST SUITE & TÀI LIỆU DỰ ÁN** | | | |
 | 37 | `tests/test_admin_customer_table.js:19, 53, 58, 63` | Fixture mock `debt_amount: 4382000`, test 9 cột và kiểm tra chuỗi `4.382.000đ` | **DELETE completely** | Nguồn gốc con số 4.382.000đ! Sửa test: xóa trường `debt_amount`, giảm headerCount từ 9 xuống 8 cột, bỏ assert `4.382.000đ`. |
 | 38 | `tests/test_part_b_crm.php:35, 119-125` | Test thẻ `<th>` CRM và kiểm tra `remainingRevenue` trong Báo cáo | **UPDATE / KEEP** | Bổ sung assert xác nhận `<th class="py-3 px-4 text-right">Công nợ</th>` đã bị xóa hoàn toàn khỏi `tab6_customers.php`. Giữ nguyên assert `remainingRevenue`. |

@@ -24,7 +24,7 @@ Mật khẩu được băm bằng **Argon2id** (`PASSWORD_ARGON2ID`) và quản 
 | Tab | `staff` | `manager` | `admin` | Phạm vi chính |
 | :--- | :---: | :---: | :---: | :--- |
 | **1. Tổng quan & Đang chơi** (`overview`) | ✅ *(Ẩn tiền)* | ✅ *(Ẩn tiền)* | ✅ | Ca trong ngày, quét QR; chỉ `admin` xem KPI doanh thu |
-| **2. Lịch đặt sân Timeline** (`timeline`) | ✅ *(Ẩn duyệt kèo)* | ✅ | ✅ | Gantt, điều hành ca, Waitlist, lịch lặp, duyệt ghép kèo |
+| **2. Lịch đặt sân Timeline** (`timeline`) | ✅ *(Ẩn duyệt kèo)* | ✅ | ✅ | Gantt, điều hành ca, lịch lặp, duyệt ghép kèo |
 | **3. Đặt sân tại quầy** (`quick-booking`) | ✅ *(Bán quầy)* | ✅ | ✅ | Đặt sân POS & bán nước (`manager`/`admin` sửa danh mục) |
 | **4. Quản lý sân bóng** (`pitches`) | ✅ *(Bảo trì nhanh)* | ✅ *(+ Bảo trì, đánh giá)* | ✅ | Quản lý 26 sân; chỉ `admin` thêm/sửa thông số sân |
 | **5. Bảng giá & Voucher** (`pricing`) | ❌ | ❌ | ✅ | Cấu hình bảng giá, gói tuần/tháng, giờ vàng & voucher |
@@ -37,5 +37,5 @@ Mật khẩu được băm bằng **Argon2id** (`PASSWORD_ARGON2ID`) và quản 
 
 ## 4. Quy định Hội viên, Giữ chỗ & Bảo mật chung
 - **Đăng ký hội viên:** Nhập SĐT 10 số (`03/05/07/08/09`), mật khẩu tối thiểu **8 ký tự** và đồng thuận bảo mật theo Nghị định 13/2023. Tích/đổi điểm ghi qua `points_log`.
-- **Giữ chỗ & `Khách chưa đến`:** Đơn chưa cọc giữ tối đa **15 phút** (`hold_minutes`) trước khi tự nhả; khách đã cọc trễ quá 15 phút đầu ca có thể bị nhả sân với trạng thái **`Khách chưa đến`** (tịch thu cọc 30% và báo Waitlist).
+- **Giữ chỗ & `Khách chưa đến`:** Đơn chưa cọc giữ tối đa **15 phút** (`hold_minutes`) trước khi tự nhả; khách đã cọc trễ quá 15 phút đầu ca có thể bị nhả sân với trạng thái **`Khách chưa đến`** (tịch thu cọc 30% và mở lại ca trống).
 - **Lưu ý bảo mật:** Mật khẩu băm **Argon2id**; giới hạn đăng nhập **5 lần / 15 phút** (`HTTP 429`); luôn bấm **Thoát** ở Sidebar để hủy phiên server khi rời máy.

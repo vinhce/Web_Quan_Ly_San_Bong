@@ -16,7 +16,7 @@
 | Tab | Tên phân hệ | Mã tab | Quyền | Chức năng chính |
 | :---: | :--- | :--- | :--- | :--- |
 | **1** | Tổng quan & Đang chơi | `overview` | `staff`, `manager`, `admin` | KPI doanh thu (`admin`), lấp đầy, xử lý `Giữ chỗ`, quét QR |
-| **2** | Lịch đặt sân Timeline | `timeline` | `staff`, `manager`, `admin` | Gantt `05:30–23:00`, điều hành ca, Waitlist, lịch lặp, duyệt kèo |
+| **2** | Lịch đặt sân Timeline | `timeline` | `staff`, `manager`, `admin` | Gantt `05:30–23:00`, điều hành ca, lịch lặp, duyệt kèo |
 | **3** | Đặt sân tại quầy | `quick-booking` | `staff`, `manager`, `admin` | Tạo đơn POS chống trùng & bán nước/dịch vụ trừ tồn kho |
 | **4** | Quản lý sân bóng | `pitches` | `staff`, `manager`, `admin` | Quản lý 26 sân, bảo trì định kỳ & phản hồi đánh giá |
 | **5** | Bảng giá & Voucher | `pricing` | `admin` | Giá theo khung giờ/cuối tuần, gói cố định 4–12 tuần & voucher |
@@ -29,7 +29,7 @@
 
 ## 3. Tác vụ tự động định kỳ (`cron/`)
 Chạy qua CLI hoặc HTTP kèm `X-CRON-SECRET` và file lock chống chạy chồng:
-1. `cron/auto_release_expired.php` — Hủy đơn giữ chỗ quá hạn chưa cọc (mặc định 15 phút) và báo Waitlist.
+1. `cron/auto_release_expired.php` — Hủy đơn giữ chỗ quá hạn chưa cọc (mặc định 15 phút) và mở lại ca trống.
 2. `cron/auto_generate_recurring.php` — Tự động sinh lịch đặt cố định hàng tuần (cửa sổ 4 tuần).
 3. `cron/auto_remind_bookings.php` — Nhắc lịch đá sắp tới trước giờ thi đấu.
 4. `cron/backup_database.php` — Sao lưu CSDL nén `.sql.gz` vào thư mục `backups/` được `.htaccess` bảo vệ.

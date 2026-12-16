@@ -29,9 +29,9 @@ Kết quả kiểm tra trực tiếp mã nguồn, test và cấu hình hiện t�
 1. **Tab 7 — Trùng ID phân trang & định dạng ngày phụ (`3.9`):**
    - `portal-admin/partials/tab7_deposits.php`: gỡ 2 thẻ trùng `id="bank-tx-pagination"` (dòng 32, 183), chỉ giữ 1 thẻ duy nhất ở Khối 2 (dòng 88).
    - `js/admin_payments.js`: khôi phục đoạn render thanh phân trang `#bank-tx-pagination` trong `renderBankTransactions()` và định dạng `item.bookingDate` (dòng 763) qua `formatBankDateTimeVN(...)`.
-2. **Tab 10 (`tab9_settings.php` ↔ `js/admin_settings.js` ↔ `api/services/admin_settings.php`) — Nguy cơ ghi đè mất 18 cấu hình khi Lưu:**
-   - `js/admin_settings.js` (dòng 184–212) đọc **18 trường `cfg-*` hiện không có trong DOM của `portal-admin/partials/tab9_settings.php`** (`cfg-hotline`, `cfg-open-hours`, `cfg-waitlist-hold-minutes`, `cfg-matchmaking-enabled`, `cfg-matchmaking-require-approval`, `cfg-refund-full-hours`, `cfg-refund-partial-hours`, `cfg-auto-cancel-enabled`, `cfg-reminder-enabled`, `cfg-reminder-hours-before`, `cfg-customer-notify-enabled`, `cfg-customer-notify-webhook`, `cfg-booking-confirm-template`, `cfg-reminder-template`, `cfg-tg-notify-enabled`, `cfg-tg-chat-id`, `cfg-tg-bot-token`, `cfg-tg-clear-token`).
-   - Khi Admin bấm **"Lưu cấu hình hệ thống & VietQR"**, `saveAdminSettings()` gửi giá trị fallback mặc định/rỗng của các trường thiếu lên server, làm `api/services/admin_settings.php` **ghi đè mất cấu hình cũ** (như tắt Telegram/Nhắc lịch, xóa webhook thông báo khách). Cần sửa để chỉ gửi trường đang hiển thị trên form (hoặc giữ nguyên giá trị từ `loadedSettings` / bổ sung lại các ô cấu hình bị thiếu vào `tab9_settings.php`).
+2. **Tab 10 (`tab9_settings.php` ↔ `js/admin_settings.js` ↔ `api/services/admin_settings.php`) — Đã vá nguy cơ ghi đè mất 17 cấu hình ẩn khi Lưu:**
+   - Trước đây `js/admin_settings.js` đọc **17 trường `cfg-*` không có trong DOM của `portal-admin/partials/tab9_settings.php`** (`cfg-hotline`, `cfg-open-hours`, `cfg-matchmaking-enabled`, `cfg-matchmaking-require-approval`, `cfg-refund-full-hours`, `cfg-refund-partial-hours`, `cfg-auto-cancel-enabled`, `cfg-reminder-enabled`, `cfg-reminder-hours-before`, `cfg-customer-notify-enabled`, `cfg-customer-notify-webhook`, `cfg-booking-confirm-template`, `cfg-reminder-template`, `cfg-tg-notify-enabled`, `cfg-tg-chat-id`, `cfg-tg-bot-token`, `cfg-tg-clear-token`).
+   - Đã sửa `saveAdminSettings()` chỉ đưa các trường tùy chọn vào payload khi phần tử DOM tồn tại và giữ nguyên `window._loadedAdminSettings` khi cập nhật `localStorage.sb_system_config`.
 
 ### 2.2 Vấn đề kỹ thuật, đồng bộ & bảo trì (Ưu tiên Trung bình)
 3. **`index.html` lệch phiên bản cache-busting:** `html/*.html` và `portal-admin/index.php` đã ở `?v=20261214_v163`, nhưng `index.html` (dòng 181, 182, 521, 522) vẫn trỏ `?v=20261213_v159` (`site.min.css`, `core.bundle.js`) và `?v=20261130_v150` (`js/index.js`). Cần chạy `node scripts/bump_version.js <version>` cho cả `index.html` ở lần build/deploy kế tiếp.
@@ -70,7 +70,7 @@ Kết quả kiểm tra trực tiếp mã nguồn, test và cấu hình hiện t�
 ### Giai đoạn 3: Cổng Quản trị 11 Tab (`/portal-admin`)
 - [x] **Task 3.1:** Cổng đăng nhập RBAC 3 cấp (`staff`, `manager`, `admin`) với phiên tối đa 24 giờ.
 - [x] **Task 3.2:** **Tab 1 — Tổng quan & Đang chơi:** KPI doanh thu (`admin`), quét QR Check-in và quản lý ca `Giữ chỗ`.
-- [x] **Task 3.3:** **Tab 2 — Lịch đặt sân Timeline:** Biểu đồ Gantt trong ngày, điều hành ca, Waitlist, lịch lặp & duyệt kèo.
+- [x] **Task 3.3:** **Tab 2 — Lịch đặt sân Timeline:** Biểu đồ Gantt trong ngày, điều hành ca, lịch lặp & duyệt kèo.
 - [x] **Task 3.4:** **Tab 3 — Đặt sân tại quầy:** Tạo đơn POS chống trùng và bán nước/dịch vụ trừ tồn kho.
 - [x] **Task 3.5:** **Tab 4 — Quản lý sân bóng:** Quản lý 26 sân, lịch bảo trì, xử lý đơn bị ảnh hưởng (Đổi sân / Dời lịch / Hoàn 100%) và phản hồi đánh giá.
 - [x] **Task 3.6:** **Tab 5 — Bảng giá & Voucher:** Giá theo khung giờ/cuối tuần, giờ vàng, gói tuần/tháng & voucher.
@@ -109,7 +109,8 @@ Kết quả kiểm tra trực tiếp mã nguồn, test và cấu hình hiện t�
 | **`v137` -> `v139`** | Nâng cấp Tab 11 thành **CSS Grid 5 cột** (`TD/XHC/CN/CB/TQ/AUTO`), bỏ nhãn `Chỉ ghi thêm`/`Append-only`, thêm hậu kiểm inline & **Inverted Index thuần SQL (`023`)** | 24/24 test Inverted Index, 58/58 B1 & E2E Chrome PASS |
 | **`v140` -> `v142` (2026-11-24)** | Việt hóa `statusPill()` (`/history`), gói cố định 4/8/12 tuần có cấu trúc, gộp chip phụ thu, căn cột nút `/history`, giữ ghi chú sạch khi đặt lại, build Tailwind cục bộ (0 CDN) | `test_history_ui_and_recurring.js`, `test_admin_log_ui.js`, `security_hardening_test.php` (30/30) PASS |
 | **SEO `S0` & `S1` (2026-11-30)** | Khảo sát SEO 9 nhóm lỗi; triển khai `sitemap.php` (30 URL), `api/seo_helper.php`, `robots.txt`, `X-Robots-Tag: noindex, nofollow`, trả `404`/`410` thật cho sân không tồn tại | `17/17` kiểm tra S1 + hồi quy đạt (`php -l` 106/106, `node --check` 51/51, `security_hardening_test` 26/26) |
-| **QA & Hardening (`024`–`028`, `v163`)** | Sửa toàn bộ lỗi QA (PII matchmaking, khóa chéo 7/11, CSRF sau đăng ký, session locking, gỡ chia tiền đội thừa), thêm Chờ hoàn cọc (`027`), Bảo trì sân + SePay hardening (`028`), đồng bộ `?v=20261214_v163` | Đang kiểm thử trên `a01d50a`: Vòng 1 `12/12` PASS, Vòng 2 `27/27` PASS, Vòng 3 `15/16` PASS (còn 1 lỗi `3.9` Tab 7) |
+| **QA & Hardening (`024`–`028`, `v163`)** | Sửa toàn bộ lỗi QA (PII matchmaking, khóa chéo 7/11, CSRF sau đăng ký, session locking), thêm Chờ hoàn cọc (`027`), Bảo trì sân + SePay hardening (`028`), đồng bộ `?v=20261214_v163` | Đang kiểm thử trên `a01d50a`: Vòng 1 `12/12` PASS, Vòng 2 `27/27` PASS, Vòng 3 `15/16` PASS (còn 1 lỗi `3.9` Tab 7) |
+| **Dọn tính năng cũ (`030`, `v195`)** | Đã gỡ: Chia tiền đội, Danh sách chờ (ngày 17/12/2026, nhánh feat/vinh-luong-sepay, migration 030_drop_waitlist_and_team_split.sql) | Sạch mã nguồn, CSDL, cấu hình, nhật ký & đồng bộ legend 8 trạng thái |
 
 ---
 
