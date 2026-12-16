@@ -489,7 +489,19 @@ function initBookingPage() {
     if (curP && curP.type) selectedPitchType = Number(curP.type);
   }
 
-  selectedDate = (paramDate && /^\d{4}-\d{2}-\d{2}$/.test(paramDate) && paramDate >= today) ? paramDate : (selectedDate || today);
+  const defaultBookingDate = window.SanBongApp?.getDefaultBookingDateISO
+    ? window.SanBongApp.getDefaultBookingDateISO(db.getTimeSlots ? db.getTimeSlots() : [])
+    : today;
+  const allPastNow = window.SanBongApp?.areAllSlotsPastToday
+    ? window.SanBongApp.areAllSlotsPastToday(db.getTimeSlots ? db.getTimeSlots() : [])
+    : false;
+  if (paramDate && /^\d{4}-\d{2}-\d{2}$/.test(paramDate) && paramDate >= today) {
+    selectedDate = paramDate;
+  } else if (selectedDate && selectedDate >= today && !(selectedDate === today && allPastNow)) {
+    selectedDate = selectedDate;
+  } else {
+    selectedDate = defaultBookingDate;
+  }
   if (paramSlotId) {
     preselectedSlotId = paramSlotId;
     selectedSlotId = paramSlotId;
@@ -742,14 +754,26 @@ function initBookingPage() {
           window.SanBongApp.showToast('Không thể đặt sân cho ngày trong quá khứ.', 'warning');
         }
         e.target.value = todayISO;
+        if (todayISO !== selectedDate) {
+          selectedSlotId = '';
+          preselectedSlotId = '';
+        }
         selectedDate = todayISO;
       } else if (maxISO && val > maxISO) {
         if (window.SanBongApp?.showToast) {
           window.SanBongApp.showToast('Chỉ hỗ trợ đặt lịch trước tối đa 180 ngày.', 'warning');
         }
         e.target.value = maxISO;
+        if (maxISO !== selectedDate) {
+          selectedSlotId = '';
+          preselectedSlotId = '';
+        }
         selectedDate = maxISO;
       } else {
+        if (val !== selectedDate) {
+          selectedSlotId = '';
+          preselectedSlotId = '';
+        }
         selectedDate = val;
       }
       initDateStrip();

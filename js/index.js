@@ -34,10 +34,13 @@
     };
 
     const today = app?.getLocalTodayISO ? app.getLocalTodayISO() : new Date().toISOString().split('T')[0];
+    const defaultSearchDate = app?.getDefaultBookingDateISO
+      ? app.getDefaultBookingDateISO(db?.getTimeSlots?.())
+      : today;
     if (searchDateInput) {
       searchDateInput.min = today;
       if (!searchDateInput.value) {
-        searchDateInput.value = today;
+        searchDateInput.value = defaultSearchDate;
       }
       updateSearchDateText(searchDateInput.value);
       searchDateInput.addEventListener('change', (e) => updateSearchDateText(e.target.value));
@@ -371,6 +374,9 @@
     }
     lastFeaturedSignature = featuredSig;
 
+    const allPastToday = app?.areAllSlotsPastToday
+      ? app.areAllSlotsPastToday(window.SanBongApp?.SanBongDB?.getTimeSlots?.())
+      : false;
     const renderPitchCardHtml = (p) => {
       const safeId = esc(p.id);
       const isMaint = p.status === 'Bảo trì' || isMaintFlag(p.inMaintenance);
@@ -386,8 +392,8 @@
             <span class="px-3 py-1 rounded-full text-xs font-bold bg-white text-[#0F172A] shadow-sm">${esc(p.typeName)}</span>
           </div>
           <div class="absolute bottom-3 left-3">
-            <span class="px-2.5 py-1 rounded-full text-xs font-bold ${isMaint ? 'bg-[#FEE2E2] text-[#B91C1C]' : 'bg-[#DCFCE7] text-[#166534]'} shadow-sm">
-              ${isMaint ? 'Đang bảo trì mặt cỏ' : 'Còn khung giờ trống hôm nay'}
+            <span class="px-2.5 py-1 rounded-full text-xs font-bold ${isMaint ? 'bg-[#FEE2E2] text-[#B91C1C]' : (allPastToday ? 'bg-amber-100 text-amber-800' : 'bg-[#DCFCE7] text-[#166534]')} shadow-sm">
+              ${isMaint ? 'Đang bảo trì mặt cỏ' : (allPastToday ? 'Hết ca hôm nay · Mở đặt ngày mai' : 'Còn khung giờ trống hôm nay')}
             </span>
           </div>
         </button>

@@ -180,11 +180,14 @@ const isFieldsTruthy = (val) => (
     const ratingText = Number(p.reviewCount || 0) > 0
       ? `<span class="text-[#F59E0B]">★</span> ${Number(p.rating || 0).toFixed(1)} (${Number(p.reviewCount)})`
       : 'Chưa có đánh giá';
+    const allPastToday = app?.areAllSlotsPastToday
+      ? app.areAllSlotsPastToday(app?.SanBongDB?.getTimeSlots?.())
+      : false;
     const availBadgeText = isMaint
       ? 'Đang bảo dưỡng mặt cỏ'
       : (selectedFilterDate && p.availableSlotCount !== undefined
         ? `Còn ${Number(p.availableSlotCount)} ca trống (${window.SanBongApp?.formatDateVN ? window.SanBongApp.formatDateVN(selectedFilterDate) : selectedFilterDate})`
-        : 'Sẵn sàng nhận lịch hôm nay');
+        : (allPastToday ? 'Hết ca hôm nay · Mở đặt ngày mai' : 'Sẵn sàng nhận lịch hôm nay'));
     return `
       <div class="ui-card overflow-hidden flex flex-col hover:shadow-lg transition-all border-[#E2E8F0]">
         <button type="button" class="relative w-full text-left cursor-pointer overflow-hidden block border-0 p-0 bg-transparent" data-pitch-id="${safeId}" onclick="openPitchDetail(this.getAttribute('data-pitch-id'))" aria-label="Xem chi tiết sân ${esc(p.name)}">

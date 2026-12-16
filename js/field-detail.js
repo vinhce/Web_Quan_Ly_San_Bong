@@ -116,16 +116,19 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   const today = window.SanBongApp?.getLocalTodayISO ? window.SanBongApp.getLocalTodayISO() : new Date().toISOString().split('T')[0];
+  const defaultDate = window.SanBongApp?.getDefaultBookingDateISO
+    ? window.SanBongApp.getDefaultBookingDateISO(window.SanBongApp?.SanBongDB?.getTimeSlots?.())
+    : today;
   const scheduleDateInput = document.getElementById('detail-schedule-date');
   const widgetDateInput = document.getElementById('widget-date');
   const widgetSlotSelect = document.getElementById('widget-slot');
 
   if (scheduleDateInput) {
-    scheduleDateInput.value = today;
+    scheduleDateInput.value = defaultDate;
     scheduleDateInput.min = today;
   }
   if (widgetDateInput) {
-    widgetDateInput.value = today;
+    widgetDateInput.value = defaultDate;
     widgetDateInput.min = today;
   }
 
@@ -146,6 +149,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     const maintWins = Array.isArray(serverInfo?.maintenanceWindows) ? serverInfo.maintenanceWindows : [];
 
     const slotsWithStatus = rawSlots.map(s => {
+      const isPastSlot = window.SanBongApp?.isSlotPast
+        ? window.SanBongApp.isSlotPast(s, selectedDate)
+        : false;
+      if (isPastSlot && s.status !== 'Đang đá') {
+        return { ...s, status: 'Đã qua' };
+      }
       if (s.status === 'Bảo trì') return s;
       const sStart = String(s.start || s.startTime || s.time.split('-')[0] || '').trim();
       const sEnd = String(s.end || s.endTime || s.time.split('-')[1] || '').trim();
@@ -176,7 +185,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       let bgCls = 'bg-white border-[#E2E8F0] hover:border-[#16A34A] text-[#0F172A] cursor-pointer';
       let tagCls = 'bg-[#DCFCE7] text-[#16A34A]';
       const isAvail = s.status === 'Trống';
-      if (s.status === 'Đã xác nhận' || s.status === 'Đang đá' || s.status === 'Giữ chỗ' || s.status === 'Đã đặt') {
+      if (s.status === 'Đã qua') {
+        bgCls = 'bg-slate-100 border-[#E2E8F0] text-slate-400 cursor-not-allowed opacity-65';
+        tagCls = 'bg-slate-200 text-slate-500';
+      } else if (s.status === 'Đã xác nhận' || s.status === 'Đang đá' || s.status === 'Giữ chỗ' || s.status === 'Đã đặt') {
         bgCls = 'bg-[#F1F5F9] border-[#E2E8F0] text-[#94A3B8] cursor-not-allowed opacity-75';
         tagCls = 'bg-[#E2E8F0] text-[#64748B]';
       } else if (s.status === 'Bảo trì') {
@@ -201,7 +213,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (widgetSlotSelect) {
       const prevVal = widgetSlotSelect.value;
-      widgetSlotSelect.innerHTML = slotsWithStatus.map(s => {
+      const optionsHtml = slotsWithStatus.map(s => {
         const isDis = s.status !== 'Trống';
         const calc = window.SanBongApp.SanBongDB.calculatePrice(pitch.id, selectedDate, s.id, [], '', 1);
         const displayPrice = calc ? calc.netPitchPrice : (s.isPeak ? pitch.peakPrice : pitch.basePrice);
@@ -209,11 +221,25 @@ document.addEventListener('DOMContentLoaded', async () => {
           ${esc(s.time)} · ${esc(s.status)} (${window.SanBongApp.formatVND(displayPrice)})
         </option>`;
       }).join('');
+      const hasAnyEnabled = slotsWithStatus.some(s => s.status === 'Trống');
+      widgetSlotSelect.innerHTML = hasAnyEnabled
+        ? optionsHtml
+        : `<option value="" disabled selected>Hết khung giờ trống trong ngày</option>${optionsHtml}`;
       if (prevVal && [...widgetSlotSelect.options].some(o => o.value === prevVal && !o.disabled)) {
         widgetSlotSelect.value = prevVal;
       } else {
         const firstEnabled = [...widgetSlotSelect.options].find(o => !o.disabled);
-        if (firstEnabled) widgetSlotSelect.value = firstEnabled.value;
+        if (firstEnabled) {
+          widgetSlotSelect.value = firstEnabled.value;
+        } else {
+          widgetSlotSelect.value = '';
+        }
+      }
+      const widgetSubmitBtnEl = document.getElementById('widget-submit-btn');
+      if (widgetSubmitBtnEl) {
+        widgetSubmitBtnEl.disabled = !hasAnyEnabled;
+        widgetSubmitBtnEl.classList.toggle('opacity-50', !hasAnyEnabled);
+        widgetSubmitBtnEl.classList.toggle('cursor-not-allowed', !hasAnyEnabled);
       }
       updateWidgetPrice();
     }
@@ -309,7 +335,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  renderSlotsForDate(today);
+  renderSlotsForDate(defaultDate);
   loadFieldReviews(pitch.id);
 });
 

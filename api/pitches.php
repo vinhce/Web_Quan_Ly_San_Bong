@@ -151,6 +151,10 @@ try {
             }
         } catch (PDOException $mex3) {}
 
+        $vnNow = new DateTimeImmutable('now', new DateTimeZone('Asia/Ho_Chi_Minh'));
+        $vnToday = $vnNow->format('Y-m-d');
+        $vnNowHHMM = $vnNow->format('H:i');
+
         foreach ($pitches as &$p) {
             $pid = (string)$p['id'];
             $hasLinkedStatusMaint = false;
@@ -160,7 +164,7 @@ try {
                     break;
                 }
             }
-            if (($p['status'] ?? '') !== 'Hoạt động' || $hasLinkedStatusMaint) {
+            if (($p['status'] ?? '') !== 'Hoạt động' || $hasLinkedStatusMaint || $availableOn < $vnToday) {
                 $p['availableSlotIds'] = [];
                 $p['availableSlotCount'] = 0;
                 continue;
@@ -168,11 +172,14 @@ try {
             $freeIds = [];
             foreach ($targetSlots as $sl) {
                 $sid = (string)$sl['id'];
+                $sStart = substr((string)$sl['start_time'], 0, 5);
+                $sEnd = substr((string)$sl['end_time'], 0, 5);
+                if ($availableOn === $vnToday && $sStart <= $vnNowHHMM) {
+                    continue;
+                }
                 if (!empty($bookedByPitch[$pid][$sid])) {
                     continue;
                 }
-                $sStart = substr((string)$sl['start_time'], 0, 5);
-                $sEnd = substr((string)$sl['end_time'], 0, 5);
                 $blockedByMaint = false;
                 foreach ($maintByPitch[$pid] ?? [] as $mw) {
                     $mStart = substr((string)($mw['start_time'] ?? ''), 0, 5);

@@ -292,7 +292,11 @@ async function refreshWalkinBookedSlots() {
   const prevSlotId = slotSelect.value;
   const isToday = dateVal === getToday;
   const nowHHMM = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
-  const isSlotPast = (s) => Boolean(s) && isToday && (s.start || (s.time ? s.time.split('-')[0].trim() : '')) <= nowHHMM;
+  const isSlotPast = (s) => Boolean(s) && (
+    window.SanBongApp?.isSlotPast
+      ? window.SanBongApp.isSlotPast(s, dateVal)
+      : (isToday && (s.start || (s.time ? s.time.split('-')[0].trim() : '')) <= nowHHMM)
+  );
 
   const bookedMap = {};
 

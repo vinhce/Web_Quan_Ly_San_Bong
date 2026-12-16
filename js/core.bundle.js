@@ -804,12 +804,95 @@ window.SanBongData = {
     return dateStr;
   }
 
-  function getLocalTodayISO() {
-    const d = new Date();
-    const yyyy = d.getFullYear();
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    const dd = String(d.getDate()).padStart(2, '0');
+  function getVNClockNow(nowOverride) {
+    const refDate = nowOverride instanceof Date ? nowOverride : (nowOverride ? new Date(nowOverride) : new Date());
+    try {
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Ho_Chi_Minh',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+      }).formatToParts(refDate);
+      const map = {};
+      for (const p of parts) {
+        if (p.type !== 'literal') map[p.type] = p.value;
+      }
+      const hourNum = Number(map.hour) === 24 ? 0 : Number(map.hour || 0);
+      const minNum = Number(map.minute || 0);
+      const hhmm = `${String(hourNum).padStart(2, '0')}:${String(minNum).padStart(2, '0')}`;
+      return {
+        dateISO: `${map.year}-${map.month}-${map.day}`,
+        hhmm,
+        minutes: hourNum * 60 + minNum
+      };
+    } catch (e) {
+      const yyyy = refDate.getFullYear();
+      const mm = String(refDate.getMonth() + 1).padStart(2, '0');
+      const dd = String(refDate.getDate()).padStart(2, '0');
+      const hh = String(refDate.getHours()).padStart(2, '0');
+      const mi = String(refDate.getMinutes()).padStart(2, '0');
+      return {
+        dateISO: `${yyyy}-${mm}-${dd}`,
+        hhmm: `${hh}:${mi}`,
+        minutes: refDate.getHours() * 60 + refDate.getMinutes()
+      };
+    }
+  }
+
+  function getLocalTodayISO(nowOverride) {
+    return getVNClockNow(nowOverride).dateISO;
+  }
+
+  function addDaysISO(dateISO, days = 1) {
+    const clean = String(dateISO || '').slice(0, 10);
+    const m = clean.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return clean;
+    const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + Number(days || 0)));
+    const yyyy = dt.getUTCFullYear();
+    const mm = String(dt.getUTCMonth() + 1).padStart(2, '0');
+    const dd = String(dt.getUTCDate()).padStart(2, '0');
     return `${yyyy}-${mm}-${dd}`;
+  }
+
+  function parseSlotStartMinutes(slotOrTime) {
+    if (!slotOrTime) return null;
+    const raw = typeof slotOrTime === 'string'
+      ? slotOrTime
+      : (slotOrTime.start || slotOrTime.startTime || slotOrTime.start_time || (slotOrTime.time || slotOrTime.slot_time || '').split('-')[0] || '');
+    const m = String(raw).trim().match(/^(\d{1,2}):(\d{2})/);
+    if (!m) return null;
+    const h = Number(m[1]);
+    const min = Number(m[2]);
+    if (isNaN(h) || isNaN(min) || h < 0 || h > 23 || min < 0 || min > 59) return null;
+    return h * 60 + min;
+  }
+
+  function isSlotPast(slotOrTime, dateISO, nowOverride) {
+    if (!slotOrTime) return false;
+    const clock = getVNClockNow(nowOverride);
+    const targetDate = String(dateISO || clock.dateISO).slice(0, 10);
+    if (!targetDate) return false;
+    if (targetDate < clock.dateISO) return true;
+    if (targetDate > clock.dateISO) return false;
+    const startMin = parseSlotStartMinutes(slotOrTime);
+    if (startMin === null) return false;
+    return startMin <= clock.minutes;
+  }
+
+  function areAllSlotsPastToday(slotsList, nowOverride) {
+    const clock = getVNClockNow(nowOverride);
+    if (!Array.isArray(slotsList) || slotsList.length === 0) {
+      return clock.minutes >= (20 * 60 + 30);
+    }
+    return slotsList.every(s => isSlotPast(s, clock.dateISO, nowOverride));
+  }
+
+  function getDefaultBookingDateISO(slotsList, nowOverride) {
+    const clock = getVNClockNow(nowOverride);
+    return areAllSlotsPastToday(slotsList, nowOverride) ? addDaysISO(clock.dateISO, 1) : clock.dateISO;
   }
 
   let _csrfMemoryToken = '';
@@ -1292,7 +1375,12 @@ window.SanBongData = {
     escapeHTML,
     formatVND,
     formatDateVN,
+    getVNClockNow,
     getLocalTodayISO,
+    addDaysISO,
+    isSlotPast,
+    areAllSlotsPastToday,
+    getDefaultBookingDateISO,
     getCsrfToken,
     setCsrfToken,
     clearCsrfToken,
@@ -1315,7 +1403,12 @@ window.SanBongData = {
   window.escapeHTML = escapeHTML;
   window.formatVND = formatVND;
   window.formatDateVN = formatDateVN;
+  window.getVNClockNow = getVNClockNow;
   window.getLocalTodayISO = getLocalTodayISO;
+  window.addDaysISO = addDaysISO;
+  window.isSlotPast = isSlotPast;
+  window.areAllSlotsPastToday = areAllSlotsPastToday;
+  window.getDefaultBookingDateISO = getDefaultBookingDateISO;
   window.getCsrfToken = getCsrfToken;
   window.setCsrfToken = setCsrfToken;
   window.ensureCsrfToken = ensureCsrfToken;
@@ -4744,10 +4837,15 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       return sign + Math.abs(num).toString().replace(/B(?=(d{3})+(?!d))/g, '.') + 'đ';
     }),
     formatDateVN: helpers.formatDateVN || (d => d),
+    getVNClockNow: helpers.getVNClockNow || (() => ({ dateISO: '', hhmm: '00:00', minutes: 0 })),
     getLocalTodayISO: helpers.getLocalTodayISO || (() => {
       const d = new Date();
       return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     }),
+    addDaysISO: helpers.addDaysISO || (d => d),
+    isSlotPast: helpers.isSlotPast || (() => false),
+    areAllSlotsPastToday: helpers.areAllSlotsPastToday || (() => false),
+    getDefaultBookingDateISO: helpers.getDefaultBookingDateISO || (() => (helpers.getLocalTodayISO ? helpers.getLocalTodayISO() : '')),
     getCsrfToken: helpers.getCsrfToken || (() => ''),
     setCsrfToken: helpers.setCsrfToken || (() => {}),
     clearCsrfToken: helpers.clearCsrfToken || (() => {}),

@@ -137,9 +137,14 @@ function initDateStrip() {
 }
 
 function selectQuickDate(iso) {
-  selectedDate = iso;
+  const nextIso = String(iso || '').trim();
+  if (nextIso !== selectedDate) {
+    selectedSlotId = '';
+    preselectedSlotId = '';
+  }
+  selectedDate = nextIso;
   const dateInput = document.getElementById('booking-date-input');
-  if (dateInput) dateInput.value = iso;
+  if (dateInput) dateInput.value = selectedDate;
   initDateStrip();
   renderSlots();
   if (bookingMode === 'monthly') updateMonthlyPackage();
@@ -301,10 +306,11 @@ function renderSlots(skipServerFetch = false) {
       }
     }
   });
-  const todayStr = window.SanBongApp?.getLocalTodayISO ? window.SanBongApp.getLocalTodayISO() : new Date().toISOString().split('T')[0];
-  const isToday = selectedDate === todayStr;
-  const nowHHMM = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
-  const isSlotPast = (s) => Boolean(s) && isToday && (s.start || (s.time ? s.time.split('-')[0].trim() : '')) <= nowHHMM;
+  const isSlotPast = (s) => (
+    window.SanBongApp?.isSlotPast
+      ? window.SanBongApp.isSlotPast(s, selectedDate)
+      : false
+  );
 
   if (preselectedSlotId) {
     const preObj = slotsWithStatus.find(s => s.id === preselectedSlotId);
@@ -315,8 +321,7 @@ function renderSlots(skipServerFetch = false) {
   }
   const curSelectedObj = slotsWithStatus.find(s => s.id === selectedSlotId);
   if (!curSelectedObj || curSelectedObj.status === 'Đã đặt' || curSelectedObj.status === 'Khóa' || curSelectedObj.status === 'Đang đá' || curSelectedObj.status === 'Bảo trì' || isSlotPast(curSelectedObj) || curSelectedObj.isDeposited) {
-    const firstFree = slotsWithStatus.find(s => s.status === 'Trống' && !isSlotPast(s) && !s.isDeposited);
-    selectedSlotId = firstFree ? firstFree.id : '';
+    selectedSlotId = '';
   }
 
   const activeSlotObj = slotsWithStatus.find(s => s.id === selectedSlotId);
@@ -441,14 +446,13 @@ function renderSlots(skipServerFetch = false) {
 
 function selectSlot(slotId) {
   const db = window.SanBongApp?.SanBongDB;
-  const todayStr = window.SanBongApp?.getLocalTodayISO ? window.SanBongApp.getLocalTodayISO() : new Date().toISOString().split('T')[0];
-  const isToday = selectedDate === todayStr;
-  const nowHHMM = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
-  if (db && isToday) {
+  if (db) {
     const slots = db.getTimeSlots ? db.getTimeSlots() : [];
     const target = slots.find(s => s.id === slotId);
     if (target) {
-      const isPast = (target.start || (target.time ? target.time.split('-')[0].trim() : '')) <= nowHHMM;
+      const isPast = window.SanBongApp?.isSlotPast
+        ? window.SanBongApp.isSlotPast(target, selectedDate)
+        : false;
       if (isPast) {
         if (window.SanBongApp?.showToast) {
           window.SanBongApp.showToast('Khung giờ này đã qua, vui lòng chọn khung giờ khác', 'warning');
@@ -1375,7 +1379,6 @@ async function proceedToCheckout() {
 
 window.openWaitlistPrompt = function(slotId, slotTime) {
   const todayStr = window.SanBongApp?.getLocalTodayISO ? window.SanBongApp.getLocalTodayISO() : new Date().toISOString().split('T')[0];
-  const nowHHMM = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
 
   // Chặn đăng ký chờ cho ngày trong quá khứ
   if (selectedDate < todayStr) {
@@ -1383,9 +1386,8 @@ window.openWaitlistPrompt = function(slotId, slotTime) {
     return;
   }
 
-  // Chặn đăng ký chờ cho khung giờ đã qua trong ngày hôm nay
-  const slotStart = slotTime ? slotTime.split('-')[0].trim() : '';
-  if (selectedDate === todayStr && slotStart && slotStart <= nowHHMM) {
+  // Chặn đăng ký chờ cho khung giờ đã qua
+  if (window.SanBongApp?.isSlotPast && window.SanBongApp.isSlotPast(slotTime, selectedDate)) {
     if (window.SanBongApp?.showToast) window.SanBongApp.showToast('Khung giờ này đã qua, không thể đăng ký danh sách chờ.', 'warning', 3000);
     return;
   }

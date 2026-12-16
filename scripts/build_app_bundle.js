@@ -22,10 +22,15 @@ const orchestrator = `(function () {
       return sign + Math.abs(num).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.') + 'đ';
     }),
     formatDateVN: helpers.formatDateVN || (d => d),
+    getVNClockNow: helpers.getVNClockNow || (() => ({ dateISO: '', hhmm: '00:00', minutes: 0 })),
     getLocalTodayISO: helpers.getLocalTodayISO || (() => {
       const d = new Date();
       return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     }),
+    addDaysISO: helpers.addDaysISO || (d => d),
+    isSlotPast: helpers.isSlotPast || (() => false),
+    areAllSlotsPastToday: helpers.areAllSlotsPastToday || (() => false),
+    getDefaultBookingDateISO: helpers.getDefaultBookingDateISO || (() => (helpers.getLocalTodayISO ? helpers.getLocalTodayISO() : '')),
     getCsrfToken: helpers.getCsrfToken || (() => ''),
     setCsrfToken: helpers.setCsrfToken || (() => {}),
     clearCsrfToken: helpers.clearCsrfToken || (() => {}),
