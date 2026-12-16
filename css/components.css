@@ -570,3 +570,13 @@ select.input-field.text-xs {
 .input-field.hidden {
   display: none !important;
 }
+
+.sb-mobile-bottom-nav {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@media (max-width: 639.98px) {
+  body.has-mobile-bottom-nav {
+    padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+  }
+}

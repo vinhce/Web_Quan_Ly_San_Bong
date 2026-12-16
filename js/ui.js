@@ -241,6 +241,70 @@ function handleLogout() {
     </header>`;
   }
 
+  function shouldHideBottomNav(pathname) {
+    const p = String(pathname || '').toLowerCase();
+    return /(?:\/|^)(booking|checkout|success|login|forgot-password|portal-admin)(?:\.html|\/|$)/.test(p);
+  }
+
+  function renderBottomNav() {
+    const loc = (typeof window !== 'undefined' && window.location) ? window.location : {};
+    const pathname = String(loc.pathname || '/');
+    const hash = String(loc.hash || '').toLowerCase();
+    if (shouldHideBottomNav(pathname)) return '';
+
+    const pLow = pathname.toLowerCase();
+    let activeKey = 'home';
+    if (/(?:\/|^)(fields|field-detail)(?:\.html|\/|$)/.test(pLow)) {
+      activeKey = 'fields';
+    } else if (/(?:\/|^)history(?:\.html|\/|$)/.test(pLow)) {
+      activeKey = hash === '#profile' ? 'profile' : 'history';
+    } else if (/(?:\/|^)matchmaking(?:\.html|\/|$)/.test(pLow)) {
+      activeKey = 'fields';
+    }
+
+    const items = [
+      {
+        key: 'home',
+        label: 'Trang chủ',
+        href: getRelativePath(''),
+        icon: '<svg aria-hidden="true" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1v-9.5z"/></svg>'
+      },
+      {
+        key: 'fields',
+        label: 'Sân bóng',
+        href: getRelativePath('fields'),
+        icon: '<svg aria-hidden="true" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><line x1="12" y1="5" x2="12" y2="19"/><circle cx="12" cy="12" r="2.5"/></svg>'
+      },
+      {
+        key: 'history',
+        label: 'Lịch sử',
+        href: getRelativePath('history'),
+        icon: '<svg aria-hidden="true" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="17" rx="2"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>'
+      },
+      {
+        key: 'profile',
+        label: 'Cá nhân',
+        href: `${getRelativePath('history')}#profile`,
+        icon: '<svg aria-hidden="true" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM12 14a7 7 0 0 0-7 7h14a7 7 0 0 0-7-7z"/></svg>'
+      }
+    ];
+
+    return `
+      <nav id="sb-mobile-bottom-nav" aria-label="Điều hướng nhanh di động" class="sb-mobile-bottom-nav sm:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#E2E8F0] shadow-[0_-4px_16px_rgba(15,23,42,0.06)]">
+        <div class="grid grid-cols-4 items-stretch max-w-md mx-auto">
+          ${items.map(it => {
+            const isAct = it.key === activeKey;
+            return `
+            <a href="${it.href}" data-bottom-tab="${it.key}" aria-current="${isAct ? 'page' : 'false'}" class="min-h-[48px] min-w-[44px] py-1.5 px-1 flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition-colors ${isAct ? 'text-[#15803D]' : 'text-[#64748B] hover:text-[#0F172A]'}">
+              ${it.icon}
+              <span class="leading-tight whitespace-nowrap">${escapeHTML(it.label)}</span>
+              ${isAct ? '<span class="sb-bottom-nav-dot w-1.5 h-1.5 rounded-full bg-[#16A34A]" aria-hidden="true"></span>' : '<span class="w-1.5 h-1.5" aria-hidden="true"></span>'}
+            </a>`;
+          }).join('')}
+        </div>
+      </nav>`;
+  }
+
   function renderFooter() {
     const sysCfg = (window.SanBongDB && typeof window.SanBongDB.getSystemConfig === 'function')
       ? window.SanBongDB.getSystemConfig()
@@ -330,6 +394,7 @@ function handleLogout() {
         </a>
       </div>`;
       })()}
+      ${renderBottomNav()}
     </footer>`;
   }
 
@@ -813,6 +878,19 @@ Hệ thống áp dụng các biện pháp mã hóa đường truyền HTTPS/TLS,
         setTimeout(scheduleSyncFab, 80);
         setTimeout(scheduleSyncFab, 450);
         setTimeout(scheduleSyncFab, 1100);
+        const navEl = document.getElementById('sb-mobile-bottom-nav');
+        if (navEl && document.body && document.body.classList) {
+          document.body.classList.add('has-mobile-bottom-nav');
+        }
+        window.addEventListener('hashchange', () => {
+          const curNav = document.getElementById('sb-mobile-bottom-nav');
+          if (!curNav || typeof renderBottomNav !== 'function') return;
+          const wrap = document.createElement('div');
+          wrap.innerHTML = renderBottomNav();
+          if (wrap.firstElementChild) {
+            curNav.replaceWith(wrap.firstElementChild);
+          }
+        });
       } catch (e) {}
     });
   }
@@ -1042,6 +1120,7 @@ Hệ thống áp dụng các biện pháp mã hóa đường truyền HTTPS/TLS,
   window.SanBongUI = {
     renderNavbar,
     renderFooter,
+    renderBottomNav,
     renderBreadcrumb,
     handleLogout,
     showToast,
