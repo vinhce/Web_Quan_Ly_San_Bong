@@ -3404,9 +3404,11 @@ function handleLogout() {
       : null;
     const showMatchmaking = !sysCfg || sysCfg.matchmakingEnabled !== false;
 
+    // Danh sách mục điều hướng chính trên thanh header (giữ Đặt sân nhanh, không hiển thị Lịch sử & Hội viên)
     const navItems = [
       { label: 'Trang chủ', href: getRelativePath('') },
       { label: 'Danh sách sân', href: getRelativePath('fields') },
+      { label: 'Đặt sân nhanh', href: getRelativePath('booking') },
       ...(showMatchmaking ? [{ label: 'Tìm đối / Ghép kèo', href: getRelativePath('matchmaking') }] : [])
     ];
 

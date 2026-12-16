@@ -474,6 +474,98 @@ function ensurePaymentAndMaintenanceHardeningSchema(PDO $pdo) {
     }
 }
 
+// Tự động nâng cấp schema v29: kiểm tra trùng ca, tạo cột sinh active_slot_key UNIQUE, theo dõi IP giữ chỗ & cấu hình gia hạn/bộ đệm
+function ensureHoldUniqueGraceAndBufferSchema(PDO $pdo): void {
+    $markerFile = dirname(__DIR__) . '/logs/.schema_v29_hold_unique_grace_ready';
+    if (is_file($markerFile)) {
+        return;
+    }
+    if ($pdo->inTransaction()) {
+        return;
+    }
+    try {
+        $logsDir = dirname($markerFile);
+        if (!is_dir($logsDir)) {
+            @mkdir($logsDir, 0755, true);
+        }
+
+        $dupStmt = $pdo->query("
+            SELECT CONCAT(`pitch_id`, '|', CAST(`booking_date` AS CHAR(10)), '|', `slot_id`) AS `slot_key`,
+                   COUNT(*) AS `cnt`,
+                   GROUP_CONCAT(CONCAT(`code`, ':', COALESCE(`status`, ''), ':', COALESCE(`payment_status`, '')) ORDER BY `id` ASC SEPARATOR ', ') AS `details`
+            FROM `bookings`
+            WHERE `status` NOT IN ('Đã hủy', 'Khách chưa đến')
+              AND `payment_status` NOT IN ('Đã hủy', 'Tịch thu cọc 30%', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc')
+            GROUP BY `pitch_id`, `booking_date`, `slot_id`
+            HAVING `cnt` > 1
+        ");
+        $dups = $dupStmt ? $dupStmt->fetchAll(PDO::FETCH_ASSOC) : [];
+        if (!empty($dups)) {
+            @file_put_contents(
+                $logsDir . '/.schema_v29_duplicate_conflict.json',
+                json_encode(['status' => 'duplicate_blocked', 'duplicates' => $dups, 'checked_at' => date('c')], JSON_UNESCAPED_UNICODE)
+            );
+            error_log('[SCHEMA V29 BLOCKED] Duplicate active slots detected: ' . count($dups));
+            return;
+        }
+
+        ensureColumnExists($pdo, 'bookings', 'client_ip', 'VARCHAR(45) NULL DEFAULT NULL AFTER `phone`');
+        ensureColumnExists($pdo, 'bookings', 'grace_extended', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER `expires_at`');
+        ensureColumnExists($pdo, 'bookings', 'grace_extended_at', 'DATETIME NULL DEFAULT NULL AFTER `grace_extended`');
+        ensureIndexExists($pdo, 'bookings', 'idx_bookings_client_ip_pending', '`client_ip`, `status`, `payment_status`');
+
+        $colChk = $pdo->prepare("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'bookings' AND COLUMN_NAME = 'active_slot_key'");
+        $colChk->execute();
+        if ((int)$colChk->fetchColumn() === 0) {
+            $caseCond = "`status` NOT IN ('Đã hủy', 'Khách chưa đến') AND `payment_status` NOT IN ('Đã hủy', 'Tịch thu cọc 30%', 'Đã hoàn cọc 100%', 'Đã hoàn cọc 50%', 'Chờ hoàn cọc 100%', 'Chờ hoàn cọc 50%', 'Bảo lưu cọc 30%', 'Phạt 50% cọc')";
+            try {
+                $pdo->exec("ALTER TABLE `bookings` ADD COLUMN `active_slot_key` VARCHAR(64) GENERATED ALWAYS AS (CASE WHEN {$caseCond} THEN CONCAT(`pitch_id`, '|', DATE_FORMAT(`booking_date`, '%Y-%m-%d'), '|', `slot_id`) ELSE NULL END) VIRTUAL AFTER `grace_extended_at`");
+            } catch (PDOException $genEx) {
+                $pdo->exec("ALTER TABLE `bookings` ADD COLUMN `active_slot_key` VARCHAR(64) GENERATED ALWAYS AS (CASE WHEN {$caseCond} THEN CONCAT(`pitch_id`, '|', CAST(`booking_date` AS CHAR(10)), '|', `slot_id`) ELSE NULL END) VIRTUAL");
+            }
+        }
+
+        $uniqChk = $pdo->prepare("SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'bookings' AND INDEX_NAME = 'uniq_bookings_active_slot_key'");
+        $uniqChk->execute();
+        if ((int)$uniqChk->fetchColumn() === 0) {
+            $pdo->exec("ALTER TABLE `bookings` ADD UNIQUE INDEX `uniq_bookings_active_slot_key` (`active_slot_key`)");
+        }
+
+        $pdo->exec("UPDATE `settings` SET `setting_value` = '10' WHERE `setting_key` = 'hold_minutes' AND `setting_value` = '15'");
+        $pdo->exec("INSERT IGNORE INTO `settings` (`setting_key`, `setting_value`) VALUES ('hold_minutes', '10'), ('short_hold_minutes', '5'), ('short_hold_before_hours', '2'), ('grace_minutes', '5'), ('release_buffer_minutes', '2')");
+
+        $verCol = $pdo->query("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'bookings' AND COLUMN_NAME IN ('client_ip', 'grace_extended', 'grace_extended_at', 'active_slot_key')");
+        $foundCols = $verCol ? $verCol->fetchAll(PDO::FETCH_COLUMN) : [];
+        $uniqChk->execute();
+        $hasUniq = ((int)$uniqChk->fetchColumn() > 0);
+
+        if (count($foundCols) === 4 && $hasUniq) {
+            if (is_file($logsDir . '/.schema_v29_duplicate_conflict.json')) {
+                @unlink($logsDir . '/.schema_v29_duplicate_conflict.json');
+            }
+            if (is_file($logsDir . '/.schema_v29_error.json')) {
+                @unlink($logsDir . '/.schema_v29_error.json');
+            }
+            @file_put_contents(
+                $markerFile,
+                json_encode([
+                    'status'       => 'ok',
+                    'duplicates'   => 0,
+                    'columns'      => array_values($foundCols),
+                    'unique_index' => true,
+                    'completed_at' => date('c')
+                ], JSON_UNESCAPED_UNICODE)
+            );
+        }
+    } catch (Throwable $e) {
+        error_log('[SCHEMA V29 HOLD UNIQUE/BUFFER ERROR] ' . $e->getMessage());
+        @file_put_contents(
+            dirname($markerFile) . '/.schema_v29_error.json',
+            json_encode(['status' => 'error', 'code' => $e->getCode(), 'checked_at' => date('c')], JSON_UNESCAPED_UNICODE)
+        );
+    }
+}
+
 function ensureSchemaInitialized(PDO $pdo) {
     ensurePasswordResetsTable($pdo);
     ensureBookingIdempotencySchema($pdo);
@@ -484,6 +576,7 @@ function ensureSchemaInitialized(PDO $pdo) {
     ensureQaTestDataCleanupSchema($pdo);
     ensurePendingRefundWorkflowSchema($pdo);
     ensurePaymentAndMaintenanceHardeningSchema($pdo);
+    ensureHoldUniqueGraceAndBufferSchema($pdo);
     $markerFile = dirname(__DIR__) . '/logs/.schema_v18_full_sync_ready';
     if (is_file($markerFile)) {
         return;

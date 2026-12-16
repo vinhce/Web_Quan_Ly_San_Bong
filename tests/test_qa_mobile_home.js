@@ -51,11 +51,16 @@ const navGuest = makeUiSandbox(null).window.SanBongUI.renderNavbar('Trang chủ'
 check('Header mobile khách vãng lai có nút #mobile-header-avatar trỏ /login', /id="mobile-header-avatar"[^>]*href="\/login"/.test(navGuest));
 const mainNavLogged = (navLogged.match(/<nav aria-label="Điều hướng chính"[\s\S]*?<\/nav>/) || [''])[0];
 const mainNavGuest = (navGuest.match(/<nav aria-label="Điều hướng chính"[\s\S]*?<\/nav>/) || [''])[0];
-check('Top navbar đã bỏ "Đặt sân nhanh" và "Lịch sử & Hội viên"',
-  !mainNavLogged.includes('Đặt sân nhanh') &&
+const ssrMainNav = (indexHtml.match(/<nav aria-label="Điều hướng chính"[\s\S]*?<\/nav>/) || [''])[0];
+const navOrderRe = /Trang chủ[\s\S]*?Danh sách sân[\s\S]*?Đặt sân nhanh[\s\S]*?Tìm đối \/ Ghép kèo/;
+check('Top navbar hiển thị đúng thứ tự "Trang chủ | Danh sách sân | Đặt sân nhanh | Tìm đối / Ghép kèo" và ẩn "Lịch sử & Hội viên"',
+  navOrderRe.test(mainNavLogged) &&
+  navOrderRe.test(mainNavGuest) &&
   !mainNavLogged.includes('Lịch sử & Hội viên') &&
-  !mainNavGuest.includes('Đặt sân nhanh') &&
   !mainNavGuest.includes('Lịch sử & Hội viên')
+);
+check('SSR navbar trong index.html khớp đúng 4 mục điều hướng chính',
+  navOrderRe.test(ssrMainNav) && !ssrMainNav.includes('Lịch sử & Hội viên')
 );
 
 // 2. index.html: thẻ tối "Đặt sân nhanh trong 30 giây" trên mobile & section LỊCH SẮP TỚI & giữ nguyên desktop 3 bước
