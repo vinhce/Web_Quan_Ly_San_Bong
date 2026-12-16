@@ -72,7 +72,6 @@ window.SanBongApp.SanBongAPI = {
                   shortHoldBeforeHours: Number(d.settings.shortHoldBeforeHours ?? d.settings.short_hold_before_hours ?? prevCfg.shortHoldBeforeHours ?? 2),
                   graceMinutes: Number(d.settings.graceMinutes ?? d.settings.grace_minutes ?? prevCfg.graceMinutes ?? 5),
                   releaseBufferMinutes: Number(d.settings.releaseBufferMinutes ?? d.settings.release_buffer_minutes ?? prevCfg.releaseBufferMinutes ?? 2),
-                  waitlistHoldMinutes: Number(d.settings.waitlistHoldMinutes ?? d.settings.waitlist_hold_minutes ?? prevCfg.waitlistHoldMinutes ?? 10),
                   refundFullHours: Number(d.settings.refundFullHours ?? d.settings.refund_full_hours ?? prevCfg.refundFullHours ?? 24),
                   refundPartialHours: Number(d.settings.refundPartialHours ?? d.settings.refund_partial_hours ?? prevCfg.refundPartialHours ?? 4),
                   autoCancelEnabled: autoRaw === undefined ? (prevCfg.autoCancelEnabled ?? true) : (autoRaw === true || autoRaw === 1 || autoRaw === '1' || autoRaw === 'true'),

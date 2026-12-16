@@ -162,5 +162,159 @@ assertCheck(
     && strpos($detailHtml, 'xl:grid-cols-8') !== false
 );
 
+// 6. Xác nhận dọn cấu hình cài đặt & bảo toàn partial save trên Tab 10
+$settingsFiles = [
+    'api/security_helper.php',
+    'api/admin.php',
+    'api/pitches.php',
+    'api/services/admin_settings.php',
+    'js/admin_settings.js',
+    'js/api.js',
+    'js/data.js',
+    'js/db_core.js',
+    'data/data.json',
+];
+$setHits = [];
+foreach ($settingsFiles as $rel) {
+    $src = (string)file_get_contents($root . '/' . $rel);
+    if (stripos($src, $kwQueue) !== false) {
+        $setHits[] = $rel;
+    }
+}
+assertCheck(
+    'SET-01: 9 file cấu hình backend/frontend/data sạch hoàn toàn khóa cài đặt cũ',
+    count($setHits) === 0,
+    implode(', ', $setHits)
+);
+
+$adminSettingsJs = (string)file_get_contents($root . '/js/admin_settings.js');
+assertCheck(
+    'SET-02: js/admin_settings.js sửa selector sang #admin-system-settings-form',
+    strpos($adminSettingsJs, '#admin-system-settings-form') !== false
+    && strpos($adminSettingsJs, '#admin-settings-form') === false
+);
+
+// Kiểm thử runtime bằng Node VM: lưu Tab 10 chỉ gửi các input có mặt trong DOM và giữ nguyên cấu hình ẩn trong DB/localStorage
+$nodeScript = <<<'JS'
+const fs = require('fs');
+const vm = require('vm');
+const assert = require('assert');
+const src = fs.readFileSync(process.argv[2], 'utf8');
+const dom = {
+  'cfg-bank-name': { value: 'MBBank' },
+  'cfg-bank-code': { value: 'MB' },
+  'cfg-bank-acc': { value: '0352313548' },
+  'cfg-bank-holder': { value: 'NGUYEN QUANG VINH' },
+  'cfg-deposit-rate': { value: '30' },
+  'cfg-hold-minutes': { value: '12' },
+  'cfg-short-hold-minutes': { value: '5' },
+  'cfg-short-hold-before-hours': { value: '2' },
+  'cfg-grace-minutes': { value: '5' },
+  'cfg-release-buffer-minutes': { value: '2' }
+};
+const ls = {};
+let postedBody = null;
+const serverData = {
+  settings: {
+    depositRate: 30,
+    hotline: '0999 888 777',
+    openHours: '06:00 - 23:00',
+    holdMinutes: 10,
+    shortHoldMinutes: 5,
+    shortHoldBeforeHours: 2,
+    graceMinutes: 5,
+    releaseBufferMinutes: 2,
+    matchmakingEnabled: true,
+    matchmakingRequireApproval: false,
+    refundFullHours: 24,
+    refundPartialHours: 4,
+    managerRefundLimitVnd: 750000,
+    autoCancelEnabled: true,
+    reminderEnabled: true,
+    reminderHoursBefore: 3,
+    customerNotifyEnabled: true,
+    customerNotifyWebhook: 'https://hooks.example.com/notify',
+    bookingConfirmTemplate: 'CUSTOM_CONFIRM',
+    reminderTemplate: 'CUSTOM_REMIND',
+    telegramNotifyEnabled: true,
+    telegramBotTokenConfigured: true,
+    telegramChatId: '-100999888',
+    telegramEvents: { new_booking: true, cancel: true, shift_diff: false }
+  },
+  bankInfo: { bankName: 'MBBank', bankCode: 'MB', accountNo: '0352313548', accountName: 'NGUYEN QUANG VINH' }
+};
+const sandbox = {
+  window: {},
+  console, Date, Math, Number, String, Array, Object, JSON, Boolean, RegExp, parseInt, isNaN,
+  CustomEvent: function (name, opts) { this.name = name; this.detail = opts && opts.detail; },
+  dispatchEvent: () => {},
+  isOwnerAdmin: () => true,
+  renderAdminCustomers: () => {},
+  renderAdminReports: () => {},
+  localStorage: {
+    getItem: (k) => (k in ls ? ls[k] : null),
+    setItem: (k, v) => { ls[k] = String(v); }
+  },
+  document: {
+    getElementById: (id) => (id in dom ? dom[id] : null),
+    querySelectorAll: () => [],
+    querySelector: () => null
+  },
+  adminFetchJson: async (url, opts) => {
+    if (opts && opts.method === 'POST') {
+      postedBody = JSON.parse(opts.body);
+      serverData.settings.holdMinutes = postedBody.holdMinutes;
+      return { ok: true, json: { success: true, has_changed: true } };
+    }
+    return { ok: true, data: serverData };
+  },
+  SanBongApp: {
+    SanBongDB: { getSystemConfig: () => ({}) },
+    showToast: () => {}
+  }
+};
+sandbox.window = sandbox;
+vm.runInNewContext(src, sandbox);
+(async () => {
+  await sandbox.loadAdminSettings();
+  dom['cfg-hold-minutes'].value = '12';
+  await sandbox.saveAdminSettings({ preventDefault: () => {} });
+  assert.ok(postedBody && postedBody.holdMinutes === 12, 'Phải gửi holdMinutes mới = 12');
+  const forbiddenWhenAbsent = [
+    'hotline', 'openHours', 'matchmakingEnabled', 'matchmakingRequireApproval',
+    'refundFullHours', 'refundPartialHours', 'managerRefundLimitVnd', 'autoCancelEnabled',
+    'reminderEnabled', 'reminderHoursBefore', 'customerNotifyEnabled', 'customerNotifyWebhook',
+    'bookingConfirmTemplate', 'reminderTemplate', 'telegramNotifyEnabled', 'telegramChatId',
+    'clearTelegramBotToken', 'telegramBotToken', 'telegramEvents'
+  ];
+  for (const key of forbiddenWhenAbsent) {
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(postedBody, key), false, 'Không được gửi trường không có trong DOM: ' + key);
+  }
+  const savedCfg = JSON.parse(ls.sb_system_config || '{}');
+  assert.strictEqual(savedCfg.holdMinutes, 12);
+  assert.strictEqual(savedCfg.hotline, '0999 888 777');
+  assert.strictEqual(savedCfg.telegramNotifyEnabled, true);
+  assert.strictEqual(savedCfg.telegramChatId, '-100999888');
+  assert.strictEqual(savedCfg.bookingConfirmTemplate, 'CUSTOM_CONFIRM');
+  assert.strictEqual(savedCfg.telegramEvents.new_booking, true);
+  console.log('PARTIAL_SAVE_OK');
+})().catch((err) => {
+  console.error(err && err.stack ? err.stack : String(err));
+  process.exit(1);
+});
+JS;
+$tmpNode = tempnam(sys_get_temp_dir(), 'sb_set_');
+file_put_contents($tmpNode, $nodeScript);
+$cmd = 'node ' . escapeshellarg($tmpNode) . ' ' . escapeshellarg($root . '/js/admin_settings.js') . ' 2>&1';
+$nodeOut = [];
+$nodeCode = 0;
+exec($cmd, $nodeOut, $nodeCode);
+@unlink($tmpNode);
+assertCheck(
+    'SET-03: Tab 10 partial save không ghi đè trường ẩn trong DB và bảo toàn window._loadedAdminSettings',
+    $nodeCode === 0 && strpos(implode("\n", $nodeOut), 'PARTIAL_SAVE_OK') !== false,
+    implode(' | ', $nodeOut)
+);
+
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed > 0 ? 1 : 0);

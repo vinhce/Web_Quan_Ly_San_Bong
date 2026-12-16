@@ -855,7 +855,6 @@
     "refundFullHours": 24,
     "refundPartialHours": 4,
     "autoCancelEnabled": true,
-    "waitlistHoldMinutes": 15,
     "matchmakingEnabled": true,
     "matchmakingRequireApproval": false,
     "pricingTable": {

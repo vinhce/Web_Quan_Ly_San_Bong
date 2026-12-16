@@ -8181,7 +8181,6 @@ window.runMatchRemindersNow = runMatchRemindersNow;
     shortHoldBeforeHours: 2,
     graceMinutes: 5,
     releaseBufferMinutes: 2,
-    waitlistHoldMinutes: 15,
     matchmakingEnabled: true,
     matchmakingRequireApproval: false,
     refundFullHours: 24,
@@ -8234,7 +8233,6 @@ window.runMatchRemindersNow = runMatchRemindersNow;
       shortHoldBeforeHours: clampInt(s.shortHoldBeforeHours ?? s.short_hold_before_hours ?? cfg.shortHoldBeforeHours, 1, 24, 2),
       graceMinutes: clampInt(s.graceMinutes ?? s.grace_minutes ?? cfg.graceMinutes, 1, 30, 5),
       releaseBufferMinutes: clampInt(s.releaseBufferMinutes ?? s.release_buffer_minutes ?? cfg.releaseBufferMinutes, 0, 30, 2),
-      waitlistHoldMinutes: Math.max(5, Math.min(120, Number(s.waitlistHoldMinutes ?? s.waitlist_hold_minutes ?? cfg.waitlistHoldMinutes ?? 15))),
       matchmakingEnabled: boolVal(s.matchmakingEnabled ?? s.matchmaking_enabled, true),
       matchmakingRequireApproval: boolVal(s.matchmakingRequireApproval ?? s.matchmaking_require_approval, false),
       refundFullHours: Math.max(1, Math.min(168, Number(s.refundFullHours ?? s.refund_full_hours ?? cfg.refundFullHours ?? 24))),
@@ -8267,12 +8265,19 @@ window.runMatchRemindersNow = runMatchRemindersNow;
       accountNo: String(acc || '').replace(/\s+/g, ''),
       accountName: bank.accountName
     };
+    window._loadedAdminSettings = Object.assign({}, cfg, {
+      telegramEvents: Object.assign({}, cfg.telegramEvents || {})
+    });
     const safeCfgForStorage = Object.assign({}, cfg);
     delete safeCfgForStorage.telegramBotToken;
     try {
       localStorage.setItem('sb_system_config', JSON.stringify(safeCfgForStorage));
       localStorage.setItem('sb_bank_v1', JSON.stringify(bank));
     } catch (e) {}
+  } else if (!window._loadedAdminSettings) {
+    window._loadedAdminSettings = Object.assign({}, cfg, {
+      telegramEvents: Object.assign({}, cfg.telegramEvents || {})
+    });
   }
 
   const isBoolTrue = (val) => val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true');
@@ -8296,7 +8301,6 @@ window.runMatchRemindersNow = runMatchRemindersNow;
   setVal('cfg-manager-refund-limit', cfg.managerRefundLimitVnd ?? 500000);
   setChk('cfg-auto-cancel-enabled', cfg.autoCancelEnabled !== false);
 
-  setVal('cfg-waitlist-hold-minutes', cfg.waitlistHoldMinutes ?? 15);
   setChk('cfg-matchmaking-enabled', cfg.matchmakingEnabled !== false);
   setChk('cfg-matchmaking-require-approval', isBoolTrue(cfg.matchmakingRequireApproval));
 
@@ -8324,7 +8328,7 @@ window.runMatchRemindersNow = runMatchRemindersNow;
     }
   }
 
-  const tgEventsList = ['new_booking', 'cancel', 'shift_diff', 'unmatched_tx', 'low_stock', 'waitlist', 'matchmaking', 'review'];
+  const tgEventsList = ['new_booking', 'cancel', 'shift_diff', 'unmatched_tx', 'low_stock', 'matchmaking', 'review'];
   const evMap = cfg.telegramEvents || {};
   tgEventsList.forEach(ev => {
     const val = evMap[ev] !== undefined ? isBoolTrue(evMap[ev]) : false;
@@ -8341,12 +8345,12 @@ window.runMatchRemindersNow = runMatchRemindersNow;
     else notice.classList.remove('hidden');
   }
 
-  const formFields = document.querySelectorAll('#admin-settings-form input, #admin-settings-form select, #admin-settings-form textarea');
+  const formFields = document.querySelectorAll('#admin-system-settings-form input, #admin-system-settings-form select, #admin-system-settings-form textarea');
   formFields.forEach(f => {
     f.disabled = !isAdmin;
   });
 
-  const saveBtn = document.querySelector('#admin-settings-form button[type="submit"]');
+  const saveBtn = document.querySelector('#admin-system-settings-form button[type="submit"]');
   if (saveBtn) {
     saveBtn.disabled = !isAdmin;
     if (!isAdmin) {
@@ -8366,15 +8370,18 @@ async function saveAdminSettings(e) {
     return;
   }
 
-  const depositRate = Math.max(10, Math.min(100, parseInt(document.getElementById('cfg-deposit-rate')?.value || '30', 10) || 30));
-  const bankName = (document.getElementById('cfg-bank-name')?.value || 'Vietcombank').trim();
-  const bankCode = (document.getElementById('cfg-bank-code')?.value || 'VCB').trim().toUpperCase();
-  const accountNo = (document.getElementById('cfg-bank-acc')?.value || '0123456789').trim();
-  const accountName = (document.getElementById('cfg-bank-holder')?.value || 'CONG TY CP SAN BONG PRO').trim().toUpperCase();
-  const hotline = (document.getElementById('cfg-hotline')?.value || '0352 313 548').trim();
-  const openHours = (document.getElementById('cfg-open-hours')?.value || '05:30 - 22:30 hàng ngày (kể cả Lễ, Tết)').trim();
+  // Chỉ gửi các trường có phần tử DOM hiện diện để tránh ghi đè rỗng cấu hình DB không hiển thị trên Tab 10
+  const prevSettings = (window._loadedAdminSettings && typeof window._loadedAdminSettings === 'object')
+    ? window._loadedAdminSettings
+    : {};
+  const getEl = (id) => document.getElementById(id);
+  const depositRate = Math.max(10, Math.min(100, parseInt(getEl('cfg-deposit-rate')?.value || '30', 10) || 30));
+  const bankName = (getEl('cfg-bank-name')?.value || 'Vietcombank').trim();
+  const bankCode = (getEl('cfg-bank-code')?.value || 'VCB').trim().toUpperCase();
+  const accountNo = (getEl('cfg-bank-acc')?.value || '0123456789').trim();
+  const accountName = (getEl('cfg-bank-holder')?.value || 'CONG TY CP SAN BONG PRO').trim().toUpperCase();
   const readClampedInt = (id, min, max, fallback) => {
-    const raw = document.getElementById(id)?.value;
+    const raw = getEl(id)?.value;
     const parsed = parseInt(raw === undefined || raw === null || raw === '' ? String(fallback) : raw, 10);
     return Math.max(min, Math.min(max, Number.isNaN(parsed) ? fallback : parsed));
   };
@@ -8383,39 +8390,6 @@ async function saveAdminSettings(e) {
   const shortHoldBeforeHours = readClampedInt('cfg-short-hold-before-hours', 1, 24, 2);
   const graceMinutes = readClampedInt('cfg-grace-minutes', 1, 30, 5);
   const releaseBufferMinutes = readClampedInt('cfg-release-buffer-minutes', 0, 30, 2);
-  const waitlistHoldMinutes = Math.max(5, Math.min(120, parseInt(document.getElementById('cfg-waitlist-hold-minutes')?.value || '15', 10) || 15));
-  const matchmakingEnabled = Boolean(document.getElementById('cfg-matchmaking-enabled')?.checked ?? true);
-  const matchmakingRequireApproval = Boolean(document.getElementById('cfg-matchmaking-require-approval')?.checked ?? false);
-  const refundFullHours = Math.max(1, Math.min(168, parseInt(document.getElementById('cfg-refund-full-hours')?.value || '24', 10) || 24));
-  const rawPartial = parseInt(document.getElementById('cfg-refund-partial-hours')?.value || '4', 10);
-  const refundPartialHours = Math.max(0, Math.min(48, isNaN(rawPartial) ? 4 : rawPartial));
-  const managerRefundLimitVnd = Math.max(0, Math.min(100000000, parseInt(document.getElementById('cfg-manager-refund-limit')?.value || '500000', 10) || 0));
-  const autoCancelEnabled = Boolean(document.getElementById('cfg-auto-cancel-enabled')?.checked ?? true);
-
-  const reminderEnabled = Boolean(document.getElementById('cfg-reminder-enabled')?.checked ?? false);
-  const reminderHoursBefore = Math.max(1, Math.min(24, parseInt(document.getElementById('cfg-reminder-hours-before')?.value || '2', 10) || 2));
-  const customerNotifyEnabled = Boolean(document.getElementById('cfg-customer-notify-enabled')?.checked ?? false);
-  const customerNotifyWebhook = (document.getElementById('cfg-customer-notify-webhook')?.value || '').trim();
-  const bookingConfirmTemplate = (document.getElementById('cfg-booking-confirm-template')?.value || '').trim();
-  const reminderTemplate = (document.getElementById('cfg-reminder-template')?.value || '').trim();
-
-  const telegramNotifyEnabled = Boolean(document.getElementById('cfg-tg-notify-enabled')?.checked ?? false);
-  const telegramChatId = (document.getElementById('cfg-tg-chat-id')?.value || '').trim();
-  const rawNewToken = (document.getElementById('cfg-tg-bot-token')?.value || '').trim();
-  const clearTelegramBotToken = Boolean(document.getElementById('cfg-tg-clear-token')?.checked ?? false);
-
-  const telegramEvents = {};
-  ['new_booking', 'cancel', 'shift_diff', 'unmatched_tx', 'low_stock', 'waitlist', 'matchmaking', 'review'].forEach(ev => {
-    const el = document.getElementById(`cfg-tg-ev-${ev}`) || document.getElementById(`cfg-tg-ev-${ev.replace(/_/g, '-')}`);
-    telegramEvents[ev] = Boolean(el?.checked);
-  });
-
-  if (refundPartialHours >= refundFullHours) {
-    if (window.SanBongApp?.showToast) {
-      window.SanBongApp.showToast('Mốc sát giờ không hoàn cọc phải nhỏ hơn mốc hoàn 100% cọc!', 'warning', 3500);
-    }
-    return;
-  }
 
   const payload = {
     depositRate,
@@ -8424,42 +8398,148 @@ async function saveAdminSettings(e) {
     shortHoldBeforeHours,
     graceMinutes,
     releaseBufferMinutes,
-    waitlistHoldMinutes,
-    matchmakingEnabled,
-    matchmakingRequireApproval,
-    refundFullHours,
-    refundPartialHours,
-    managerRefundLimitVnd,
-    autoCancelEnabled,
     hold_minutes: holdMinutes,
     short_hold_minutes: shortHoldMinutes,
     short_hold_before_hours: shortHoldBeforeHours,
     grace_minutes: graceMinutes,
     release_buffer_minutes: releaseBufferMinutes,
-    refund_full_hours: refundFullHours,
-    refund_partial_hours: refundPartialHours,
-    auto_cancel_enabled: autoCancelEnabled ? 1 : 0,
     bankName,
     bankCode,
     accountNo,
     accountNumber: accountNo,
-    accountName,
-    hotline,
-    openHours,
-    reminderEnabled,
-    reminderHoursBefore,
-    customerNotifyEnabled,
-    customerNotifyWebhook,
-    bookingConfirmTemplate,
-    reminderTemplate,
-    telegramNotifyEnabled,
-    telegramChatId,
-    telegramEvents,
-    clearTelegramBotToken
+    accountName
   };
 
-  if (!clearTelegramBotToken && rawNewToken && !/^\*+$/.test(rawNewToken)) {
+  const updatedCfg = {
+    depositRate,
+    holdMinutes,
+    shortHoldMinutes,
+    shortHoldBeforeHours,
+    graceMinutes,
+    releaseBufferMinutes
+  };
+
+  const hotlineEl = getEl('cfg-hotline');
+  if (hotlineEl !== null) {
+    payload.hotline = (hotlineEl.value || '0352 313 548').trim();
+    updatedCfg.hotline = payload.hotline;
+  }
+  const openHoursEl = getEl('cfg-open-hours');
+  if (openHoursEl !== null) {
+    payload.openHours = (openHoursEl.value || '05:30 - 22:30 hàng ngày (kể cả Lễ, Tết)').trim();
+    updatedCfg.openHours = payload.openHours;
+  }
+  const mmEnabledEl = getEl('cfg-matchmaking-enabled');
+  if (mmEnabledEl !== null) {
+    payload.matchmakingEnabled = Boolean(mmEnabledEl.checked);
+    updatedCfg.matchmakingEnabled = payload.matchmakingEnabled;
+  }
+  const mmApprovalEl = getEl('cfg-matchmaking-require-approval');
+  if (mmApprovalEl !== null) {
+    payload.matchmakingRequireApproval = Boolean(mmApprovalEl.checked);
+    updatedCfg.matchmakingRequireApproval = payload.matchmakingRequireApproval;
+  }
+
+  const refundFullEl = getEl('cfg-refund-full-hours');
+  const refundPartialEl = getEl('cfg-refund-partial-hours');
+  const effectiveRefundFull = refundFullEl !== null
+    ? Math.max(1, Math.min(168, parseInt(refundFullEl.value || '24', 10) || 24))
+    : Number(prevSettings.refundFullHours ?? 24);
+  const rawPartialVal = refundPartialEl !== null ? parseInt(refundPartialEl.value || '4', 10) : Number(prevSettings.refundPartialHours ?? 4);
+  const effectiveRefundPartial = refundPartialEl !== null
+    ? Math.max(0, Math.min(48, isNaN(rawPartialVal) ? 4 : rawPartialVal))
+    : Number(prevSettings.refundPartialHours ?? 4);
+
+  if ((refundFullEl !== null || refundPartialEl !== null) && effectiveRefundPartial >= effectiveRefundFull) {
+    if (window.SanBongApp?.showToast) {
+      window.SanBongApp.showToast('Mốc sát giờ không hoàn cọc phải nhỏ hơn mốc hoàn 100% cọc!', 'warning', 3500);
+    }
+    return;
+  }
+  if (refundFullEl !== null) {
+    payload.refundFullHours = effectiveRefundFull;
+    payload.refund_full_hours = effectiveRefundFull;
+    updatedCfg.refundFullHours = effectiveRefundFull;
+  }
+  if (refundPartialEl !== null) {
+    payload.refundPartialHours = effectiveRefundPartial;
+    payload.refund_partial_hours = effectiveRefundPartial;
+    updatedCfg.refundPartialHours = effectiveRefundPartial;
+  }
+
+  const managerRefundLimitEl = getEl('cfg-manager-refund-limit');
+  if (managerRefundLimitEl !== null) {
+    const parsedLimit = parseInt(managerRefundLimitEl.value || '500000', 10);
+    payload.managerRefundLimitVnd = Math.max(0, Math.min(100000000, isNaN(parsedLimit) ? 0 : parsedLimit));
+    updatedCfg.managerRefundLimitVnd = payload.managerRefundLimitVnd;
+  }
+  const autoCancelEl = getEl('cfg-auto-cancel-enabled');
+  if (autoCancelEl !== null) {
+    payload.autoCancelEnabled = Boolean(autoCancelEl.checked);
+    payload.auto_cancel_enabled = payload.autoCancelEnabled ? 1 : 0;
+    updatedCfg.autoCancelEnabled = payload.autoCancelEnabled;
+  }
+  const reminderEnabledEl = getEl('cfg-reminder-enabled');
+  if (reminderEnabledEl !== null) {
+    payload.reminderEnabled = Boolean(reminderEnabledEl.checked);
+    updatedCfg.reminderEnabled = payload.reminderEnabled;
+  }
+  const reminderHoursEl = getEl('cfg-reminder-hours-before');
+  if (reminderHoursEl !== null) {
+    payload.reminderHoursBefore = Math.max(1, Math.min(24, parseInt(reminderHoursEl.value || '2', 10) || 2));
+    updatedCfg.reminderHoursBefore = payload.reminderHoursBefore;
+  }
+  const custNotifyEnabledEl = getEl('cfg-customer-notify-enabled');
+  if (custNotifyEnabledEl !== null) {
+    payload.customerNotifyEnabled = Boolean(custNotifyEnabledEl.checked);
+    updatedCfg.customerNotifyEnabled = payload.customerNotifyEnabled;
+  }
+  const custNotifyWebhookEl = getEl('cfg-customer-notify-webhook');
+  if (custNotifyWebhookEl !== null) {
+    payload.customerNotifyWebhook = (custNotifyWebhookEl.value || '').trim();
+    updatedCfg.customerNotifyWebhook = payload.customerNotifyWebhook;
+  }
+  const confirmTemplateEl = getEl('cfg-booking-confirm-template');
+  if (confirmTemplateEl !== null) {
+    payload.bookingConfirmTemplate = (confirmTemplateEl.value || '').trim();
+    updatedCfg.bookingConfirmTemplate = payload.bookingConfirmTemplate;
+  }
+  const reminderTemplateEl = getEl('cfg-reminder-template');
+  if (reminderTemplateEl !== null) {
+    payload.reminderTemplate = (reminderTemplateEl.value || '').trim();
+    updatedCfg.reminderTemplate = payload.reminderTemplate;
+  }
+  const tgNotifyEl = getEl('cfg-tg-notify-enabled');
+  if (tgNotifyEl !== null) {
+    payload.telegramNotifyEnabled = Boolean(tgNotifyEl.checked);
+    updatedCfg.telegramNotifyEnabled = payload.telegramNotifyEnabled;
+  }
+  const tgChatIdEl = getEl('cfg-tg-chat-id');
+  if (tgChatIdEl !== null) {
+    payload.telegramChatId = (tgChatIdEl.value || '').trim();
+    updatedCfg.telegramChatId = payload.telegramChatId;
+  }
+  const clearTgTokenEl = getEl('cfg-tg-clear-token');
+  const clearTelegramBotToken = clearTgTokenEl !== null ? Boolean(clearTgTokenEl.checked) : false;
+  if (clearTgTokenEl !== null) {
+    payload.clearTelegramBotToken = clearTelegramBotToken;
+  }
+  const tgBotTokenEl = getEl('cfg-tg-bot-token');
+  const rawNewToken = tgBotTokenEl !== null ? (tgBotTokenEl.value || '').trim() : '';
+  if (tgBotTokenEl !== null && !clearTelegramBotToken && rawNewToken && !/^\*+$/.test(rawNewToken)) {
     payload.telegramBotToken = rawNewToken;
+  }
+
+  const telegramEvents = {};
+  ['new_booking', 'cancel', 'shift_diff', 'unmatched_tx', 'low_stock', 'matchmaking', 'review'].forEach(ev => {
+    const el = getEl(`cfg-tg-ev-${ev}`) || getEl(`cfg-tg-ev-${ev.replace(/_/g, '-')}`);
+    if (el !== null) {
+      telegramEvents[ev] = Boolean(el.checked);
+    }
+  });
+  if (Object.keys(telegramEvents).length > 0) {
+    payload.telegramEvents = telegramEvents;
+    updatedCfg.telegramEvents = Object.assign({}, prevSettings.telegramEvents || {}, telegramEvents);
   }
 
   const prevBank = window._loadedAdminBankInfo || {};
@@ -8504,32 +8584,13 @@ async function saveAdminSettings(e) {
     return;
   }
 
-  const cfg = {
-    depositRate,
-    hotline,
-    openHours,
-    holdMinutes,
-    shortHoldMinutes,
-    shortHoldBeforeHours,
-    graceMinutes,
-    releaseBufferMinutes,
-    waitlistHoldMinutes,
-    matchmakingEnabled,
-    matchmakingRequireApproval,
-    refundFullHours,
-    refundPartialHours,
-    managerRefundLimitVnd,
-    autoCancelEnabled,
-    reminderEnabled,
-    reminderHoursBefore,
-    customerNotifyEnabled,
-    customerNotifyWebhook,
-    bookingConfirmTemplate,
-    reminderTemplate,
-    telegramNotifyEnabled,
-    telegramChatId,
-    telegramEvents
-  };
+  const cfg = Object.assign({}, prevSettings, updatedCfg, {
+    telegramEvents: Object.assign({}, prevSettings.telegramEvents || {}, updatedCfg.telegramEvents || {})
+  });
+  delete cfg.telegramBotToken;
+  window._loadedAdminSettings = Object.assign({}, cfg, {
+    telegramEvents: Object.assign({}, cfg.telegramEvents || {})
+  });
   const bank = { bankName, bankCode, accountNo, accountNumber: accountNo, accountName };
   window._loadedAdminBankInfo = {
     bankName,

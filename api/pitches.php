@@ -496,7 +496,6 @@ try {
             'refundFullHours'            => max(1, (int)($settingsMap['refund_full_hours'] ?? 24)),
             'refundPartialHours'         => max(0, (int)($settingsMap['refund_partial_hours'] ?? 4)),
             'autoCancelEnabled'          => ((string)($settingsMap['auto_cancel_enabled'] ?? '1') !== '0'),
-            'waitlistHoldMinutes'        => max(5, min(120, (int)($settingsMap['waitlist_hold_minutes'] ?? 15))),
             'matchmakingEnabled'         => ((string)($settingsMap['matchmaking_enabled'] ?? '1') !== '0'),
             'matchmakingRequireApproval' => false,
             'pricingTable' => [

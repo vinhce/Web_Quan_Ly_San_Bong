@@ -45,7 +45,6 @@ function handle_admin_settings_or_audit(PDO $pdo, string $action, string $method
             $shortHoldBeforeHours = max(1, min(24, (int)($data['shortHoldBeforeHours'] ?? $data['short_hold_before_hours'] ?? ($oldSettings['short_hold_before_hours'] ?? 2))));
             $graceMinutes         = max(1, min(30, (int)($data['graceMinutes'] ?? $data['grace_minutes'] ?? ($oldSettings['grace_minutes'] ?? 5))));
             $releaseBufferMinutes = max(0, min(30, (int)($data['releaseBufferMinutes'] ?? $data['release_buffer_minutes'] ?? ($oldSettings['release_buffer_minutes'] ?? 2))));
-            $waitlistHoldMinutes  = max(5, min(120, (int)($data['waitlistHoldMinutes'] ?? $data['waitlist_hold_minutes'] ?? ($oldSettings['waitlist_hold_minutes'] ?? 15))));
             $refundFullHours     = max(1, min(168, (int)($data['refundFullHours'] ?? $data['refund_full_hours'] ?? ($oldSettings['refund_full_hours'] ?? 24))));
             $refundPartialHours  = max(0, min($refundFullHours, (int)($data['refundPartialHours'] ?? $data['refund_partial_hours'] ?? ($oldSettings['refund_partial_hours'] ?? 4))));
             $managerRefundLimitVnd = (array_key_exists('managerRefundLimitVnd', $data) || array_key_exists('manager_refund_limit_vnd', $data))
@@ -111,7 +110,7 @@ function handle_admin_settings_or_audit(PDO $pdo, string $action, string $method
             }
 
             $tgEventsInput = is_array($data['telegramEvents'] ?? null) ? $data['telegramEvents'] : [];
-            $tgEventKeys = ['new_booking', 'cancel', 'shift_diff', 'unmatched_tx', 'low_stock', 'waitlist', 'matchmaking', 'review'];
+            $tgEventKeys = ['new_booking', 'cancel', 'shift_diff', 'unmatched_tx', 'low_stock', 'matchmaking', 'review'];
 
             $auditShiftStrong = array_key_exists('auditAnomalyShiftStrongVnd', $data) || array_key_exists('audit_anomaly_shift_strong_vnd', $data)
                 ? max(0, (int)($data['auditAnomalyShiftStrongVnd'] ?? $data['audit_anomaly_shift_strong_vnd']))
@@ -146,7 +145,6 @@ function handle_admin_settings_or_audit(PDO $pdo, string $action, string $method
                 'short_hold_before_hours'          => (string)$shortHoldBeforeHours,
                 'grace_minutes'                    => (string)$graceMinutes,
                 'release_buffer_minutes'           => (string)$releaseBufferMinutes,
-                'waitlist_hold_minutes'            => (string)$waitlistHoldMinutes,
                 'matchmaking_enabled'              => $matchmakingEnabled,
                 'matchmaking_require_approval'     => '0',
                 'refund_full_hours'                => (string)$refundFullHours,

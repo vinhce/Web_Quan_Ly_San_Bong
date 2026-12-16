@@ -665,7 +665,6 @@ const DEFAULT_SYSTEM_CONFIG = {
   hotline: '0352 313 548',
   openHours: '05:30 - 22:30 hàng ngày (kể cả Lễ, Tết)',
   holdMinutes: 15,
-  waitlistHoldMinutes: 15,
   refundFullHours: 24,
   refundPartialHours: 4,
   autoCancelEnabled: true,
