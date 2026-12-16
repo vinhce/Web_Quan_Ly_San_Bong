@@ -127,7 +127,7 @@
           <div>
             <label for="reg-password" class="block text-xs sm:text-sm font-bold text-[#475569] uppercase tracking-wider mb-1.5">Mật khẩu *</label>
             <div class="relative">
-              <input type="password" id="reg-password" autocomplete="new-password" placeholder="Tối thiểu 6 ký tự" class="input-field h-11 sm:h-12 pl-4 pr-11 text-sm md:text-base">
+              <input type="password" id="reg-password" autocomplete="new-password" minlength="8" placeholder="Tối thiểu 8 ký tự (gồm chữ và số)" class="input-field h-11 sm:h-12 pl-4 pr-11 text-sm md:text-base">
               <button type="button" onclick="togglePasswordVisibility('reg-password', this)" class="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] hover:text-[#0F172A] hover:bg-slate-100 transition-colors" aria-label="Hiện mật khẩu" title="Hiện/ẩn mật khẩu">
                 <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
               </button>
