@@ -204,7 +204,7 @@ $pdo->exec("DELETE FROM bookings WHERE code IN ('TEST_QA_UNPAID', 'TEST_QA_PAID'
 
 $pitchRow = $pdo->query("SELECT id FROM pitches LIMIT 1")->fetch(PDO::FETCH_ASSOC);
 $testPitchId = $pitchRow ? $pitchRow['id'] : 'P11-A';
-$todayYmd = date('Y-m-d');
+$todayYmd = '2099-06-15'; // Ngày test cô lập để tránh trùng UNIQUE active_slot_key với đơn thật hôm nay
 
 // Tạo 1 đơn chưa thanh toán đủ: total_price = 500.000đ, paid_amount = 150.000đ (còn thiếu 350.000đ)
 $insUnpaid = $pdo->prepare("
