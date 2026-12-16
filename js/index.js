@@ -356,7 +356,12 @@
     if (!grid || !app) return;
     const esc = (s) => (app.escapeHTML ? app.escapeHTML(s) : String(s ?? ''));
     const allPitches = Array.isArray(pitches) ? pitches : [];
-    const visibleCount = allPitches.filter(p => p.status !== 'Ẩn').length;
+    const isTest = (p) => (
+      app?.isTestPitch
+        ? app.isTestPitch(p)
+        : (/\[\s*TEST\s*\]/i.test(String(p?.name || '')) || /(?:^|[-_])(?:QAV\d*|TEST\d*)(?:$|[-_])/i.test(String(p?.id || '')))
+    );
+    const visibleCount = allPitches.filter(p => p.status !== 'Ẩn' && !isTest(p)).length;
     if (visibleCount > 0) {
       const heroPitchEl = document.getElementById('hero-stat-pitches');
       const allLblEl = document.getElementById('home-all-pitches-label');
@@ -371,7 +376,7 @@
         ? window.SanBongApp.isTruthyFlag(val)
         : (val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true'))
     );
-    const featuredPitches = allPitches.filter(p => p.status !== 'Ẩn' && p.status !== 'Bảo trì' && !isMaintFlag(p.inMaintenance));
+    const featuredPitches = allPitches.filter(p => p.status !== 'Ẩn' && p.status !== 'Bảo trì' && !isMaintFlag(p.inMaintenance) && !isTest(p));
     if (featuredPitches.length === 0) {
       lastFeaturedSignature = 'EMPTY';
       grid._remainingPitches = [];

@@ -49,3 +49,10 @@ function sql_in_placeholders(array $items): string {
     }
     return implode(', ', array_fill(0, $count, '?'));
 }
+
+function is_test_pitch_record(array $pitch): bool {
+    $name = (string)($pitch['name'] ?? '');
+    $id = (string)($pitch['id'] ?? '');
+    return preg_match('/\[\s*TEST\s*\]/iu', $name) === 1
+        || preg_match('/(?:^|[-_])(?:QAV\d*|TEST\d*)(?:$|[-_])/i', $id) === 1;
+}

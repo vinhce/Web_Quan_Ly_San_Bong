@@ -16,6 +16,13 @@
     return val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true');
   }
 
+  function isTestPitch(pitch) {
+    if (!pitch || typeof pitch !== 'object') return false;
+    const name = String(pitch.name || '');
+    const id = String(pitch.id || '');
+    return /\[\s*TEST\s*\]/i.test(name) || /(?:^|[-_])(?:QAV\d*|TEST\d*)(?:$|[-_])/i.test(id);
+  }
+
   function getConflictingPitchIds(pitchId) {
     const clean = String(pitchId || '').trim();
     if (!clean) return [];
@@ -617,6 +624,7 @@
 
   window.SanBongHelpers = {
     isTruthyFlag,
+    isTestPitch,
     getConflictingPitchIds,
     escapeHTML,
     formatVND,

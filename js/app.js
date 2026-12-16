@@ -11,6 +11,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
   window.SanBongApp = Object.assign(window.SanBongApp || {}, {
     isTruthyFlag: helpers.isTruthyFlag || (val => val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true')),
+    isTestPitch: helpers.isTestPitch || (p => Boolean(p && (/[s*TESTs*]/i.test(String(p.name || '')) || /(?:^|[-_])(?:QAVd*|TESTd*)(?:$|[-_])/i.test(String(p.id || ''))))),
     getConflictingPitchIds: helpers.getConflictingPitchIds || (id => (id ? [String(id).trim()] : [])),
     escapeHTML: helpers.escapeHTML || (s => s),
     formatVND: helpers.formatVND || (n => {

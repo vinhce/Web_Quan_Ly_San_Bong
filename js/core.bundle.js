@@ -770,6 +770,13 @@ window.SanBongData = {
     return val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true');
   }
 
+  function isTestPitch(pitch) {
+    if (!pitch || typeof pitch !== 'object') return false;
+    const name = String(pitch.name || '');
+    const id = String(pitch.id || '');
+    return /\[\s*TEST\s*\]/i.test(name) || /(?:^|[-_])(?:QAV\d*|TEST\d*)(?:$|[-_])/i.test(id);
+  }
+
   function getConflictingPitchIds(pitchId) {
     const clean = String(pitchId || '').trim();
     if (!clean) return [];
@@ -1371,6 +1378,7 @@ window.SanBongData = {
 
   window.SanBongHelpers = {
     isTruthyFlag,
+    isTestPitch,
     getConflictingPitchIds,
     escapeHTML,
     formatVND,
@@ -4835,6 +4843,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
   window.SanBongApp = Object.assign(window.SanBongApp || {}, {
     isTruthyFlag: helpers.isTruthyFlag || (val => val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true')),
+    isTestPitch: helpers.isTestPitch || (p => Boolean(p && (/[s*TESTs*]/i.test(String(p.name || '')) || /(?:^|[-_])(?:QAVd*|TESTd*)(?:$|[-_])/i.test(String(p.id || ''))))),
     getConflictingPitchIds: helpers.getConflictingPitchIds || (id => (id ? [String(id).trim()] : [])),
     escapeHTML: helpers.escapeHTML || (s => s),
     formatVND: helpers.formatVND || (n => {

@@ -303,8 +303,9 @@ try {
             ");
             $completedMatchesCount = (int)($cmStmt ? $cmStmt->fetchColumn() : 0);
         } catch (PDOException $cex) {}
+        $publicPitchCount = count(array_filter($pitches, static fn(array $p): bool => !is_test_pitch_record($p)));
         $data['publicStats'] = [
-            'pitchCount'            => count($pitches),
+            'pitchCount'            => $publicPitchCount,
             'completedMatchesCount' => $completedMatchesCount,
             'publishedReviewsCount' => $totalPubReviews,
             'avgRating'             => $totalPubReviews > 0 ? round($weightedRatingSum / $totalPubReviews, 1) : 0

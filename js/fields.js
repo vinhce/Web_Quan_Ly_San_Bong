@@ -125,7 +125,12 @@ function syncFieldsTypeQuery(typeVal) {
 }
 
 function renderPitches() {
-  const visibleBase = currentPitches.filter(p => p.status !== 'Ẩn');
+  const isTest = (p) => (
+    window.SanBongApp?.isTestPitch
+      ? window.SanBongApp.isTestPitch(p)
+      : (/\[\s*TEST\s*\]/i.test(String(p?.name || '')) || /(?:^|[-_])(?:QAV\d*|TEST\d*)(?:$|[-_])/i.test(String(p?.id || '')))
+  );
+  const visibleBase = currentPitches.filter(p => p.status !== 'Ẩn' && !isTest(p));
   const setCountTxt = (id, label) => { const el = document.getElementById(id); if (el) el.textContent = label; };
   setCountTxt('filter-count-all', `Tất cả sân (${visibleBase.length} sân)`);
   setCountTxt('filter-count-5', `Sân 5 người (${visibleBase.filter(p => Number(p.type) === 5).length} sân)`);
