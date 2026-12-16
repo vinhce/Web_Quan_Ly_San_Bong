@@ -80,3 +80,30 @@ function close_expired_matchmaking_posts(PDO $pdo, ?int $nowTs = null): int {
 
     return $closedCount;
 }
+
+function sanitize_matchmaking_public_name(string $name): string {
+    $cleaned = preg_replace('/\s*\([a-zA-Z0-9_.-]{3,30}\)\s*/u', ' ', trim($name));
+    $cleaned = preg_replace('/\s{2,}/u', ' ', (string)$cleaned);
+    return trim((string)$cleaned);
+}
+
+function mask_matchmaking_public_note(string $note): string {
+    if ($note === '') {
+        return '';
+    }
+    $masked = preg_replace_callback(
+        '/(?<!\d)(?:\+?84|0)(?:[\s.\-_]*\d){8,10}(?!\d)/u',
+        static function (array $m): string {
+            $digits = preg_replace('/\D+/', '', $m[0]) ?? '';
+            if (strlen($digits) === 11 && str_starts_with($digits, '84')) {
+                $digits = '0' . substr($digits, 2);
+            }
+            if (strlen($digits) < 9 || strlen($digits) > 11) {
+                return $m[0];
+            }
+            return substr($digits, 0, 4) . '***' . substr($digits, -3);
+        },
+        $note
+    );
+    return $masked !== null ? $masked : $note;
+}

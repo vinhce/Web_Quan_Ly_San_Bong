@@ -4,6 +4,13 @@
   const getRel = (p) => (window.SanBongHelpers ? window.SanBongHelpers.getRelativePath(p) : '/' + p);
   const escapeHtml = (s) => (window.SanBongHelpers ? window.SanBongHelpers.escapeHTML(s) : String(s || ''));
   const esc = escapeHtml;
+  const cleanPublicAuthorName = (s) => String(s || '').replace(/\s*\([a-zA-Z0-9_.-]{3,30}\)\s*/g, ' ').replace(/\s{2,}/g, ' ').trim();
+  const maskPublicNotePhones = (s) => String(s || '').replace(/(^|[^\d])((?:\+?84|0)(?:[\s.\-_]*\d){8,10})(?!\d)/g, (_, pre, raw) => {
+    let d = raw.replace(/\D+/g, '');
+    if (d.length === 11 && d.startsWith('84')) d = '0' + d.slice(2);
+    if (d.length < 9 || d.length > 11) return pre + raw;
+    return pre + d.slice(0, 4) + '***' + d.slice(-3);
+  });
 
   const skillLabels = {
     beginner: 'Vui vẻ / Văn phòng',
@@ -157,7 +164,8 @@
       const tierLabelMap = { standard: 'Hội viên', silver: 'Hội viên Bạc', gold: 'Hội viên Vàng', diamond: 'Hội viên Kim cương' };
       const tierKey = String(p.author_tier || '').toLowerCase().trim();
       const tierLabel = tierLabelMap[tierKey] || (p.author_tier ? `Hội viên ${p.author_tier}` : '');
-      const authorHtml = `<div class="text-[11px] text-[#64748B] mb-1">Đăng bởi: <span class="font-semibold text-[#0F172A]">${escapeHtml(p.author_fullname || p.captain_name || p.phone_masked)}</span> ${tierLabel ? '<span class="ml-1 px-1.5 py-0.2 rounded text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">' + escapeHtml(tierLabel) + '</span>' : '<span class="ml-1 text-[10px] text-slate-400">(Hội viên)</span>'}</div>`;
+      const authorDisplay = cleanPublicAuthorName(p.author_fullname || p.captain_name || '') || p.phone_masked;
+      const authorHtml = `<div class="text-[11px] text-[#64748B] mb-1">Đăng bởi: <span class="font-semibold text-[#0F172A]">${escapeHtml(authorDisplay)}</span> ${tierLabel ? '<span class="ml-1 px-1.5 py-0.2 rounded text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">' + escapeHtml(tierLabel) + '</span>' : '<span class="ml-1 text-[10px] text-slate-400">(Hội viên)</span>'}</div>`;
 
       let actionButtons = '';
       if (isMatched) {
@@ -222,10 +230,10 @@
 
             <div class="text-xs text-[#475569] space-y-1">
               <div class="flex items-center justify-between">
-                <span>Đội trưởng: <strong class="text-[#0F172A]">${esc(p.captain_name)}</strong></span>
+                <span>Đội trưởng: <strong class="text-[#0F172A]">${esc(cleanPublicAuthorName(p.captain_name))}</strong></span>
                 <span>Thể lệ: <strong class="text-[#0F172A]">${esc(feeLabels[p.fee_mode] || p.fee_mode)}</strong></span>
               </div>
-              ${p.note ? `<p class="italic text-[#64748B] pt-1">"${esc(p.note)}"</p>` : ''}
+              ${p.note ? `<p class="italic text-[#64748B] pt-1">"${esc(p.phone ? p.note : maskPublicNotePhones(p.note))}"</p>` : ''}
             </div>
           </div>
 

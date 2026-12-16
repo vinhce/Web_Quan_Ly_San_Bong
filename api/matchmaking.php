@@ -82,8 +82,14 @@ if ($method === 'GET') {
             $p['is_mine'] = $isMine;
             $p['phone_masked'] = mask_phone_number($p['phone'] ?? '');
             $canSeePhone = $isMine || in_array($currentUser['role'] ?? '', ['admin', 'manager', 'staff'], true);
+            $p['author_fullname'] = sanitize_matchmaking_public_name((string)($p['author_fullname'] ?? ''));
+            $p['captain_name'] = sanitize_matchmaking_public_name((string)($p['captain_name'] ?? ''));
+            unset($p['user_id']);
             unset($p['author_username'], $p['opponent_phone']);
             if (!$canSeePhone) {
+                if (!empty($p['note'])) {
+                    $p['note'] = mask_matchmaking_public_note((string)$p['note']);
+                }
                 unset($p['phone'], $p['booking_code']);
             }
         }
