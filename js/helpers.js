@@ -17,8 +17,9 @@
   }
 
   function formatVND(amount) {
-    const num = Number(amount) || 0;
-    return num.toLocaleString('vi-VN') + 'đ';
+    const num = Math.round(Number(amount) || 0);
+    const sign = num < 0 ? '-' : '';
+    return sign + Math.abs(num).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.') + 'đ';
   }
 
   function formatDateVN(dateStr) {

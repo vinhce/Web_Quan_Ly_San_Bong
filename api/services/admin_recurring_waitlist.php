@@ -128,9 +128,10 @@ function handle_admin_recurring_waitlist(string $action, string $method, PDO $pd
         $scheduleId = (int)$pdo->lastInsertId();
 
         $genResult = generate_recurring_bookings_window($pdo, $scheduleId, 4, $actor);
+        $pitchLabelLow = function_exists('format_pitch_display_label') ? format_pitch_display_label((string)$pitch['name'], false) : (string)$pitch['name'];
         write_audit_log(
             $pdo, 'RECURRING_CREATE', $scheduleCode, null,
-            "Tạo lịch cố định " . ($isOpenEnded ? 'dài hạn' : "{$weeksCount} tuần") . " sân {$pitch['name']} ({$slot['slot_time']}) cho {$customerName} ({$phone})",
+            "Tạo lịch cố định " . ($isOpenEnded ? 'dài hạn' : "{$weeksCount} tuần") . " {$pitchLabelLow} ({$slot['slot_time']}) cho {$customerName} ({$phone})",
             $actor
         );
 

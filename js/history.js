@@ -619,7 +619,10 @@ function renderHistory() {
     ` : '';
 
     const isMaintAffected = isApiTruthy(b.maintenanceAffected) || isApiTruthy(b.maintenance_affected);
-    const maintReasonText = String(b.maintenanceReason || b.maintenance_reason || 'Sân đang có lịch bảo trì trùng khung giờ').trim();
+    const maintReasonText = String(b.maintenanceReason || b.maintenance_reason || 'Sân đang có lịch bảo trì trùng khung giờ')
+      .trim()
+      .replace(/\bSân\s+Sân\b/gi, 'Sân')
+      .replace(/(\d{1,3}(?:,\d{3})+)(?=\s*đ)/g, (m) => m.replace(/,/g, '.'));
     const maintBannerHtml = (!isTerminal && isMaintAffected)
       ? `<div class="mt-2 p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900 space-y-1">
            <div class="font-bold">⚠️ Sân đang có lịch bảo trì (${esc(maintReasonText)})</div>

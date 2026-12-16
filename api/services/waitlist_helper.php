@@ -67,6 +67,7 @@ function trigger_waitlist_notification(?PDO $pdo, string $pitchId, string $booki
                 send_telegram_notification($wlTg, 'waitlist', $pdo);
             }
             if (function_exists('send_customer_notification')) {
+                $pitchLabel = function_exists('format_pitch_display_label') ? format_pitch_display_label((string)$pitchName, true) : (string)$pitchName;
                 send_customer_notification($pdo, 'waitlist_notify', [
                     'booking_id'    => null,
                     'booking_code'  => $releasedCode,
@@ -76,7 +77,7 @@ function trigger_waitlist_notification(?PDO $pdo, string $pitchId, string $booki
                     'date'          => date('d/m/Y', strtotime($bookingDate)),
                     'slot_time'     => $slotTime,
                     'hold_minutes'  => $holdMins,
-                    'custom_title'  => "Sân {$pitchName} vừa trống slot {$slotTime} ngày " . date('d/m/Y', strtotime($bookingDate)),
+                    'custom_title'  => "{$pitchLabel} vừa trống slot {$slotTime} ngày " . date('d/m/Y', strtotime($bookingDate)),
                     'custom_content'=> "Xin chào {$wlCustomer['customer_name']}, khung giờ {$slotTime} ngày " . date('d/m/Y', strtotime($bookingDate)) . " tại {$pitchName} bạn đăng ký chờ vừa có sân trống. Sân giữ ưu tiên cho bạn trong {$holdMins} phút!"
                 ]);
             }

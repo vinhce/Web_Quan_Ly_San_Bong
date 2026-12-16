@@ -405,15 +405,15 @@ if ($action === 'pending_deposits') {
                     $pdo,
                     'RECONCILE_MANUAL',
                     $booking['code'],
-                    "TX #{$txId} ({$tx['match_status']} - " . number_format((int)$tx['transfer_amount']) . "đ)",
-                    "Gán đơn {$booking['code']} -> {$finalPayStatus} (Đã trả: " . number_format($newPaid) . "đ) | {$resolvedNote}",
+                    "TX #{$txId} ({$tx['match_status']} - " . number_format((int)$tx['transfer_amount'], 0, ',', '.') . "đ)",
+                    "Gán đơn {$booking['code']} -> {$finalPayStatus} (Đã trả: " . number_format($newPaid, 0, ',', '.') . "đ) | {$resolvedNote}",
                     $mgr
                 );
 
                 if (function_exists('send_telegram_notification')) {
                     $tgMsg = "🔗 <b>ĐỐI SOÁT VIETQR THỦ CÔNG</b>\n"
                            . "• Giao dịch: <b>#TX-{$txId}</b> → Đơn <code>" . tg_escape($booking['code']) . "</code>\n"
-                           . "• Số tiền: <b>+" . number_format($txAmt) . " đ</b> (" . tg_escape($finalPayStatus) . ")\n"
+                           . "• Số tiền: <b>+" . number_format($txAmt, 0, ',', '.') . " đ</b> (" . tg_escape($finalPayStatus) . ")\n"
                            . "• Người duyệt: " . tg_escape($mgr['full_name'] ?? $mgr['username'] ?? 'Quản lý');
                     send_telegram_notification($tgMsg, 'payment', $pdo);
                 }
@@ -475,7 +475,7 @@ if ($action === 'pending_deposits') {
                     $pdo,
                     'RECONCILE_RESOLVE',
                     $tx['matched_booking_code'] ?: ($tx['detected_booking_code'] ?: ('TX-' . $txId)),
-                    "TX #{$txId} ({$tx['match_status']} - " . number_format((int)$tx['transfer_amount']) . "đ)",
+                    "TX #{$txId} ({$tx['match_status']} - " . number_format((int)$tx['transfer_amount'], 0, ',', '.') . "đ)",
                     "Đánh dấu {$resStatus} | Ghi chú: {$note}",
                     $mgr
                 );
@@ -613,20 +613,20 @@ if ($action === 'pending_deposits') {
         ");
         $stmt->execute([$expCode, $cat, $catName, $amt, $date, $payer, $mgr['id'], $note]);
 
-        write_audit_log($pdo, 'EXPENSE_ADD', $expCode, null, "Thêm khoản chi: {$catName} (" . number_format($amt) . "đ) ngày {$date} - {$note}", $mgr);
+        write_audit_log($pdo, 'EXPENSE_ADD', $expCode, null, "Thêm khoản chi: {$catName} (" . number_format($amt, 0, ',', '.') . "đ) ngày {$date} - {$note}", $mgr);
 
         if (function_exists('send_telegram_notification')) {
             $tgMsg = "💸 <b>KHOẢN CHI VẬN HÀNH MỚI</b>\n"
                    . "• Mã chi: <code>" . tg_escape($expCode) . "</code>\n"
                    . "• Hạng mục: <b>" . tg_escape($catName) . "</b>\n"
-                   . "• Số tiền chi: <b>-" . number_format($amt) . " đ</b> (Ngày: " . tg_escape($date) . ")\n"
+                   . "• Số tiền chi: <b>-" . number_format($amt, 0, ',', '.') . " đ</b> (Ngày: " . tg_escape($date) . ")\n"
                    . "• Người chi: " . tg_escape($payer) . ($note !== '' ? ("\n• Ghi chú: <i>" . tg_escape($note) . "</i>") : '');
             send_telegram_notification($tgMsg, 'payment', $pdo);
         }
 
         json_response([
             'success'      => true,
-            'message'      => "Đã ghi nhận khoản chi " . number_format($amt) . " đ ({$catName}) thành công!",
+            'message'      => "Đã ghi nhận khoản chi " . number_format($amt, 0, ',', '.') . " đ ({$catName}) thành công!",
             'expense_code' => $expCode
         ], 201);
     }
@@ -674,7 +674,7 @@ if ($action === 'pending_deposits') {
         ");
         $stmt->execute([$cat, $catName, $amt, $date, $payer, $note, $id]);
 
-        write_audit_log($pdo, 'EXPENSE_UPDATE', "EXP-#{$id}", null, "Cập nhật khoản chi #{$id}: {$catName} (" . number_format($amt) . "đ) ngày {$date} - {$note}", $mgr);
+        write_audit_log($pdo, 'EXPENSE_UPDATE', "EXP-#{$id}", null, "Cập nhật khoản chi #{$id}: {$catName} (" . number_format($amt, 0, ',', '.') . "đ) ngày {$date} - {$note}", $mgr);
 
         json_response([
             'success' => true,

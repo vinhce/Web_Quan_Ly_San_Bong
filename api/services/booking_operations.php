@@ -67,7 +67,7 @@ function handle_booking_operation(string $action, ?PDO $pdo, array $data): bool 
                 $tgMsg = "💵 <b>THU CỌC TẠI QUẦY KHI CHECK-IN</b>\n"
                        . "• Mã vé: <code>" . tg_escape($code) . "</code>\n"
                        . "• Khách: <b>" . tg_escape($oldRow['customer_name'] ?? '') . "</b>\n"
-                       . "• Số tiền thu: <b>+" . number_format($depAmt) . " đ</b> (Tiền mặt tại quầy)\n"
+                       . "• Số tiền thu: <b>+" . number_format($depAmt, 0, ',', '.') . " đ</b> (Tiền mặt tại quầy)\n"
                        . "• Trạng thái: <b>" . tg_escape($newPayStatus) . "</b>\n"
                        . "• Nhân viên: " . tg_escape($actor['full_name'] ?? $actor['username'] ?? 'Nhân viên');
                 send_telegram_notification($tgMsg, 'payment', $pdo);
@@ -322,7 +322,7 @@ function handle_booking_operation(string $action, ?PDO $pdo, array $data): bool 
 
             $maskedAcc = function_exists('mask_refund_account_no') ? mask_refund_account_no($payout['account_no']) : '';
             $auditRefundDetail = ($refundAmount > 0)
-                ? (" | Chờ hoàn " . number_format($refundAmount) . "đ qua " . ($payout['bank_name'] ?? 'Tiền mặt') . ($maskedAcc !== '' ? " ({$maskedAcc})" : ''))
+                ? (" | Chờ hoàn " . number_format($refundAmount, 0, ',', '.') . "đ qua " . ($payout['bank_name'] ?? 'Tiền mặt') . ($maskedAcc !== '' ? " ({$maskedAcc})" : ''))
                 : '';
             write_audit_log($pdo, 'EARLY_CANCEL', $booking['code'], $booking['status'], 'Đã hủy (' . $paymentStatus . ')' . $auditRefundDetail, $currentUser);
             $pdo->commit();
@@ -335,7 +335,7 @@ function handle_booking_operation(string $action, ?PDO $pdo, array $data): bool 
                        . "• Mã vé: <code>" . tg_escape($booking['code'] ?? $code) . "</code>\n"
                        . "• Khách: <b>" . tg_escape($booking['customer_name'] ?? '') . "</b> (" . tg_escape($booking['phone'] ?? '') . ")\n"
                        . "• Sân: <b>" . tg_escape($booking['pitch_name'] ?? $booking['pitch_id'] ?? '') . "</b> ngày <b>" . date('d/m/Y', strtotime((string)($booking['booking_date'] ?? date('Y-m-d')))) . "</b> (" . tg_escape($booking['slot_time'] ?? '') . ")\n"
-                       . "• Kết quả: <b>" . tg_escape($paymentStatus) . "</b> | Hoàn: " . number_format((int)$refundAmount) . " đ\n"
+                       . "• Kết quả: <b>" . tg_escape($paymentStatus) . "</b> | Hoàn: " . number_format((int)$refundAmount, 0, ',', '.') . " đ\n"
                        . $tgRefundLine
                        . "• Lý do: <i>" . tg_escape($reason !== '' ? $reason : 'Khách tự hủy trên hệ thống') . "</i>";
                 send_telegram_notification($tgMsg, 'cancel', $pdo);

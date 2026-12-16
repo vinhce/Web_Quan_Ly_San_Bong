@@ -451,7 +451,8 @@ function handle_admin_maintenance_vouchers(string $action, string $method, PDO $
         $autoCancelled = $maintResult['autoCancelledCodes'] ?? [];
 
         write_audit_log($pdo, 'MAINTENANCE_ADD', $pitchId, null, "Lịch bảo trì #{$id} ({$pitchName}) {$startDate}..{$endDate}: {$reason}", $mgr);
-        $msg = "Đã lưu lịch bảo trì sân {$pitchName}!";
+        $pitchLabelLow = function_exists('format_pitch_display_label') ? format_pitch_display_label((string)$pitchName, false) : (string)$pitchName;
+        $msg = "Đã lưu lịch bảo trì {$pitchLabelLow}!";
         if (count($autoCancelled) > 0) {
             $msg .= " Đã tự động hủy " . count($autoCancelled) . " đơn giữ chỗ chưa cọc.";
         }

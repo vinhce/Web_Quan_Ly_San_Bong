@@ -253,7 +253,7 @@ function cron_run_auto_ops(PDO $pdo, array $actor): array {
                     $tgMsg = "⚠️ <b>CA QUÁ NGÀY CHƯA TẤT TOÁN</b>\n"
                            . "• Mã đơn: <code>" . tg_escape($pRow['code']) . "</code>\n"
                            . "• Ngày đá: <b>" . tg_escape($pRow['booking_date']) . "</b> ({$pRow['slot_time']})\n"
-                           . "• Còn thiếu: <b>" . number_format($shortfall) . " đ</b>\n"
+                           . "• Còn thiếu: <b>" . number_format($shortfall, 0, ',', '.') . " đ</b>\n"
                            . "• Trạng thái: <i>Đã đá - chưa tất toán</i>";
                     send_telegram_notification($tgMsg, 'new_booking', $pdo);
                 }

@@ -771,8 +771,9 @@ window.SanBongData = {
   }
 
   function formatVND(amount) {
-    const num = Number(amount) || 0;
-    return num.toLocaleString('vi-VN') + 'đ';
+    const num = Math.round(Number(amount) || 0);
+    const sign = num < 0 ? '-' : '';
+    return sign + Math.abs(num).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.') + 'đ';
   }
 
   function formatDateVN(dateStr) {
@@ -4702,7 +4703,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   window.SanBongApp = Object.assign(window.SanBongApp || {}, {
     isTruthyFlag: helpers.isTruthyFlag || (val => val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true')),
     escapeHTML: helpers.escapeHTML || (s => s),
-    formatVND: helpers.formatVND || (n => Number(n).toLocaleString('vi-VN') + 'đ'),
+    formatVND: helpers.formatVND || (n => {
+      const num = Math.round(Number(n) || 0);
+      const sign = num < 0 ? '-' : '';
+      return sign + Math.abs(num).toString().replace(/B(?=(d{3})+(?!d))/g, '.') + 'đ';
+    }),
     formatDateVN: helpers.formatDateVN || (d => d),
     getLocalTodayISO: helpers.getLocalTodayISO || (() => {
       const d = new Date();

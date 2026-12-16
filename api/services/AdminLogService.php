@@ -273,7 +273,7 @@ class AdminLogService
         } elseif ($targetType === 'booking' || $bookingId !== '') {
             $targetNoun = 'đơn ' . ($bookingId ?: $targetDisplay);
         } elseif ($targetType === 'pitch') {
-            $targetNoun = 'sân ' . $targetDisplay;
+            $targetNoun = preg_match('/^sân\b/iu', $targetDisplay) ? $targetDisplay : ('sân ' . $targetDisplay);
         } elseif ($targetType === 'service') {
             $targetNoun = 'dịch vụ ' . $targetDisplay;
         } elseif ($targetType === 'voucher') {

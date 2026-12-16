@@ -712,7 +712,7 @@ function handle_create_booking(?PDO $pdo, array $data): void {
                . "• Khách: <b>" . tg_escape($customerName) . "</b> (" . tg_escape($phone) . ")\n"
                . "• Sân: <b>" . tg_escape($pitch['name']) . "</b>\n"
                . "• Ngày đá: <b>" . date('d/m/Y', strtotime($date)) . "</b> (" . tg_escape($slot['slot_time']) . ")\n"
-               . "• Tổng tiền: <b>" . number_format($totalPrice) . " đ</b> (Cọc: " . number_format($depositAmount) . " đ)\n"
+               . "• Tổng tiền: <b>" . number_format($totalPrice, 0, ',', '.') . " đ</b> (Cọc: " . number_format($depositAmount, 0, ',', '.') . " đ)\n"
                . "• Hình thức: <i>" . tg_escape($paymentMethod) . "</i>";
         send_telegram_notification($tgMsg, 'new_booking', $pdo);
 

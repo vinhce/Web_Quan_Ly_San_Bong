@@ -680,7 +680,7 @@ function handle_admin_finance_reports(string $action, string $method, PDO $pdo, 
                 'EXPORT_REPORTS',
                 null,
                 null,
-                "Xuất báo cáo doanh thu (" . strtoupper($format) . ") kỳ {$safeFrom}..{$safeTo} — Ghi nhận: " . number_format($core['recognizedRevenue']) . "đ, Đã thu: " . number_format($core['collectedRevenue']) . "đ",
+                "Xuất báo cáo doanh thu (" . strtoupper($format) . ") kỳ {$safeFrom}..{$safeTo} — Ghi nhận: " . number_format($core['recognizedRevenue'], 0, ',', '.') . "đ, Đã thu: " . number_format($core['collectedRevenue'], 0, ',', '.') . "đ",
                 $mgr
             );
         }

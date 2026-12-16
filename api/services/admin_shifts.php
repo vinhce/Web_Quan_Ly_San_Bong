@@ -931,10 +931,10 @@ function handle_admin_shifts(PDO $pdo, string $method, array $data, array $actor
                 if (abs($discrepancy) > 0.0001 && function_exists('send_telegram_notification')) {
                     $tgMsg = "🚨 <b>CẢNH BÁO CHÊNH LỆCH TIỀN MẶT CA TRỰC</b>\n"
                            . "• Ca trực: <b>SHIFT-{$shiftId}</b> (NV: " . tg_escape($shift['staff_name'] ?? '') . ")\n"
-                           . "• Hệ thống tính: <b>" . number_format((int)$shift['cash_total']) . " đ</b>\n"
-                           . "• Tiền đầu ca: <b>" . number_format((int)$shift['initial_cash']) . " đ</b>\n"
-                           . "• Thực nhận: <b>" . number_format((int)round($actualCash)) . " đ</b>\n"
-                           . "• Chênh lệch: <b>" . ($discrepancy > 0 ? '+' : '') . number_format((int)round($discrepancy)) . " đ</b>\n"
+                           . "• Hệ thống tính: <b>" . number_format((int)$shift['cash_total'], 0, ',', '.') . " đ</b>\n"
+                           . "• Tiền đầu ca: <b>" . number_format((int)$shift['initial_cash'], 0, ',', '.') . " đ</b>\n"
+                           . "• Thực nhận: <b>" . number_format((int)round($actualCash), 0, ',', '.') . " đ</b>\n"
+                           . "• Chênh lệch: <b>" . ($discrepancy > 0 ? '+' : '') . number_format((int)round($discrepancy), 0, ',', '.') . " đ</b>\n"
                            . "• Quản lý duyệt: " . tg_escape($mgr['full_name'] ?? $mgr['username'] ?? 'Quản lý');
                     send_telegram_notification($tgMsg, 'shift_diff', $pdo);
                 }

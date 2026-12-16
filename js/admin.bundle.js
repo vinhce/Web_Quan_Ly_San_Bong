@@ -2893,7 +2893,11 @@ function renderBankTransactions(list, pendingCount = 0, pagination = null) {
     const rawMatchedCode = String(tx.matched_booking_code || tx.detected_booking_code || tx.booking_code || tx.detected_code || '').trim();
     const detectedCode = escapeSearchHTML(rawMatchedCode);
     const origCode = escapeSearchHTML(String(tx.original_booking_code || '').trim());
-    const reasonNote = String(tx.resolved_note || tx.mismatch_reason || tx.note || '').trim();
+  const rawReasonNote = String(tx.resolved_note || tx.mismatch_reason || tx.note || '').trim();
+    const reasonNote = rawReasonNote
+      .replace(/\bSân\s+Sân\b/gi, 'Sân')
+      .replace(/(\d{1,3}(?:,\d{3})+)(?=\s*đ)/g, (m) => m.replace(/,/g, '.'));
+    const isMaintRefundTx = /bảo trì[\s\S]*hoàn\s*(?:cọc\s*)?100%|Chờ hoàn 100% do bảo trì/i.test(reasonNote);
 
     const amountIn = Number(tx.transfer_amount ?? tx.amount_in ?? tx.amountIn ?? tx.transferAmount ?? tx.amount ?? 0);
     const expectedAmt = Number(tx.expected_amount ?? tx.expectedAmount ?? 0);
@@ -2920,6 +2924,8 @@ function renderBankTransactions(list, pendingCount = 0, pagination = null) {
       statusBadge = '<span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold whitespace-nowrap">✓ Đã xử lý</span>';
     } else if (matchSt === 'ignored' || rawStatus === 'ignored') {
       statusBadge = '<span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 text-[11px] font-bold whitespace-nowrap">⊘ Đã bỏ qua</span>';
+    } else if (isMaintRefundTx) {
+      statusBadge = '<span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold whitespace-nowrap">⚠️ Chờ hoàn 100% do bảo trì</span>';
     } else if (matchSt === 'underpaid' || (expectedAmt > 0 && diffAmt < 0)) {
       statusBadge = '<span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold whitespace-nowrap">⚠️ Thiếu tiền</span>';
     } else if (matchSt === 'overpaid' || (expectedAmt > 0 && diffAmt > 0)) {
@@ -2929,7 +2935,9 @@ function renderBankTransactions(list, pendingCount = 0, pagination = null) {
     }
 
     let diffText = '';
-    if (expectedAmt > 0) {
+    if (isMaintRefundTx) {
+      diffText = '<span class="text-amber-700 text-[11px] block font-bold">Chờ hoàn 100% do bảo trì</span>';
+    } else if (expectedAmt > 0) {
       if (diffAmt === 0) {
         diffText = '<span class="text-emerald-600 text-[11px] block font-semibold">Khớp 100%</span>';
       } else if (diffAmt < 0) {

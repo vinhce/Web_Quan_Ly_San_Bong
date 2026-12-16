@@ -282,7 +282,7 @@ try {
                     $tgMsg = "💰 <b>TIỀN VỀ TÀI KHOẢN (VIETQR TỰ ĐỘNG)</b>\n"
                            . "• Đơn: <code>" . tg_escape($freshBooking['code']) . "</code>\n"
                            . "• Khách: <b>" . tg_escape($booking['customer_name'] ?? '') . "</b>\n"
-                           . "• Số tiền: <b>+" . number_format($notifyTxAmount) . " đ</b>\n"
+                           . "• Số tiền: <b>+" . number_format($notifyTxAmount, 0, ',', '.') . " đ</b>\n"
                            . "• Nội dung: <i>" . tg_escape($notifyTxContent) . "</i>\n"
                            . "• Trạng thái: <b>" . tg_escape($newPaymentStatus) . "</b>";
                     send_telegram_notification($tgMsg, 'payment', $pdo);

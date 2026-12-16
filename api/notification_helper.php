@@ -698,7 +698,7 @@ function check_and_remind_overdue_pending_refunds(?PDO $pdo, bool $dryRun = fals
             $tgMsg = "⏰ <b>NHẮC ĐƠN CHỜ HOÀN CỌC QUÁ 24H</b>\n"
                    . "• Mã đơn: <code>" . tg_escape($it['code']) . "</code>\n"
                    . "• Khách: <b>" . tg_escape($it['customerName']) . "</b> (" . tg_escape($it['phone']) . ")\n"
-                   . "• Số tiền hoàn: <b>" . number_format($it['refundAmount']) . " đ</b>\n"
+                   . "• Số tiền hoàn: <b>" . number_format($it['refundAmount'], 0, ',', '.') . " đ</b>\n"
                    . "• Kênh nhận: " . tg_escape($it['refundBankName']) . $accPart . "\n"
                    . "• Đã chờ: <b>" . $it['hoursWaiting'] . " giờ</b> — Vui lòng duyệt và chuyển khoản sớm!";
             send_telegram_notification($tgMsg, 'cancel', $pdo);
@@ -711,7 +711,7 @@ function check_and_remind_overdue_pending_refunds(?PDO $pdo, bool $dryRun = fals
                 'telegram',
                 'remind_pending_refund',
                 'Nhắc hoàn cọc quá 24h',
-                "Đơn {$it['code']} chờ hoàn " . number_format($it['refundAmount']) . "đ đã quá {$it['hoursWaiting']}h",
+                "Đơn {$it['code']} chờ hoàn " . number_format($it['refundAmount'], 0, ',', '.') . "đ đã quá {$it['hoursWaiting']}h",
                 'sent',
                 'Cron auto_remind_bookings'
             );

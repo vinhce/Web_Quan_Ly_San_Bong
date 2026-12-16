@@ -438,7 +438,7 @@ try {
 
         if ($maintDetail !== null) {
             $newTotalPaid = $alreadyPaid + $transferAmount;
-            $maintReason = (string)($maintDetail['reason'] ?? 'Sân đang bảo trì');
+            $maintReason = preg_replace('/^(?:Sân\s+)+/iu', 'Sân ', trim((string)($maintDetail['reason'] ?? 'Sân đang bảo trì'))) ?? 'Sân đang bảo trì';
             $hasMaintCols = db_table_has_column($pdo, 'bookings', 'maintenance_affected');
             $hasRefundCols = function_exists('refund_has_columns') && refund_has_columns($pdo);
             $updMaintSql = "
@@ -471,8 +471,8 @@ try {
             $matchStatus    = 'unmatched';
             $matchedCode    = null;
             $expectedAmount = $targetDep;
-            $discrepancy    = $transferAmount;
-            $mismatchReason = "Sân đang bảo trì ({$maintReason}) – Không xác nhận đơn, chuyển Chờ hoàn cọc 100%";
+            $discrepancy    = ($targetDep > 0) ? ($transferAmount - $targetDep) : 0;
+            $mismatchReason = "Chờ hoàn 100% do bảo trì ({$maintReason})";
             $auditAction    = 'WEBHOOK_MAINTENANCE_REFUND';
             $newAuditVal    = "Nhận " . number_format($transferAmount, 0, ',', '.') . "đ cho đơn #{$bCode} khi sân bảo trì -> Chờ hoàn cọc 100%";
         } elseif ($isExpiredHold) {
@@ -586,7 +586,7 @@ try {
                 $mismatchReason = null;
                 $resolvedAt     = date('Y-m-d H:i:s');
                 $auditAction    = 'WEBHOOK_MATCH';
-                $newAuditVal    = "Khớp đủ phần còn lại " . number_format($transferAmount) . "đ (Đã thanh toán 100%)";
+                $newAuditVal    = "Khớp đủ phần còn lại " . number_format($transferAmount, 0, ',', '.') . "đ (Đã thanh toán 100%)";
                 award_booking_loyalty_points($pdo, $booking);
             } elseif ($expectedRem > 0 && $transferAmount < $expectedRem) {
                 $updB = $pdo->prepare("UPDATE bookings SET paid_amount = ?, transfer_paid_amount = COALESCE(transfer_paid_amount, 0) + ?, remaining_amount = GREATEST(0, total_price - ?) WHERE id = ?");
@@ -595,7 +595,7 @@ try {
                 $matchStatus    = 'underpaid';
                 $matchedCode    = $bCode;
                 $discrepancy    = $transferAmount - $expectedRem;
-                $mismatchReason = "Chuyển thiếu phần tiền còn lại (Nhận " . number_format($transferAmount) . "đ / Cần " . number_format($expectedRem) . "đ)";
+                $mismatchReason = "Chuyển thiếu phần tiền còn lại (Nhận " . number_format($transferAmount, 0, ',', '.') . "đ / Cần " . number_format($expectedRem, 0, ',', '.') . "đ)";
                 $auditAction    = 'WEBHOOK_UNDERPAID';
                 $newAuditVal    = $mismatchReason;
             } elseif ($expectedRem === 0) {
@@ -605,7 +605,7 @@ try {
                 $matchStatus    = 'overpaid';
                 $matchedCode    = $bCode;
                 $discrepancy    = $transferAmount;
-                $mismatchReason = 'Đơn đã thu đủ trước đó, phát sinh tiền thừa (' . number_format($transferAmount) . 'đ)';
+                $mismatchReason = 'Đơn đã thu đủ trước đó, phát sinh tiền thừa (' . number_format($transferAmount, 0, ',', '.') . 'đ)';
                 $auditAction    = 'WEBHOOK_OVERPAID';
                 $newAuditVal    = $mismatchReason;
             } else {
@@ -616,7 +616,7 @@ try {
                 $matchStatus    = 'overpaid';
                 $matchedCode    = $bCode;
                 $discrepancy    = $transferAmount - $expectedRem;
-                $mismatchReason = "Chuyển thừa " . number_format($transferAmount - $expectedRem) . "đ so với phần còn lại";
+                $mismatchReason = "Chuyển thừa " . number_format($transferAmount - $expectedRem, 0, ',', '.') . "đ so với phần còn lại";
                 $auditAction    = 'WEBHOOK_OVERPAID';
                 $newAuditVal    = $mismatchReason;
             }
@@ -630,7 +630,7 @@ try {
             $matchedCode    = $bCode;
             $expectedAmount = 0;
             $discrepancy    = $transferAmount;
-            $mismatchReason = 'Đơn đã thu đủ trước đó, phát sinh tiền thừa (' . number_format($transferAmount) . 'đ)';
+            $mismatchReason = 'Đơn đã thu đủ trước đó, phát sinh tiền thừa (' . number_format($transferAmount, 0, ',', '.') . 'đ)';
             $auditAction    = 'WEBHOOK_OVERPAID';
             $newAuditVal    = $mismatchReason;
         }
@@ -717,7 +717,7 @@ try {
     if ($matchStatus === 'matched') {
         $tgMsg = "💰 <b>TIỀN VỀ TÀI KHOẢN (VIETQR KHỚP ĐƠN){$tgSandboxTag}</b>\n"
                . "• Đơn: <code>{$escCode}</code>\n"
-               . "• Số tiền: <b>+" . number_format($transferAmount) . " đ</b>\n"
+               . "• Số tiền: <b>+" . number_format($transferAmount, 0, ',', '.') . " đ</b>\n"
                . "• Nội dung: <i>{$escContent}</i>\n"
                . "• Trạng thái: <b>{$escStatus}</b>";
         send_telegram_notification($tgMsg, 'new_booking', $pdo);
@@ -740,18 +740,18 @@ try {
     } elseif ($matchStatus === 'overpaid') {
         $tgMsg = "⚠️ <b>VIETQR CHUYỂN THỪA TIỀN{$tgSandboxTag}</b>\n"
                . "• Đơn: <code>{$escCode}</code>\n"
-               . "• Số tiền: <b>+" . number_format($transferAmount) . " đ</b>\n"
+               . "• Số tiền: <b>+" . number_format($transferAmount, 0, ',', '.') . " đ</b>\n"
                . "• Ghi chú: <i>" . $escReason . "</i>";
         send_telegram_notification($tgMsg, 'unmatched_tx', $pdo);
     } elseif ($matchStatus === 'underpaid') {
         $tgMsg = "⚠️ <b>VIETQR CHUYỂN THIẾU TIỀN{$tgSandboxTag}</b>\n"
                . "• Đơn: <code>{$escCode}</code>\n"
-               . "• Đã nhận: <b>+" . number_format($transferAmount) . " đ</b> (Còn thiếu: " . number_format(abs($discrepancy)) . " đ)\n"
+               . "• Đã nhận: <b>+" . number_format($transferAmount, 0, ',', '.') . " đ</b> (Còn thiếu: " . number_format(abs($discrepancy), 0, ',', '.') . " đ)\n"
                . "• Nội dung: <i>{$escContent}</i>";
         send_telegram_notification($tgMsg, 'unmatched_tx', $pdo);
     } else {
         $tgMsg = "🚨 <b>GIAO DỊCH VIETQR CHƯA KHỚP ĐƠN{$tgSandboxTag}</b>\n"
-               . "• Số tiền: <b>+" . number_format($transferAmount) . " đ</b>\n"
+               . "• Số tiền: <b>+" . number_format($transferAmount, 0, ',', '.') . " đ</b>\n"
                . "• Nội dung CK: <i>{$escContent}</i>\n"
                . "• Lý do: <i>" . tg_escape($mismatchReason ?: 'Không xác định') . "</i>";
         send_telegram_notification($tgMsg, 'unmatched_tx', $pdo);

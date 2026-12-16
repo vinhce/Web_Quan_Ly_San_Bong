@@ -3,6 +3,18 @@
 
 require_once __DIR__ . '/pitch_links.php';
 
+function format_pitch_display_label(string $nameOrId, bool $capitalize = true): string {
+    $clean = trim(preg_replace('/\s+/', ' ', $nameOrId) ?? '');
+    $clean = preg_replace('/^(?:Sân\s+)+/iu', 'Sân ', $clean) ?? $clean;
+    if ($clean === '') {
+        return $capitalize ? 'Sân bóng' : 'sân bóng';
+    }
+    if (preg_match('/^Sân\b/iu', $clean)) {
+        return $capitalize ? ('Sân' . mb_substr($clean, 3, null, 'UTF-8')) : ('sân' . mb_substr($clean, 3, null, 'UTF-8'));
+    }
+    return ($capitalize ? 'Sân ' : 'sân ') . $clean;
+}
+
 function parse_time_to_minutes(string $hhmm): ?int {
     if (!preg_match('/^(\d{1,2}):(\d{2})$/', trim($hhmm), $m)) {
         return null;
@@ -137,7 +149,7 @@ function get_pitch_maintenance_detail(PDO $pdo, string $pitchId, string $date, s
                 'end_date'   => $date,
                 'start_time' => '05:30',
                 'end_time'   => '23:00',
-                'reason'     => 'Sân ' . ($maintPitch['name'] ?? $maintPitch['id']) . ' đang ở trạng thái Bảo trì',
+                'reason'     => format_pitch_display_label((string)($maintPitch['name'] ?? $maintPitch['id']), true) . ' đang ở trạng thái Bảo trì',
                 'status'     => 'in_progress'
             ];
         }

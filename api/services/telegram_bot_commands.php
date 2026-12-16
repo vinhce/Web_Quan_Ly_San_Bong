@@ -237,7 +237,7 @@ function tg_bot_cmd_user_show(PDO $pdo): string {
             ? strtoupper($role)
             : ($tierLabel[$u['customer_tier'] ?? 'standard'] ?? 'Thường');
         $lock = (($u['status'] ?? 'active') === 'locked') ? ' 🔒' : '';
-        $pts = number_format((int)($u['points'] ?? 0));
+        $pts = number_format((int)($u['points'] ?? 0), 0, ',', '.');
         $bCnt = (int)($u['booking_count'] ?? 0);
         $lines[] = ($idx + 1) . ". <b>{$name}</b> ({$phone}) — {$badge}{$lock} | {$pts}đ | {$bCnt} đơn";
     }

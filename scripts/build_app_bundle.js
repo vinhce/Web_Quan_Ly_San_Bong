@@ -15,7 +15,11 @@ const orchestrator = `(function () {
   window.SanBongApp = Object.assign(window.SanBongApp || {}, {
     isTruthyFlag: helpers.isTruthyFlag || (val => val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true')),
     escapeHTML: helpers.escapeHTML || (s => s),
-    formatVND: helpers.formatVND || (n => Number(n).toLocaleString('vi-VN') + 'đ'),
+    formatVND: helpers.formatVND || (n => {
+      const num = Math.round(Number(n) || 0);
+      const sign = num < 0 ? '-' : '';
+      return sign + Math.abs(num).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.') + 'đ';
+    }),
     formatDateVN: helpers.formatDateVN || (d => d),
     getLocalTodayISO: helpers.getLocalTodayISO || (() => {
       const d = new Date();
