@@ -1340,10 +1340,10 @@ select.input-field.sm\:text-sm{font-size: 14px;}
 .sb-detail-pitch-hero{aspect-ratio: 15 / 8;}
 @media (min-width: 1024px){.sb-detail-pitch-hero{aspect-ratio: auto;min-height: 380px;}
 }
-.hidden,
 .btn-base.hidden,
 .btn-sm.hidden,
-.input-field.hidden{display: none !important;}
+.input-field.hidden,
+[hidden]{display: none !important;}
 .sb-mobile-bottom-nav{padding-bottom: env(safe-area-inset-bottom, 0px);}
 @media (max-width: 639.98px){body.has-mobile-bottom-nav{padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));}
 .sb-search-card.ui-card{background: #0F172A;border-color: #334155;color: #FFFFFF;}

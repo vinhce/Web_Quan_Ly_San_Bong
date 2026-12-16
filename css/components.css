@@ -564,10 +564,10 @@ select.input-field.text-xs {
   }
 }
 
-.hidden,
 .btn-base.hidden,
 .btn-sm.hidden,
-.input-field.hidden {
+.input-field.hidden,
+[hidden] {
   display: none !important;
 }
 
