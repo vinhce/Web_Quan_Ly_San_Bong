@@ -37,14 +37,48 @@
     const defaultSearchDate = app?.getDefaultBookingDateISO
       ? app.getDefaultBookingDateISO(db?.getTimeSlots?.())
       : today;
+    const syncSearchTimeOptions = () => {
+      const timeSel = document.getElementById('search-time');
+      if (!timeSel) return;
+      const slots = db?.getTimeSlots ? db.getTimeSlots() : [];
+      const curDate = (searchDateInput?.value || defaultSearchDate || today);
+      const prevVal = timeSel.value || 'all';
+      const slotOpts = slots.map(s => {
+        const isPast = app?.isSlotPast ? app.isSlotPast(s, curDate) : false;
+        return `<option value="${escapeHTML(s.id)}" ${isPast ? 'disabled' : ''}>${escapeHTML(s.time)}${isPast ? ' (Đã qua)' : ''}</option>`;
+      }).join('');
+      timeSel.innerHTML = `
+        <option value="all">Tất cả (05:30 - 22:30)</option>
+        ${slotOpts}
+        <option value="morning">Buổi sáng (05:30 - 11:30)</option>
+        <option value="afternoon">Buổi chiều (14:30 - 16:30)</option>
+        <option value="peak">Khung chiều tối (16:30 - 20:30)</option>
+        <option value="evening">Tối muộn (20:30 - 22:30)</option>
+      `;
+      if (prevVal && Array.from(timeSel.options || []).some(o => o.value === prevVal && !o.disabled)) {
+        timeSel.value = prevVal;
+      } else {
+        timeSel.value = 'all';
+      }
+    };
+
     if (searchDateInput) {
       searchDateInput.min = today;
       if (!searchDateInput.value) {
         searchDateInput.value = defaultSearchDate;
       }
       updateSearchDateText(searchDateInput.value);
-      searchDateInput.addEventListener('change', (e) => updateSearchDateText(e.target.value));
-      searchDateInput.addEventListener('input', (e) => updateSearchDateText(e.target.value));
+      syncSearchTimeOptions();
+      searchDateInput.addEventListener('change', (e) => {
+        updateSearchDateText(e.target.value);
+        syncSearchTimeOptions();
+      });
+      searchDateInput.addEventListener('input', (e) => {
+        updateSearchDateText(e.target.value);
+        syncSearchTimeOptions();
+      });
+    } else {
+      syncSearchTimeOptions();
     }
 
     const weatherBadge = document.getElementById('hero-weather-badge');
@@ -236,6 +270,7 @@
 
     renderVouchersAndPricing();
     loadHomeReviews();
+    loadHomeUpcomingBooking();
 
     if (!window._homeDataSyncedBound) {
       window._homeDataSyncedBound = true;
@@ -246,6 +281,8 @@
           renderFeaturedGrid(grid, syncedPitches);
         }
       });
+      window.addEventListener('sb-auth-synced', () => loadHomeUpcomingBooking());
+      window.addEventListener('sb-auth-unauthenticated', () => loadHomeUpcomingBooking());
     }
 
     const searchForm = document.getElementById('hero-search-form');
@@ -255,8 +292,94 @@
         const d = document.getElementById('search-date')?.value || '';
         const t = document.getElementById('search-type')?.value || 'all';
         const tm = document.getElementById('search-time')?.value || 'all';
+        if (/^S\d+$/i.test(tm)) {
+          const qp = [`date=${encodeURIComponent(d)}`, `slotId=${encodeURIComponent(tm)}`];
+          if (t !== 'all') qp.push(`type=${encodeURIComponent(t)}`);
+          window.location.href = `/booking?${qp.join('&')}`;
+          return;
+        }
         window.location.href = `/fields?date=${encodeURIComponent(d)}&type=${encodeURIComponent(t)}&time=${encodeURIComponent(tm)}`;
       });
+    }
+  }
+
+  async function loadHomeUpcomingBooking() {
+    const section = document.getElementById('home-upcoming-booking-section');
+    const card = document.getElementById('home-upcoming-booking-card');
+    const app = window.SanBongApp;
+    const db = window.SanBongDB || app?.SanBongDB;
+    if (!section || !card || !app) return;
+
+    const hideSection = () => {
+      section.classList.add('hidden');
+      card.innerHTML = '';
+    };
+
+    try {
+      if (app.authReady) await app.authReady;
+    } catch (e) {}
+
+    const user = db?.getUser ? db.getUser() : null;
+    if (!user || user.role === 'guest' || (app.isTruthyFlag && app.isTruthyFlag(user.is_guest))) {
+      hideSection();
+      return;
+    }
+
+    try {
+      const apiUrl = app.getRelativePath ? app.getRelativePath('api/bookings.php') : '/api/bookings.php';
+      const res = await fetch(apiUrl, { credentials: 'same-origin', cache: 'no-store' });
+      if (!res.ok) { hideSection(); return; }
+      const json = await res.json().catch(() => null);
+      const list = Array.isArray(json?.data) ? json.data : [];
+      const todayISO = app.getLocalTodayISO ? app.getLocalTodayISO() : new Date().toISOString().split('T')[0];
+      const activeStatuses = ['đã xác nhận', 'confirmed', 'chờ thanh toán', 'chờ duyệt cọc', 'giữ chỗ', 'pending', 'đang đá', 'playing'];
+      const upcoming = list
+        .filter(b => {
+          const stLow = String(b.status || '').trim().toLowerCase();
+          const bDate = String(b.date || b.booking_date || '').slice(0, 10);
+          return activeStatuses.includes(stLow) && (!bDate || bDate >= todayISO);
+        })
+        .sort((a, b) => String(a.date || a.booking_date || '').localeCompare(String(b.date || b.booking_date || '')));
+
+      if (upcoming.length === 0) {
+        hideSection();
+        return;
+      }
+
+      const b = upcoming[0];
+      const esc = (s) => (app.escapeHTML ? app.escapeHTML(s) : String(s ?? ''));
+      const bCode = String(b.code || '').trim();
+      const pitchName = String(b.pitchName || b.pitch_name || b.pitchId || 'Sân bóng');
+      const rawDate = String(b.date || b.booking_date || '').slice(0, 10);
+      const dateVN = app.formatDateVN ? app.formatDateVN(rawDate) : rawDate.split('-').reverse().join('/');
+      const slotTime = String(b.slotTime || b.slot_time || '');
+      const stRaw = String(b.status || 'Đã xác nhận');
+      const payRaw = String(b.paymentStatus || b.payment_status || '');
+      const isPaidLabel = payRaw.includes('Đã cọc') || payRaw.includes('Đã thanh toán');
+      const isUnpaid = !isPaidLabel && (['giữ chỗ', 'chờ thanh toán', 'chờ duyệt cọc', 'pending'].includes(stRaw.toLowerCase()) || payRaw.includes('Chờ') || Number(b.paidAmount ?? b.paid_amount ?? 0) <= 0);
+      const chipCls = isUnpaid ? 'bg-[#FEF3C7] text-[#B45309]' : 'bg-[#DCFCE7] text-[#15803D]';
+      const chipText = isUnpaid ? 'Chờ thanh toán' : 'Đã xác nhận';
+      const ctaHref = isUnpaid
+        ? (app.getRelativePath ? app.getRelativePath(`checkout?code=${encodeURIComponent(bCode)}`) : `/checkout?code=${encodeURIComponent(bCode)}`)
+        : (app.getRelativePath ? app.getRelativePath(`success?code=${encodeURIComponent(bCode)}`) : `/success?code=${encodeURIComponent(bCode)}`);
+      const ctaLabel = isUnpaid ? 'Thanh toán cọc' : 'Xem mã QR';
+
+      card.innerHTML = `
+        <div class="ui-card p-4 border-[#E2E8F0] space-y-3">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="font-heading font-extrabold text-sm text-[#0F172A] truncate">${esc(pitchName)}</div>
+              <div class="text-xs text-[#475569] mt-0.5">${esc(dateVN)} · ${esc(slotTime)}</div>
+            </div>
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap shrink-0 ${chipCls}">${esc(chipText)}</span>
+          </div>
+          <a href="${esc(ctaHref)}" class="w-full min-h-[44px] rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] hover:bg-[#ECFDF3] text-[#0F172A] hover:text-[#15803D] font-bold text-xs flex items-center justify-center gap-1.5 transition-colors">
+            <span>${esc(ctaLabel)}</span>
+          </a>
+        </div>`;
+      section.classList.remove('hidden');
+    } catch (e) {
+      hideSection();
     }
   }
 
@@ -402,10 +525,10 @@
         ? `<span class="text-[11px] font-bold text-[#0F172A] flex items-center gap-1"><span class="text-[#B45309]" aria-hidden="true">★</span> ${Number(p.rating || 5).toFixed(1)} (${Number(p.reviewCount)})</span>`
         : '';
       return `
-      <div class="ui-card overflow-hidden flex flex-col hover:shadow-lg transition-all border-[#E2E8F0] w-[85vw] sm:w-[calc(50%-12px)] lg:w-[calc(33.333%-16px)] shrink-0 snap-start">
+      <div class="ui-card overflow-hidden flex flex-col hover:shadow-lg transition-all border-[#E2E8F0] w-[calc(50%-6px)] min-w-[168px] sm:w-[calc(50%-12px)] lg:w-[calc(33.333%-16px)] shrink-0 snap-start">
         <!-- Pitch Graphic -->
         <button type="button" class="relative w-full text-left cursor-pointer block border-0 p-0 bg-transparent" data-pitch-id="${safeId}" onclick="openPitchDetail(this.getAttribute('data-pitch-id'))" aria-label="Xem chi tiết sân ${esc(p.name)}" title="Bấm xem chi tiết sân ${esc(p.name)}">
-          ${app.renderPitchSVG(p.variant || 'standard', 'h-48')}
+          ${app.renderPitchSVG(p.variant || 'standard', 'h-28 sm:h-48')}
           <div class="absolute top-3 left-3 flex gap-1.5">
             <span class="px-3 py-1 rounded-full text-xs font-bold bg-white text-[#0F172A] shadow-sm">${esc(p.typeName)}</span>
           </div>

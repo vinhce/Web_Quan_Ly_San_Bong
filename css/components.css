@@ -579,4 +579,9 @@ select.input-field.text-xs {
   body.has-mobile-bottom-nav {
     padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
   }
+  .sb-search-card.ui-card {
+    background: #0F172A;
+    border-color: #334155;
+    color: #FFFFFF;
+  }
 }

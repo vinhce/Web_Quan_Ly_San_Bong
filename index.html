@@ -173,6 +173,7 @@
     #vouchers-list{min-height:176px}
     #home-reviews-grid{min-height:128px}
     #app-footer{min-height:320px;margin-top:auto;width:100%;background:#0F172A}
+    @media(max-width:639.98px){.sb-search-card.ui-card{background:#0F172A;border-color:#334155;color:#fff}}
     @media(min-width:640px){.sb-nav-bar{padding:0 1rem;gap:.75rem}.sb-nav-brand-icon{width:2.5rem;height:2.5rem}.sb-nav-brand-title{font-size:19px}.sb-nav-brand-sub{display:block}.sb-nav-login{min-height:0;height:2.25rem;padding:0 1rem}.sb-nav-reg{display:flex}.sb-hero-h1{font-size:2.25rem;line-height:1.25}.sb-hero-desc{font-size:1.125rem;line-height:1.625}.sb-search-card{padding:1.25rem;margin-bottom:0}.sb-search-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}.sm\:pb-0{padding-bottom:0}.sm\:gap-10{gap:2.5rem}.sm\:text-sm{font-size:.875rem;line-height:1.25rem}.sm\:text-xl{font-size:1.25rem;line-height:1.75rem}.sm\:text-3xl{font-size:1.875rem;line-height:2.25rem}}
     @media(min-width:768px){.sb-hero-inner,.md\:px-8{padding-left:2rem;padding-right:2rem}}
     @media(min-width:1024px){.sb-nav-bar{padding:0 1.5rem}.sb-nav-links{display:flex}.sb-nav-burger{display:none}.sb-hero{padding:5rem 0}.sb-hero-h1{font-size:3rem;line-height:1.25}.sb-search-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.lg\:mb-10{margin-bottom:2.5rem}}
@@ -247,14 +248,15 @@
         </p>
       </div>
 
-      <div class="sb-search-card ui-card p-4 sm:p-5 shadow-2xl bg-white text-[#0F172A] border-slate-200 mb-6 sm:mb-0">
-        <form id="hero-search-form" class="sb-search-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 items-end">
-          <div>
-            <label for="search-date" class="block text-xs font-bold text-[#475569] uppercase tracking-wider mb-1.5">Ngày thi đấu</label>
-            <input type="date" id="search-date" class="w-full h-11 px-3 rounded-lg border border-[#E2E8F0] font-medium text-sm focus:outline-none focus:border-[#16A34A]">
+      <div class="sb-search-card ui-card p-4 sm:p-5 shadow-2xl bg-[#0F172A] sm:bg-white text-white sm:text-[#0F172A] border-slate-700 sm:border-slate-200 rounded-2xl mb-4 sm:mb-0">
+        <h2 class="sm:hidden font-heading font-extrabold text-base text-white mb-3">Đặt sân nhanh trong 30 giây</h2>
+        <form id="hero-search-form" class="sb-search-grid grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 items-end">
+          <div class="col-span-2 sm:col-span-1">
+            <label for="search-date" class="block text-xs font-bold text-slate-300 sm:text-[#475569] uppercase tracking-wider mb-1.5">Ngày thi đấu</label>
+            <input type="date" id="search-date" class="w-full h-11 px-3 rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A] font-medium text-sm focus:outline-none focus:border-[#16A34A]">
           </div>
           <div>
-            <label for="search-type" class="block text-xs font-bold text-[#475569] uppercase tracking-wider mb-1.5">Loại sân</label>
+            <label for="search-type" class="block text-xs font-bold text-slate-300 sm:text-[#475569] uppercase tracking-wider mb-1.5">Loại sân</label>
             <div class="relative">
               <select id="search-type" class="appearance-none bg-white w-full h-11 pl-3 pr-9 rounded-lg border border-[#E2E8F0] font-medium text-sm leading-[42px] text-[#0F172A] whitespace-nowrap truncate focus:outline-none focus:border-[#16A34A] focus:ring-2 focus:ring-[#16A34A]/15 cursor-pointer">
                 <option value="all">Tất cả (Sân 5, 7, 11)</option>
@@ -265,7 +267,7 @@
             </div>
           </div>
           <div>
-            <label for="search-time" class="block text-xs font-bold text-[#475569] uppercase tracking-wider mb-1.5">Khung giờ ưa thích</label>
+            <label for="search-time" class="block text-xs font-bold text-slate-300 sm:text-[#475569] uppercase tracking-wider mb-1.5">Khung giờ</label>
             <div class="relative">
               <select id="search-time" class="appearance-none bg-white w-full h-11 pl-3 pr-9 rounded-lg border border-[#E2E8F0] font-medium text-sm leading-[42px] text-[#0F172A] whitespace-nowrap truncate focus:outline-none focus:border-[#16A34A] focus:ring-2 focus:ring-[#16A34A]/15 cursor-pointer">
                 <option value="all">Tất cả (05:30 - 22:30)</option>
@@ -276,10 +278,11 @@
               </select>
             </div>
           </div>
-          <div class="pb-2 sm:pb-0">
-            <button type="submit" id="hero-submit-btn" class="w-full h-11 rounded-lg bg-[#15803D] hover:bg-[#166534] text-white font-heading font-bold text-sm flex items-center justify-center gap-2 shadow-md transition-all">
+          <div class="col-span-2 sm:col-span-1 pb-1 sm:pb-0">
+            <button type="submit" id="hero-submit-btn" class="w-full h-11 rounded-lg bg-[#16A34A] hover:bg-[#15803D] text-white font-heading font-bold text-sm flex items-center justify-center gap-2 shadow-md transition-all">
               <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-              <span>Tìm sân trống ngay</span>
+              <span class="sm:hidden">Tìm sân trống</span>
+              <span class="hidden sm:inline">Tìm sân trống ngay</span>
             </button>
           </div>
         </form>
@@ -340,6 +343,14 @@
           <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m9 18 6-6-6-6"/></svg>
         </button>
       </div>
+    </section>
+
+    <section id="home-upcoming-booking-section" class="hidden sm:hidden space-y-2.5">
+      <div class="flex items-center justify-between">
+        <h2 class="font-heading font-extrabold text-xs uppercase tracking-wider text-[#475569]">LỊCH SẮP TỚI</h2>
+        <a href="history" class="text-xs font-bold text-[#15803D] hover:underline">Xem tất cả →</a>
+      </div>
+      <div id="home-upcoming-booking-card"></div>
     </section>
 
     <section class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">

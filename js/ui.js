@@ -102,7 +102,10 @@ function handleLogout() {
 
       authSectionHtml = `
       <div class="flex items-center gap-2 sm:gap-3 shrink-0">
-        <div id="notif-bell-wrap" class="relative shrink-0">
+        <a id="mobile-header-avatar" href="${getRelativePath('history')}" aria-label="Tài khoản ${escapeHTML(user.name)}" class="sm:hidden w-11 h-11 rounded-full bg-[#DCFCE7] border border-[#BBF7D0] text-[#15803D] font-heading font-extrabold text-xs flex items-center justify-center shrink-0">
+          ${escapeHTML(user.avatar || 'VIP')}
+        </a>
+        <div id="notif-bell-wrap" class="hidden sm:block relative shrink-0">
           <button type="button" id="notif-bell-btn" aria-label="Thông báo" aria-haspopup="true" aria-expanded="false" onclick="window.SanBongUI && window.SanBongUI.toggleNotificationsDropdown(event)" class="w-11 h-11 sm:w-10 sm:h-10 rounded-full border border-[#E2E8F0] flex items-center justify-center relative text-[#475569] hover:bg-[#ECFDF3] hover:text-[#15803D] hover:border-[#86EFAC] transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#16A34A]">
             ${Icons.bell}
             <span id="notif-unread-dot" class="hidden absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white"></span>
@@ -125,7 +128,7 @@ function handleLogout() {
           </div>
         </div>
 
-        <div id="user-menu-container" class="relative group shrink-0">
+        <div id="user-menu-container" class="hidden sm:block relative group shrink-0">
           <button type="button" id="user-menu-btn" aria-haspopup="menu" aria-expanded="false" class="min-h-[44px] flex items-center gap-1.5 sm:gap-2 pl-1.5 py-1 pr-2 sm:pr-3 rounded-full hover:bg-[#F1F5F9] transition-colors border border-transparent hover:border-[#E2E8F0] text-left whitespace-nowrap">
             <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#DCFCE7] text-[#16A34A] font-heading font-bold text-xs sm:text-sm flex items-center justify-center shrink-0">
               ${escapeHTML(user.avatar || 'VIP')}
@@ -172,7 +175,10 @@ function handleLogout() {
     } else {
       authSectionHtml = `
       <div class="flex items-center gap-1.5 sm:gap-2 shrink-0 whitespace-nowrap">
-        <a href="${getRelativePath('login')}" class="min-h-[44px] sm:min-h-0 sm:h-9 px-3 sm:px-4 rounded-lg flex items-center justify-center text-xs font-bold text-[#15803D] border border-[#15803D] hover:bg-[#ECFDF3] hover:text-[#166534] transition-all whitespace-nowrap">
+        <a id="mobile-header-avatar" href="${getRelativePath('login')}" aria-label="Đăng nhập tài khoản" class="sm:hidden w-11 h-11 rounded-full bg-[#F1F5F9] border border-[#E2E8F0] text-[#334155] flex items-center justify-center shrink-0 hover:bg-[#ECFDF3] hover:text-[#15803D]">
+          <svg aria-hidden="true" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM12 14a7 7 0 0 0-7 7h14a7 7 0 0 0-7-7z"/></svg>
+        </a>
+        <a href="${getRelativePath('login')}" class="hidden sm:flex h-9 px-4 rounded-lg items-center justify-center text-xs font-bold text-[#15803D] border border-[#15803D] hover:bg-[#ECFDF3] hover:text-[#166534] transition-all whitespace-nowrap">
           Đăng nhập
         </a>
         <a href="${getRelativePath('login')}?tab=register" class="hidden sm:flex h-9 px-4 rounded-lg items-center justify-center text-xs font-bold bg-[#15803D] text-white hover:bg-[#166534] shadow-sm transition-all whitespace-nowrap">

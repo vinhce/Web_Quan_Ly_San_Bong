@@ -154,6 +154,7 @@ select.input-field.sm\:text-sm{font-size: 14px;}
 .input-field.hidden{display: none !important;}
 .sb-mobile-bottom-nav{padding-bottom: env(safe-area-inset-bottom, 0px);}
 @media (max-width: 639.98px){body.has-mobile-bottom-nav{padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));}
+.sb-search-card.ui-card{background: #0F172A;border-color: #334155;color: #FFFFFF;}
 }
 
 .slot-chip{transition: all 0.15s ease;cursor: pointer;user-select: none;}
