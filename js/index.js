@@ -49,19 +49,32 @@
 
     const weatherBadge = document.getElementById('hero-weather-badge');
     if (weatherBadge) {
+      const hideWeatherBadge = () => {
+        weatherBadge.hidden = true;
+        weatherBadge.classList.add('hidden');
+      };
+      const showWeatherBadge = () => {
+        weatherBadge.hidden = false;
+        weatherBadge.classList.remove('hidden');
+      };
       if (app?.SanBongAPI?.fetchWeather) {
         app.SanBongAPI.fetchWeather()
           .then(weather => {
+            if (!weather || typeof weather.temperature !== 'number' || !Number.isFinite(weather.temperature)) {
+              hideWeatherBadge();
+              return;
+            }
+            showWeatherBadge();
             weatherBadge.innerHTML = `
-              <span>${weather.icon}</span>
-              <span>Mỹ Đình: <b>${weather.temperature}°C</b> · ${weather.condition}</span>
+              <span>${escapeHTML(weather.icon || '🌤️')}</span>
+              <span>Mỹ Đình: <b>${Math.round(weather.temperature)}°C</b> · ${escapeHTML(weather.condition || '')}</span>
             `;
           })
           .catch(() => {
-            weatherBadge.innerHTML = '<span>☀️</span><span>Mỹ Đình: 26°C · Sân khô ráo</span>';
+            hideWeatherBadge();
           });
       } else {
-        weatherBadge.innerHTML = '<span>☀️</span><span>Mỹ Đình: 26°C · Sân khô ráo</span>';
+        hideWeatherBadge();
       }
     }
 

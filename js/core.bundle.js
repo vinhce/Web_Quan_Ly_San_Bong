@@ -5151,12 +5151,19 @@ window.SanBongApp.SanBongAPI = {
   },
 
   async fetchWeather() {
+    const timeoutMs = Number(this._weatherTimeoutMs) > 0 ? Number(this._weatherTimeoutMs) : 5000;
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => { try { controller.abort(); } catch (e) {} }, timeoutMs) : null;
     try {
       const weatherUrl = 'https://api.open-meteo.com/v1/forecast?latitude=21.0285&longitude=105.7684&current_weather=true';
-      const response = await fetch(weatherUrl);
+      const fetchOpts = controller ? { signal: controller.signal } : {};
+      const response = await fetch(weatherUrl, fetchOpts);
       if (!response.ok) throw new Error('Không thể tải thời tiết');
       const data = await response.json();
-      const current = data.current_weather;
+      const current = data && data.current_weather;
+      if (!current || typeof current.temperature !== 'number' || !Number.isFinite(current.temperature)) {
+        throw new Error('Dữ liệu thời tiết không hợp lệ');
+      }
 
       let conditionText = 'Trời đẹp, khô ráo';
       let icon = '☀️';
@@ -5179,13 +5186,10 @@ window.SanBongApp.SanBongAPI = {
         time: current.time
       };
     } catch (err) {
-      console.warn('Fetch thời tiết thất bại, dùng giá trị mặc định:', err.message);
-      return {
-        temperature: 26,
-        windSpeed: 2.5,
-        condition: 'Trời khô ráo, lý tưởng thi đấu',
-        icon: '🌤️'
-      };
+      console.warn('Fetch thời tiết thất bại:', err.message);
+      return null;
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   },
 
