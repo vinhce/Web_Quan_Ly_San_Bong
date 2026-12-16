@@ -2869,7 +2869,9 @@ function renderBankTransactions(list, pendingCount = 0, pagination = null) {
 
   if (!tbody) return;
 
+  const pagEl = document.getElementById('bank-tx-pagination');
   if (!Array.isArray(list) || list.length === 0) {
+    if (pagEl) pagEl.innerHTML = '';
     tbody.innerHTML = `
       <tr>
         <td colspan="5" class="py-10 px-4 text-center text-[#64748B]">
@@ -3003,6 +3005,21 @@ function renderBankTransactions(list, pendingCount = 0, pagination = null) {
       </tr>
     `;
   }).join('');
+
+  if (pagEl && pagination) {
+    const p = Math.max(1, Number(pagination.page || 1));
+    const tp = Math.max(1, Number(pagination.totalPages || 1));
+    const total = Math.max(0, Number(pagination.total ?? list.length));
+    pagEl.innerHTML = `
+      <span>Tổng <b>${total}</b> giao dịch · Trang ${p}/${tp}</span>
+      <div class="flex items-center gap-1.5">
+        <button type="button" ${p <= 1 ? 'disabled' : ''} onclick="loadBankTransactions(null, ${p - 1})" class="px-2.5 py-1 rounded border border-slate-200 bg-white disabled:opacity-40 cursor-pointer">← Trước</button>
+        <button type="button" ${p >= tp ? 'disabled' : ''} onclick="loadBankTransactions(null, ${p + 1})" class="px-2.5 py-1 rounded border border-slate-200 bg-white disabled:opacity-40 cursor-pointer">Sau →</button>
+      </div>
+    `;
+  } else if (pagEl) {
+    pagEl.innerHTML = '';
+  }
 }
 
 function openReconcileAssignModal(txId) {
@@ -3030,7 +3047,7 @@ function openReconcileAssignModal(txId) {
           <span class="font-bold text-[#0F172A]">Giao dịch #${escapeSearchHTML(String(tx.id))}</span>
           <span class="font-extrabold text-[#16A34A]">+${window.SanBongApp.formatVND(amountIn)}</span>
         </div>
-        <div class="text-[11px] text-slate-500">Ref: <b>${escapeSearchHTML(tx.reference_code || tx.code || '---')}</b> · ${escapeSearchHTML(tx.transaction_time || tx.created_at || '')}</div>
+        <div class="text-[11px] text-slate-500">Ref: <b>${escapeSearchHTML(tx.reference_code || tx.code || '---')}</b> · ${escapeSearchHTML(formatBankDateTimeVN(tx.transaction_time || tx.transaction_date || tx.created_at || ''))}</div>
         <div class="text-[11px] font-mono bg-white p-1.5 rounded border border-slate-200 break-words mt-1">${escapeSearchHTML(tx.content || tx.description || '---')}</div>
       `;
     }
@@ -3289,7 +3306,7 @@ async function renderPendingRefunds(filter = null) {
         </td>
         <td class="py-3 px-3">
           <div class="font-mono font-bold text-[#0F172A]">#${safeCode}</div>
-          <div class="text-[11px] text-[#64748B]">${escapeSearchHTML(item.pitchName || '')} · ${escapeSearchHTML(item.bookingDate || '')}</div>
+          <div class="text-[11px] text-[#64748B]">${escapeSearchHTML(item.pitchName || '')} · ${escapeSearchHTML(formatBankDateTimeVN(item.bookingDate || ''))}</div>
         </td>
         <td class="py-3 px-3">
           <div class="font-semibold text-[#0F172A]">${escapeSearchHTML(item.customerName || '')}</div>

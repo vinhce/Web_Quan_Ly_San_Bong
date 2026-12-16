@@ -29,7 +29,6 @@
               </tbody>
             </table>
           </div>
-          <div id="bank-tx-pagination" class="flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B]"></div>
         </div>
 
         <!-- KHỐI 2: ĐỐI SOÁT WEBHOOK NGÂN HÀNG & HÀNG CHỜ GIAO DỊCH CHƯA KHỚP -->
@@ -180,7 +179,6 @@
               </tbody>
             </table>
           </div>
-          <div id="bank-tx-pagination" class="flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B]"></div>
         </div>
 
         <!-- Modal Xem STK, VietQR & Xác nhận Đã hoàn cọc (Manager / Admin) -->
