@@ -132,6 +132,7 @@ function teardownV7ReviewTests(PDO $pdo, ?array $settingsSnapshot): void {
             }
         }
         $pdo->exec("DELETE FROM audit_logs WHERE new_value LIKE '%[TEST] Bảo dưỡng đèn trụ B%'");
+        $pdo->prepare("DELETE FROM users WHERE username = 'test_v7_admin_tmp'")->execute();
     } catch (\Throwable $cleanupEx) {
         echo "TEARDOWN WARN: " . $cleanupEx->getMessage() . "\n";
     }
@@ -290,8 +291,15 @@ recordResult(
 // Snapshot 7 keys in settings before test #11
 $settingsSnapshot = snapshotV7Settings($pdo, $trackedSettingKeys);
 
-// 11. Admin POST settings succeeds
-$res10 = callAdminApi($adminSession, 'settings', 'POST', [
+// 11. Admin POST settings succeeds (với confirm_password khi đổi STK nhận cọc)
+$v7AdminPw = 'TestV7Admin#123';
+$pdo->prepare("DELETE FROM users WHERE username = 'test_v7_admin_tmp'")->execute();
+$pdo->prepare("INSERT INTO users (username, email, phone, full_name, password_hash, role, status) VALUES ('test_v7_admin_tmp', 'test_v7_admin_tmp@sanbongpro.vn', '0399007701', 'TEST V7 Admin', ?, 'admin', 'active')")
+    ->execute([password_hash($v7AdminPw, PASSWORD_DEFAULT)]);
+$v7TempAdminId = (int)$pdo->lastInsertId();
+$v7TempAdminSession = ['user_id' => $v7TempAdminId, 'username' => 'test_v7_admin_tmp', 'role' => 'admin'];
+
+$res10MissingPw = callAdminApi($v7TempAdminSession, 'settings', 'POST', [
     'bankName'   => 'Vietcombank',
     'bankCode'   => 'VCB',
     'accountNo'  => '0123456789',
@@ -300,9 +308,19 @@ $res10 = callAdminApi($adminSession, 'settings', 'POST', [
     'hotline'    => '0352 313 548',
     'openHours'  => '05:30 - 22:30 hàng ngày (kể cả Lễ, Tết)'
 ]);
+$res10 = callAdminApi($v7TempAdminSession, 'settings', 'POST', [
+    'bankName'         => 'Vietcombank',
+    'bankCode'         => 'VCB',
+    'accountNo'        => '0123456789',
+    'accountName'      => 'CONG TY CP SAN BONG PRO',
+    'depositRate'      => 30,
+    'hotline'          => '0352 313 548',
+    'openHours'        => '05:30 - 22:30 hàng ngày (kể cả Lễ, Tết)',
+    'confirm_password' => $v7AdminPw
+]);
 recordResult(
     '11. Admin can modify settings (POST 200)',
-    isset($res10['success']) && $res10['success'] === true,
+    isset($res10MissingPw['success']) && $res10MissingPw['success'] === false && isset($res10['success']) && $res10['success'] === true,
     $res10['message'] ?? 'Message: ' . json_encode($res10)
 );
 

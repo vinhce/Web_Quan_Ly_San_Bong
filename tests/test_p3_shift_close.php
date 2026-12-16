@@ -33,10 +33,16 @@ echo "=== TEST NGƯỜI 3 — TAB 8: CHỐT CA / GIAO CA ===\n";
 
 p3s_cleanup($pdo);
 
+$isLocalDb = in_array(strtolower((string)(getenv('DB_HOST') ?: ($_ENV['DB_HOST'] ?? '127.0.0.1'))), ['127.0.0.1', 'localhost'], true);
+$savedOpenShiftIds = [];
 $realOpen = (int)$pdo->query("SELECT COUNT(*) FROM shifts WHERE status = 'open'")->fetchColumn();
 if ($realOpen > 0) {
-    echo "SKIP: Đang có ca trực thật đang mở, bỏ qua để không ảnh hưởng dữ liệu vận hành.\n";
-    exit(0);
+    if (!$isLocalDb) {
+        echo "SKIP: Đang có ca trực thật đang mở, bỏ qua để không ảnh hưởng dữ liệu vận hành.\n";
+        exit(0);
+    }
+    $savedOpenShiftIds = $pdo->query("SELECT id FROM shifts WHERE status = 'open'")->fetchAll(PDO::FETCH_COLUMN);
+    $pdo->exec("UPDATE shifts SET status = 'confirmed' WHERE status = 'open'");
 }
 
 try {
@@ -100,6 +106,12 @@ try {
     $GLOBALS['p3_total']++;
 } finally {
     p3s_cleanup($pdo);
+    if (!empty($savedOpenShiftIds)) {
+        $restoreShiftStmt = $pdo->prepare("UPDATE shifts SET status = 'open' WHERE id = ?");
+        foreach ($savedOpenShiftIds as $sid) {
+            $restoreShiftStmt->execute([(int)$sid]);
+        }
+    }
 }
 
 p3_summary_and_exit();

@@ -121,12 +121,18 @@ if (!$managerRow) {
     $managerRow = ['id' => $createdTempManagerId, 'username' => 'test_v8_mgr_tmp'];
 }
 
+$v8AdminPw = 'TestV8Admin#123';
+$pdo->prepare("DELETE FROM users WHERE username = 'test_v8_admin_tmp'")->execute();
+$pdo->prepare("INSERT INTO users (username, email, phone, full_name, password_hash, role, status) VALUES ('test_v8_admin_tmp', 'test_v8_admin_tmp@sanbongpro.vn', '0399008802', 'TEST V8 Admin', ?, 'admin', 'active')")
+    ->execute([password_hash($v8AdminPw, PASSWORD_DEFAULT)]);
+$createdTempAdminId = (int)$pdo->lastInsertId();
+
 $settingsSnapshot = [];
 foreach ($pdo->query("SELECT setting_key, setting_value FROM settings")->fetchAll(PDO::FETCH_ASSOC) as $sRow) {
     $settingsSnapshot[$sRow['setting_key']] = $sRow['setting_value'];
 }
 
-$adminSession   = ['user_id' => (int)($adminRow['id'] ?? 1), 'username' => (string)($adminRow['username'] ?? 'admin'), 'role' => 'admin'];
+$adminSession   = ['user_id' => $createdTempAdminId, 'username' => 'test_v8_admin_tmp', 'role' => 'admin'];
 $managerSession = ['user_id' => (int)$managerRow['id'], 'username' => (string)$managerRow['username'], 'role' => 'manager'];
 $staffSession   = ['user_id' => (int)($staffRow['id'] ?? 4), 'username' => (string)($staffRow['username'] ?? 'nhanvien'), 'role' => 'staff'];
 
@@ -200,13 +206,14 @@ recordResult(
 
 // 2.6 Admin allowed to update settings (200)
 $res9 = callAdminSecApi($adminSession, 'settings', 'POST', [
-    'bankName'   => 'Vietcombank',
-    'bankCode'   => 'VCB',
-    'accountNo'  => '0123456789',
-    'accountName'=> 'CONG TY CP SAN BONG PRO',
-    'depositRate'=> 30,
-    'hotline'    => '0352 313 548',
-    'openHours'  => '05:30 - 23:00'
+    'bankName'         => 'Vietcombank',
+    'bankCode'         => 'VCB',
+    'accountNo'        => '0123456789',
+    'accountName'      => 'CONG TY CP SAN BONG PRO',
+    'depositRate'      => 30,
+    'hotline'          => '0352 313 548',
+    'openHours'        => '05:30 - 23:00',
+    'confirm_password' => $v8AdminPw
 ]);
 recordResult(
     '9. Admin allowed to update settings (200)',
@@ -235,6 +242,9 @@ recordResult(
 } finally {
     if ($createdTempManagerId > 0) {
         $pdo->prepare("DELETE FROM users WHERE id = ?")->execute([$createdTempManagerId]);
+    }
+    if (!empty($createdTempAdminId)) {
+        $pdo->prepare("DELETE FROM users WHERE id = ?")->execute([$createdTempAdminId]);
     }
     $restoreStmt = $pdo->prepare("UPDATE settings SET setting_value = ? WHERE setting_key = ?");
     foreach ($settingsSnapshot as $k => $v) {

@@ -17,7 +17,7 @@ function runTest(): void {
         'nav-pitches'       => '4. Quản lý sân',
         'nav-pricing'       => '5. Bảng giá & Voucher',
         'nav-customers'     => '6. Khách & Hội viên',
-        'nav-payments'      => '7. Duyệt cọc VietQR',
+        'nav-payments'      => '7. Duyệt cọc & Hoàn cọc',
         'nav-shifts'        => '8. Chốt ca / Giao ca',
         'nav-reports'       => '9. Báo cáo doanh thu',
         'nav-settings'      => '10. Cài đặt hệ thống',
