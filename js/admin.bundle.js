@@ -11280,9 +11280,13 @@ function renderShiftOverdueAndBlocking(cur, blockingOpen) {
   if (overdueBox && overdueText) {
     const warnLevel = cur?.warn_level || 'none';
     const hours = Number(cur?.hours_open || 0);
-    if (cur && (warnLevel === 'warning' || warnLevel === 'danger')) {
+    const isOver24h = Boolean(cur && (cur.is_over_24h || hours >= 24));
+    if (cur && (isOver24h || warnLevel === 'warning' || warnLevel === 'danger')) {
       overdueBox.classList.remove('hidden');
-      if (warnLevel === 'danger') {
+      if (isOver24h) {
+        overdueBox.className = 'p-4 rounded-xl bg-rose-100 border-2 border-rose-500 text-xs text-rose-950 font-semibold flex items-center gap-3 shadow-sm';
+        overdueText.innerHTML = `<span class="font-extrabold text-rose-900">⛔ QUÁ HẠN 24 GIỜ: Ca trực đã mở ${hours} giờ (quá 24 giờ chưa chốt)!</span> Hệ thống chặn mở ca kế tiếp — vui lòng kiểm đếm tiền mặt và chốt ca ngay.`;
+      } else if (warnLevel === 'danger') {
         overdueBox.className = 'p-4 rounded-xl bg-rose-50 border-2 border-rose-300 text-xs text-rose-900 font-semibold flex items-center gap-3';
         overdueText.innerHTML = `<span class="font-bold text-rose-900">CẢNH BÁO KHẨN: Ca trực đã mở ${hours} giờ (≥ 16 giờ)!</span> Vui lòng kiểm đếm tiền mặt và chốt ca ngay lập tức.`;
       } else {
@@ -11297,10 +11301,24 @@ function renderShiftOverdueAndBlocking(cur, blockingOpen) {
   const blockBox = document.getElementById('shift-blocking-open-notice');
   const blockText = document.getElementById('shift-blocking-open-text');
   const blockBtn = document.getElementById('shift-blocking-detail-btn');
+  const openBtn = document.getElementById('btn-open-shift');
+  if (openBtn) {
+    const blocked = Boolean(!cur && blockingOpen);
+    openBtn.disabled = blocked;
+    openBtn.classList.toggle('opacity-50', blocked);
+    openBtn.classList.toggle('cursor-not-allowed', blocked);
+  }
   if (blockBox && blockText) {
     if (!cur && blockingOpen) {
+      const bHours = Number(blockingOpen.hours_open || 0);
+      const bOver24 = Boolean(blockingOpen.is_over_24h || bHours >= 24);
       blockBox.classList.remove('hidden');
-      blockText.textContent = `Hiện có ca trực #${blockingOpen.id} (${blockingOpen.staff_name}, mở lúc ${blockingOpen.start_time_formatted || formatShiftDateTime(blockingOpen.start_time)}) đang mở. Cần chốt ca này trước khi mở ca mới.`;
+      blockBox.className = bOver24
+        ? 'p-4 rounded-xl bg-rose-50 border-2 border-rose-300 text-xs text-rose-900 flex flex-wrap items-center justify-between gap-3'
+        : 'p-4 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-3';
+      blockText.textContent = bOver24
+        ? `Ca trực #${blockingOpen.id} (${blockingOpen.staff_name}, mở lúc ${blockingOpen.start_time_formatted || formatShiftDateTime(blockingOpen.start_time)}) đã mở quá 24 giờ (${bHours} giờ) chưa chốt. Bắt buộc chốt ca này trước khi mở ca mới.`
+        : `Hiện có ca trực #${blockingOpen.id} (${blockingOpen.staff_name}, mở lúc ${blockingOpen.start_time_formatted || formatShiftDateTime(blockingOpen.start_time)}) đang mở. Cần chốt ca này trước khi mở ca mới.`;
       if (blockBtn) {
         blockBtn.onclick = () => openShiftDetailModal(blockingOpen.id);
       }
@@ -11369,7 +11387,14 @@ async function loadShiftHandovers(page = 1) {
   renderShiftOverdueAndBlocking(cur, blockingOpen);
 
   const statusDot = document.getElementById('shift-nav-status-dot');
-  if (statusDot) statusDot.classList.toggle('hidden', !cur);
+  if (statusDot) {
+    const isOver24h = Boolean(cur && (cur.is_over_24h || Number(cur.hours_open || 0) >= 24));
+    statusDot.className = isOver24h
+      ? 'w-2.5 h-2.5 rounded-full bg-rose-600 animate-pulse'
+      : 'w-2.5 h-2.5 rounded-full bg-emerald-500';
+    statusDot.title = isOver24h ? 'Ca trực mở quá 24 giờ chưa chốt!' : 'Ca trực đang mở';
+    statusDot.classList.toggle('hidden', !cur);
+  }
 
   const badgeActive = document.getElementById('shift-badge-active');
   const badgeClosed = document.getElementById('shift-badge-closed');

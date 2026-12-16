@@ -63,9 +63,10 @@ function shift_compute_warn_level(string $startTime): array {
         $warnLevel = 'warning';
     }
     return [
-        'hours_open' => round($diffHours, 1),
-        'is_overdue' => $diffHours >= 12.0,
-        'warn_level' => $warnLevel,
+        'hours_open'  => round($diffHours, 1),
+        'is_overdue'  => $diffHours >= 12.0,
+        'is_over_24h' => $diffHours >= 24.0,
+        'warn_level'  => $warnLevel,
     ];
 }
 
@@ -480,6 +481,7 @@ function handle_admin_shifts(PDO $pdo, string $method, array $data, array $actor
                 $activeShift['cash_total'] = $activeCashTotal;
                 $activeShift['transfer_total'] = $activeTransferTotal;
                 $activeShift['is_overdue'] = $warn['is_overdue'];
+                $activeShift['is_over_24h'] = $warn['is_over_24h'];
                 $activeShift['warn_level'] = $warn['warn_level'];
                 $activeShift['hours_open'] = $warn['hours_open'];
 
@@ -501,6 +503,7 @@ function handle_admin_shifts(PDO $pdo, string $method, array $data, array $actor
                     'start_time'           => (string)$anyOpenShift['start_time'],
                     'start_time_formatted' => shift_format_dt_vn((string)$anyOpenShift['start_time']),
                     'hours_open'           => $bWarn['hours_open'],
+                    'is_over_24h'          => $bWarn['is_over_24h'],
                     'warn_level'           => $bWarn['warn_level'],
                 ];
             }
@@ -546,6 +549,7 @@ function handle_admin_shifts(PDO $pdo, string $method, array $data, array $actor
                     'cash_total'        => $activeCashTotal,
                     'transfer_total'    => $activeTransferTotal,
                     'warn_level'        => $warnLevel,
+                    'is_over_24h'       => !empty($activeShift['is_over_24h']),
                     'blockingOpenShift' => $blockingOpenShift,
                     'shifts'            => $shifts,
                     'staffList'         => $staffList,
@@ -600,11 +604,11 @@ function handle_admin_shifts(PDO $pdo, string $method, array $data, array $actor
                 if ($existingOpen) {
                     $pdo->rollBack();
                     $openTimeFmt = shift_format_dt_vn((string)$existingOpen['start_time']);
-                    json_error(
-                        "Không thể mở ca mới vì còn ca trực #{$existingOpen['id']} ({$existingOpen['staff_name']}, mở lúc {$openTimeFmt}) đang mở. Vui lòng chốt ca đó trước!",
-                        400,
-                        'ERR_SHIFT_ALREADY_OPEN'
-                    );
+                    $existingWarn = shift_compute_warn_level((string)$existingOpen['start_time']);
+                    $errMsg = !empty($existingWarn['is_over_24h'])
+                        ? "Không thể mở ca mới vì ca trực #{$existingOpen['id']} ({$existingOpen['staff_name']}, mở lúc {$openTimeFmt}) đã mở quá 24 giờ ({$existingWarn['hours_open']} giờ) chưa chốt! Bắt buộc kiểm đếm và chốt ca này ngay."
+                        : "Không thể mở ca mới vì còn ca trực #{$existingOpen['id']} ({$existingOpen['staff_name']}, mở lúc {$openTimeFmt}) đang mở. Vui lòng chốt ca đó trước!";
+                    json_error($errMsg, 400, 'ERR_SHIFT_ALREADY_OPEN');
                 }
 
                 $insStmt = $pdo->prepare("INSERT INTO shifts (staff_id, staff_name, start_time, initial_cash, note, status) VALUES (?, ?, NOW(), ?, ?, 'open')");
