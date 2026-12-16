@@ -1486,12 +1486,15 @@ window.openWaitlistPrompt = function(slotId, slotTime) {
   const overlay = document.createElement('div');
   overlay.id = 'waitlist-prompt-modal';
   overlay.className = 'fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-50 flex items-center justify-center p-4';
+  const formattedWaitlistDate = window.SanBongApp?.formatDateVN
+    ? window.SanBongApp.formatDateVN(selectedDate)
+    : String(selectedDate || '').split('-').reverse().join('/');
   overlay.innerHTML = `
     <div class="bg-white rounded-2xl w-full max-w-md shadow-2xl border border-slate-200 p-6 space-y-4">
       <div class="flex items-start justify-between pb-3 border-b border-slate-100">
         <div>
           <h3 class="font-heading font-bold text-lg text-[#0F172A]">Đăng Ký Danh Sách Chờ</h3>
-          <p class="text-xs text-[#64748B] mt-0.5">Khung giờ <b>${esc(slotTime)}</b> ngày <b>${esc(selectedDate)}</b> đã kín lịch. Bạn sẽ được báo ưu tiên ngay khi có khách hủy sân.</p>
+          <p class="text-xs text-[#64748B] mt-0.5">Khung giờ <b>${esc(slotTime)}</b> ngày <b>${esc(formattedWaitlistDate)}</b> đã kín lịch. Bạn sẽ được báo ưu tiên ngay khi có khách hủy sân.</p>
         </div>
         <button type="button" id="wl-close-btn" class="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-500">✕</button>
       </div>

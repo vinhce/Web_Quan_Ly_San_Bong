@@ -2622,7 +2622,7 @@ async function renderAdminPayments() {
 
     return `
     <tr id="pay-row-${idx}" class="hover:bg-slate-50 transition-colors">
-      <td class="py-3 px-4 text-[#64748B] whitespace-nowrap">${escapeSearchHTML(item.time || '')}</td>
+      <td class="py-3 px-4 text-[#64748B] whitespace-nowrap">${escapeSearchHTML(formatBankDateTimeVN(item.time || ''))}</td>
       <td class="py-3 px-4 font-mono font-bold text-[#0F172A]">${safeCodeAttr}</td>
       <td class="py-3 px-4 font-semibold">${escapeSearchHTML(item.name || item.customer_name || 'Khách vãng lai')}</td>
       <td class="py-3 px-4 font-extrabold text-[#16A34A]">${window.SanBongApp.formatVND(item.amt)}</td>
@@ -12898,6 +12898,13 @@ window.runRecurringCronNow = runRecurringCronNow;
 let adminWaitlistCache = [];
 let adminMatchmakingCache = [];
 
+function formatAdminDateVN(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : s;
+}
+
 async function loadWaitlistAdmin() {
   const tbody = document.getElementById('admin-waitlist-tbody');
   if (!tbody) return;
@@ -12945,7 +12952,7 @@ async function loadWaitlistAdmin() {
     }
 
     return `<tr class="hover:bg-slate-50/70">
-      <td class="py-2.5 pr-3 font-mono font-bold text-[#0F172A] whitespace-nowrap">${escapeSearchHTML(w.booking_date || '')}</td>
+      <td class="py-2.5 pr-3 font-mono font-bold text-[#0F172A] whitespace-nowrap">${escapeSearchHTML(formatAdminDateVN(w.booking_date || ''))}</td>
       <td class="py-2.5 pr-3">
         <div class="font-bold text-[#0F172A]">${escapeSearchHTML(w.pitch_name || w.pitch_id || '')}</div>
         <div class="text-[11px] text-[#64748B]">⏰ ${escapeSearchHTML(w.slot_time || w.slot_id || '')}</div>
@@ -13081,7 +13088,7 @@ async function loadMatchmakingAdmin() {
       </td>
       <td class="py-2.5 pr-3 font-mono text-[#475569]">${escapeSearchHTML(m.contact_phone || '')}</td>
       <td class="py-2.5 pr-3">
-        <div class="font-bold text-[#0F172A]">${escapeSearchHTML(m.match_date || '')} · ${escapeSearchHTML(m.slot_time || '')}</div>
+        <div class="font-bold text-[#0F172A]">${escapeSearchHTML(formatAdminDateVN(m.match_date || ''))} · ${escapeSearchHTML(m.slot_time || '')}</div>
         <div class="text-[11px] text-[#64748B]">Sân ${escapeSearchHTML(String(m.pitch_type || ''))} người ${m.pitch_name ? '· ' + escapeSearchHTML(m.pitch_name) : ''}</div>
       </td>
       <td class="py-2.5 pr-3">
@@ -13537,7 +13544,10 @@ function populateAuditFilterOptions(staffList = [], actionTypes = []) {
     if (staffEl) {
         let html = '<option value="">Tất cả nhân sự</option>';
         staffList.forEach((s) => {
-            const lbl = s.full_name ? `${s.full_name} (${s.username || s.id})` : (s.username || `ID #${s.id}`);
+            const fullName = String(s.full_name || '').trim();
+            const uname = String(s.username || s.id || '').trim();
+            const alreadyHasUname = uname && fullName.toLowerCase().includes(`(${uname.toLowerCase()})`);
+            const lbl = fullName ? (alreadyHasUname ? fullName : `${fullName} (${uname})`) : (s.username || `ID #${s.id}`);
             html += `<option value="${auditEsc(s.id)}">${auditEsc(lbl)}</option>`;
         });
         staffEl.innerHTML = html;

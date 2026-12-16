@@ -2,6 +2,13 @@
 let adminWaitlistCache = [];
 let adminMatchmakingCache = [];
 
+function formatAdminDateVN(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : s;
+}
+
 async function loadWaitlistAdmin() {
   const tbody = document.getElementById('admin-waitlist-tbody');
   if (!tbody) return;
@@ -49,7 +56,7 @@ async function loadWaitlistAdmin() {
     }
 
     return `<tr class="hover:bg-slate-50/70">
-      <td class="py-2.5 pr-3 font-mono font-bold text-[#0F172A] whitespace-nowrap">${escapeSearchHTML(w.booking_date || '')}</td>
+      <td class="py-2.5 pr-3 font-mono font-bold text-[#0F172A] whitespace-nowrap">${escapeSearchHTML(formatAdminDateVN(w.booking_date || ''))}</td>
       <td class="py-2.5 pr-3">
         <div class="font-bold text-[#0F172A]">${escapeSearchHTML(w.pitch_name || w.pitch_id || '')}</div>
         <div class="text-[11px] text-[#64748B]">⏰ ${escapeSearchHTML(w.slot_time || w.slot_id || '')}</div>
@@ -185,7 +192,7 @@ async function loadMatchmakingAdmin() {
       </td>
       <td class="py-2.5 pr-3 font-mono text-[#475569]">${escapeSearchHTML(m.contact_phone || '')}</td>
       <td class="py-2.5 pr-3">
-        <div class="font-bold text-[#0F172A]">${escapeSearchHTML(m.match_date || '')} · ${escapeSearchHTML(m.slot_time || '')}</div>
+        <div class="font-bold text-[#0F172A]">${escapeSearchHTML(formatAdminDateVN(m.match_date || ''))} · ${escapeSearchHTML(m.slot_time || '')}</div>
         <div class="text-[11px] text-[#64748B]">Sân ${escapeSearchHTML(String(m.pitch_type || ''))} người ${m.pitch_name ? '· ' + escapeSearchHTML(m.pitch_name) : ''}</div>
       </td>
       <td class="py-2.5 pr-3">

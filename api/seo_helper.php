@@ -125,19 +125,8 @@ function seo_build_breadcrumbs(string $pageKey, array $ctx = []): array {
             ];
 
         case 'booking':
-            if ($pitch !== null && !empty($pitch['id'])) {
-                $detailUrl = '/field-detail?id=' . rawurlencode((string)$pitch['id'])
-                    . ($effectiveType !== '' ? '&type=' . rawurlencode($effectiveType) : '');
-                return [
-                    ['label' => 'Trang chủ', 'url' => '/'],
-                    ['label' => 'Danh sách sân', 'url' => seo_fields_url_with_type($effectiveType)],
-                    ['label' => (string)($pitch['name'] ?? 'Chi tiết sân'), 'url' => $detailUrl],
-                    ['label' => 'Đặt sân', 'url' => null],
-                ];
-            }
             return [
                 ['label' => 'Trang chủ', 'url' => '/'],
-                ['label' => 'Danh sách sân', 'url' => seo_fields_url_with_type($effectiveType)],
                 ['label' => 'Đặt sân', 'url' => null],
             ];
 

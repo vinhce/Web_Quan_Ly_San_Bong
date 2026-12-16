@@ -106,7 +106,7 @@ async function renderAdminPayments() {
 
     return `
     <tr id="pay-row-${idx}" class="hover:bg-slate-50 transition-colors">
-      <td class="py-3 px-4 text-[#64748B] whitespace-nowrap">${escapeSearchHTML(item.time || '')}</td>
+      <td class="py-3 px-4 text-[#64748B] whitespace-nowrap">${escapeSearchHTML(formatBankDateTimeVN(item.time || ''))}</td>
       <td class="py-3 px-4 font-mono font-bold text-[#0F172A]">${safeCodeAttr}</td>
       <td class="py-3 px-4 font-semibold">${escapeSearchHTML(item.name || item.customer_name || 'Khách vãng lai')}</td>
       <td class="py-3 px-4 font-extrabold text-[#16A34A]">${window.SanBongApp.formatVND(item.amt)}</td>

@@ -883,6 +883,7 @@ function initBookingPage() {
       renderSlots();
       if (bookingMode === 'monthly') updateMonthlyPackage();
       updateBillSummary();
+      syncBookingBreadcrumb();
     });
   }
 
@@ -931,6 +932,7 @@ function initBookingPage() {
         renderVoucherQuickList();
       }
       updateBillSummary();
+      syncBookingBreadcrumb();
     });
   }
 
@@ -1040,26 +1042,10 @@ window.selectPitchType = function(type) {
 function syncBookingBreadcrumb() {
   const renderBc = window.SanBongUI?.renderBreadcrumb || window.SanBongApp?.renderBreadcrumb;
   if (typeof renderBc !== 'function') return;
-  const db = window.SanBongApp?.SanBongDB || window.SanBongDB;
-  const pitch = db && typeof db.getPitchById === 'function' ? db.getPitchById(selectedPitchId) : null;
-  const rawType = String(pitch?.type || selectedPitchType || '');
-  const typeStr = ['5', '7', '11'].includes(rawType) ? rawType : '';
-  const fieldsUrl = typeStr ? `/fields?type=${encodeURIComponent(typeStr)}` : '/fields';
-
-  if (pitch && pitch.id && pitch.name) {
-    renderBc([
-      { label: 'Trang chủ', url: '/' },
-      { label: 'Danh sách sân', url: fieldsUrl },
-      { label: pitch.name, url: `/field-detail?id=${encodeURIComponent(pitch.id)}${typeStr ? '&type=' + encodeURIComponent(typeStr) : ''}` },
-      { label: 'Đặt sân', url: null }
-    ]);
-  } else {
-    renderBc([
-      { label: 'Trang chủ', url: '/' },
-      { label: 'Danh sách sân', url: fieldsUrl },
-      { label: 'Đặt sân', url: null }
-    ]);
-  }
+  renderBc([
+    { label: 'Trang chủ', url: '/' },
+    { label: 'Đặt sân', url: null }
+  ]);
 }
 
 function initPitchSelect() {

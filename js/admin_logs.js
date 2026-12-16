@@ -412,7 +412,10 @@ function populateAuditFilterOptions(staffList = [], actionTypes = []) {
     if (staffEl) {
         let html = '<option value="">Tất cả nhân sự</option>';
         staffList.forEach((s) => {
-            const lbl = s.full_name ? `${s.full_name} (${s.username || s.id})` : (s.username || `ID #${s.id}`);
+            const fullName = String(s.full_name || '').trim();
+            const uname = String(s.username || s.id || '').trim();
+            const alreadyHasUname = uname && fullName.toLowerCase().includes(`(${uname.toLowerCase()})`);
+            const lbl = fullName ? (alreadyHasUname ? fullName : `${fullName} (${uname})`) : (s.username || `ID #${s.id}`);
             html += `<option value="${auditEsc(s.id)}">${auditEsc(lbl)}</option>`;
         });
         staffEl.innerHTML = html;
