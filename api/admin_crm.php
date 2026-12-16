@@ -25,7 +25,7 @@ if (!defined('SANBONG_ADMIN_ROUTER')) {
     $postOnlyActions = [
         'adjust_points', 'adjust_customer_points', 'update_customer_crm', 'update_customer',
         'update_member', 'create_recurring_schedule', 'cancel_recurring_schedule',
-        'skip_recurring_booking', 'assign_waitlist', 'notify_waitlist', 'cancel_waitlist',
+        'skip_recurring_booking',
         'save_voucher', 'delete_voucher', 'toggle_voucher', 'save_golden_hour', 'delete_golden_hour',
         'save_pricing', 'save_monthly_package', 'delete_monthly_package', 'toggle_monthly_package',
         'save_maintenance', 'update_maintenance'
@@ -187,7 +187,7 @@ if (!function_exists('admin_map_booking')) {
 }
 
     // ===============================================================
-    // GIAI ĐOẠN 5: KHÁCH HÀNG VÀ DOANH THU (CRM, LỊCH LẶP, WAITLIST, GIỜ VÀNG, VOUCHER)
+    // GIAI ĐOẠN 5: KHÁCH HÀNG VÀ DOANH THU (CRM, LỊCH LẶP, GIỜ VÀNG, VOUCHER)
     // ===============================================================
 
     // 5.1 CRM: Danh sách tổng hợp khách hàng từ DB + CRM (Loại trừ admin/manager/staff/walkin & Xóa bỏ nợ)
@@ -1400,8 +1400,8 @@ if (!function_exists('admin_map_booking')) {
         ]);
     }
 
-    require_once __DIR__ . '/services/admin_recurring_waitlist.php';
-    if (handle_admin_recurring_waitlist($action, $method, $pdo, $data, $actor)) {
+    require_once __DIR__ . '/services/admin_recurring.php';
+    if (handle_admin_recurring($action, $method, $pdo, $data, $actor)) {
         exit;
     }
 

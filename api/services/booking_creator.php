@@ -633,7 +633,7 @@ function handle_create_booking(?PDO $pdo, array $data): void {
             }
         }
 
-        // T3-06: Đơn đặt online mới chưa cọc bắt đầu ở trạng thái 'Giữ chỗ' (isDeposited = false -> kích hoạt Waitlist);
+        // T3-06: Đơn đặt online mới chưa cọc bắt đầu ở trạng thái 'Giữ chỗ';
         // chỉ chuyển sang 'Đã xác nhận' khi có tiền cọc hoặc webhook SePay xác nhận.
         $bookingStatus = 'Giữ chỗ';
         $paymentStatus = 'Chờ duyệt cọc';

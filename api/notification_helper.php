@@ -208,7 +208,7 @@ function send_telegram_notification_detailed(string $message, ?string $eventKey 
         return ['sent' => false, 'reason' => 'telegram_disabled'];
     }
 
-    $allowedEvents = ['new_booking', 'payment', 'cancel', 'shift_diff', 'unmatched_tx', 'low_stock', 'waitlist', 'matchmaking', 'review'];
+    $allowedEvents = ['new_booking', 'payment', 'cancel', 'shift_diff', 'unmatched_tx', 'low_stock', 'matchmaking', 'review'];
     $envEventsRaw = trim((string)($_ENV['TELEGRAM_EVENTS'] ?? getenv('TELEGRAM_EVENTS') ?: ''));
     if (!$forceTest && $eventKey !== null && in_array($eventKey, $allowedEvents, true)) {
         if ($envEventsRaw !== '') {

@@ -8,7 +8,8 @@ if (!defined('SANBONG_ADMIN_ROUTER')) {
 
 require_once __DIR__ . '/pitch_links.php';
 
-function handle_admin_recurring_waitlist(string $action, string $method, PDO $pdo, array $data, array $actor): bool {
+// Điều phối 4 hành động quản lý lịch lặp cố định (xem, tạo, hủy chuỗi, nghỉ 1 buổi)
+function handle_admin_recurring(string $action, string $method, PDO $pdo, array $data, array $actor): bool {
     // 5.2 Lịch lặp cố định: Danh sách
     if ($action === 'get_recurring_schedules') {
         $stmt = $pdo->query("
@@ -185,7 +186,6 @@ function handle_admin_recurring_waitlist(string $action, string $method, PDO $pd
         foreach ($futureBookings as $fb) {
             $updChild->execute([$schedule['schedule_code'], $reason, (int)$fb['id']]);
             $cancelledCount++;
-            trigger_waitlist_notification($pdo, (string)$fb['pitch_id'], (string)$fb['booking_date'], (string)$fb['slot_id'], (string)$fb['slot_time'], $mgr, (string)$fb['code']);
         }
 
         write_audit_log($pdo, 'RECURRING_CANCEL', $schedule['schedule_code'], $schedule['status'], "cancelled (Hủy {$cancelledCount} buổi) | {$reason}", $mgr);
@@ -218,7 +218,6 @@ function handle_admin_recurring_waitlist(string $action, string $method, PDO $pd
         $upd->execute([$reason, $bookingCode]);
 
         write_audit_log($pdo, 'RECURRING_SKIP_DATE', $bookingCode, $booking['status'], "Tạm nghỉ buổi {$booking['booking_date']} | {$reason}", $actor);
-        trigger_waitlist_notification($pdo, (string)$booking['pitch_id'], (string)$booking['booking_date'], (string)$booking['slot_id'], (string)($booking['slot_time'] ?? ''), $actor, $bookingCode);
 
         json_response([
             'success' => true,

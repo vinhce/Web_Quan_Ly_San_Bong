@@ -199,11 +199,6 @@ if ($method === 'POST') {
             restore_booking_resources_on_cancel($pdo, $row, false);
             $pdo->commit();
 
-            try {
-                trigger_waitlist_notification($pdo, (string)$row['pitch_id'], (string)$row['booking_date'], (string)$row['slot_id'], (string)($row['slot_time'] ?? ''), $currentUser ?: null, $code);
-            } catch (Throwable $we) {
-                error_log('[RELEASE DRAFT WAITLIST WARN] ' . $we->getMessage());
-            }
             json_response(['success' => true, 'released' => true, 'code' => $code, 'message' => 'Đã nhả khung giờ giữ chỗ thành công.']);
         } catch (Throwable $ex) {
             if ($pdo->inTransaction()) {

@@ -83,7 +83,6 @@ function cron_run_auto_ops(PDO $pdo, array $actor): array {
     $pastClosedPlaying = [];
     $pastUnpaidFlagged = [];
     $pastClosedNoShow = [];
-    $waitlistTargets = [];
 
     // 1. Quy chế 15 phút cho ca hôm nay chưa check-in (tránh nhầm đơn đã tất toán paid_amount >= total_price? vẫn chỉ quét status Đã xác nhận / Giữ chỗ / Chờ duyệt cọc chưa check-in)
     $stmtToday = $pdo->prepare("
@@ -148,7 +147,6 @@ function cron_run_auto_ops(PDO $pdo, array $actor): array {
                 restore_booking_resources_on_cancel($pdo, $row, true);
                 $pdo->commit();
                 $noShowReleased[] = $row['code'];
-                $waitlistTargets[] = $row;
                 if (function_exists('write_audit_log')) {
                     write_audit_log(
                         $pdo,
@@ -168,7 +166,6 @@ function cron_run_auto_ops(PDO $pdo, array $actor): array {
                 restore_booking_resources_on_cancel($pdo, $row, false);
                 $pdo->commit();
                 $unpaidExpiredReleased[] = $row['code'];
-                $waitlistTargets[] = $row;
                 if (function_exists('write_audit_log')) {
                     write_audit_log(
                         $pdo,
@@ -273,22 +270,6 @@ function cron_run_auto_ops(PDO $pdo, array $actor): array {
                     $unpaidExpiredReleased[] = $pRow['code'];
                 }
             }
-        }
-    }
-
-    foreach ($waitlistTargets as $wtRow) {
-        try {
-            trigger_waitlist_notification(
-                $pdo,
-                (string)$wtRow['pitch_id'],
-                (string)$wtRow['booking_date'],
-                (string)$wtRow['slot_id'],
-                (string)($wtRow['slot_time'] ?? ''),
-                $actor,
-                (string)$wtRow['code']
-            );
-        } catch (Throwable $we) {
-            error_log('[CRON WAITLIST NOTIFY WARN] ' . $we->getMessage());
         }
     }
 

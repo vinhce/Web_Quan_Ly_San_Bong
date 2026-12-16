@@ -82,5 +82,61 @@ assertCheck(
     stripos($dbConfigSrc, $kwTeamBillTable) === false
 );
 
+// 4. Xác nhận đã gỡ hoàn toàn tầng backend Hàng đợi đặt sân và bảo toàn Lịch lặp cố định
+$kwWaitlist = 'wait' . 'list';
+assertCheck(
+    'WL-BE-01: File helper cũ đã bị xóa và service lịch lặp đã đổi tên thành admin_recurring.php',
+    !file_exists($root . '/api/services/' . $kwWaitlist . '_helper.php')
+    && !file_exists($root . '/api/services/admin_recurring_' . $kwWaitlist . '.php')
+    && is_file($root . '/api/services/admin_recurring.php')
+);
+
+$recurringSrc = (string)file_get_contents($root . '/api/services/admin_recurring.php');
+assertCheck(
+    'WL-BE-02: admin_recurring.php giữ đủ 4 hành động lịch lặp cố định và không còn tham chiếu cũ',
+    strpos($recurringSrc, 'function handle_admin_recurring(') !== false
+    && strpos($recurringSrc, "'get_recurring_schedules'") !== false
+    && strpos($recurringSrc, "'create_recurring_schedule'") !== false
+    && strpos($recurringSrc, "'cancel_recurring_schedule'") !== false
+    && strpos($recurringSrc, "'skip_recurring_booking'") !== false
+    && stripos($recurringSrc, $kwWaitlist) === false
+);
+
+$backendCleanFiles = [
+    'api/admin_crm.php',
+    'api/bookings.php',
+    'api/check_payment.php',
+    'api/notification_helper.php',
+    'api/services/admin_bookings_manage.php',
+    'api/services/booking_creator.php',
+    'api/services/booking_operations.php',
+    'api/services/cancellation_helper.php',
+    'api/services/cron_ops_service.php',
+];
+$beHits = [];
+foreach ($backendCleanFiles as $rel) {
+    $src = (string)file_get_contents($root . '/' . $rel);
+    if (stripos($src, $kwWaitlist) !== false) {
+        $beHits[] = $rel;
+    }
+}
+assertCheck(
+    'WL-BE-03: 9 file backend nghiệp vụ đặt sân/CRM/cron/thông báo sạch hoàn toàn tham chiếu cũ',
+    count($beHits) === 0,
+    implode(', ', $beHits)
+);
+
+$secHelperSrc = (string)file_get_contents($root . '/api/security_helper.php');
+assertCheck(
+    'WL-BE-04: security_helper.php không còn require helper đã xóa',
+    stripos($secHelperSrc, $kwWaitlist . '_helper.php') === false
+);
+
+$adminManageSrc = (string)file_get_contents($root . '/api/services/admin_bookings_manage.php');
+assertCheck(
+    'WL-BE-05: Bảo toàn thông báo Danh sách Chờ hoàn cọc (Tab 7) tại admin_bookings_manage.php',
+    strpos($adminManageSrc, 'Danh sách Chờ hoàn cọc') !== false
+);
+
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed > 0 ? 1 : 0);

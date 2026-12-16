@@ -129,7 +129,6 @@ try {
                         if ($releasedNow) {
                             $sysActor = ['id' => null, 'full_name' => 'Hệ thống (Check Payment)', 'role' => 'system'];
                             write_audit_log($pdo, 'AUTO_CANCEL_EXPIRED', (string)$freshExp['code'], ($freshExp['status'] ?? '') . ' (' . ($freshExp['payment_status'] ?? '') . ')', 'Đã hủy (Hết hạn giữ chỗ qua check_payment)', $sysActor);
-                            trigger_waitlist_notification($pdo, (string)$freshExp['pitch_id'], (string)$freshExp['booking_date'], (string)$freshExp['slot_id'], (string)($freshExp['slot_time'] ?? ''), $sysActor, (string)$freshExp['code']);
                         }
                     } catch (Throwable $expEx) {
                         if ($pdo->inTransaction()) {

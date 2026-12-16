@@ -343,13 +343,11 @@ function run_auto_release_expired_bookings(?PDO $pdo, bool $force = false): arra
         $totalReleaseMinutes = $holdMinutes + $releaseBufferMinutes;
 
         if (!$force && $autoCancelEnabled === '0') {
-            $wlExp = expire_stale_waitlist_holds($pdo);
             return [
-                'released_count'   => 0,
-                'codes'            => [],
-                'hold_minutes'     => $holdMinutes,
-                'waitlist_expired' => $wlExp['expired_count'] ?? 0,
-                'skipped'          => 'disabled'
+                'released_count' => 0,
+                'codes'          => [],
+                'hold_minutes'   => $holdMinutes,
+                'skipped'        => 'disabled'
             ];
         }
 
@@ -471,16 +469,6 @@ function run_auto_release_expired_bookings(?PDO $pdo, bool $force = false): arra
                     "Đã hủy (Tự động nhả sân sau {$holdMinutes} phút chưa cọc)",
                     $systemActor
                 );
-
-                trigger_waitlist_notification(
-                    $pdo,
-                    (string)$row['pitch_id'],
-                    (string)$row['booking_date'],
-                    (string)$row['slot_id'],
-                    (string)($row['slot_time'] ?? ''),
-                    $systemActor,
-                    (string)$row['code']
-                );
             }
             foreach ($underpaidReleasedRows as $uRow) {
                 write_audit_log(
@@ -491,28 +479,14 @@ function run_auto_release_expired_bookings(?PDO $pdo, bool $force = false): arra
                     "Chờ hoàn cọc 100% (" . number_format((int)$uRow['paid_amount'], 0, ',', '.') . "đ - Quá hạn bù tiền thiếu +30p)",
                     $systemActor
                 );
-
-                trigger_waitlist_notification(
-                    $pdo,
-                    (string)$uRow['pitch_id'],
-                    (string)$uRow['booking_date'],
-                    (string)$uRow['slot_id'],
-                    (string)($uRow['slot_time'] ?? ''),
-                    $systemActor,
-                    (string)$uRow['code']
-                );
             }
         }
-
-        $wlExp = expire_stale_waitlist_holds($pdo);
 
         return [
             'released_count'         => count($codes),
             'codes'                  => $codes,
             'hold_minutes'           => $holdMinutes,
-            'release_buffer_minutes' => $releaseBufferMinutes,
-            'waitlist_expired'       => $wlExp['expired_count'] ?? 0,
-            'waitlist_promoted'      => $wlExp['promoted_count'] ?? 0
+            'release_buffer_minutes' => $releaseBufferMinutes
         ];
     } catch (Throwable $outerEx) {
         error_log("[AUTO RELEASE EXPIRED FATAL PREVENTED] " . $outerEx->getMessage());

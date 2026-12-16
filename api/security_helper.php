@@ -1190,7 +1190,6 @@ function db_table_has_column(?PDO $pdo, string $table, string $column, bool $ref
 require_once __DIR__ . '/services/totp_turnstile_helper.php';
 require_once __DIR__ . '/services/booking_conflict_helper.php';
 require_once __DIR__ . '/services/pricing_tier_helper.php';
-require_once __DIR__ . '/services/waitlist_helper.php';
 require_once __DIR__ . '/services/recurring_generator_helper.php';
 require_once __DIR__ . '/services/cancellation_helper.php';
 

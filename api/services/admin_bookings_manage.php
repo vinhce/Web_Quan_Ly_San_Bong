@@ -526,10 +526,6 @@ function handle_admin_manage_booking(PDO $pdo, array $data, string $method, arra
             'slot_time'     => (string)($oldBooking['slot_time'] ?? '')
         ]);
 
-        if (!empty($oldBooking['pitch_id']) && $newPitchId !== $oldBooking['pitch_id']) {
-            trigger_waitlist_notification($pdo, (string)$oldBooking['pitch_id'], (string)$oldBooking['booking_date'], (string)$oldBooking['slot_id'], (string)($oldBooking['slot_time'] ?? ''), $actor, $code);
-        }
-
         $targetLabelLow = function_exists('format_pitch_display_label') ? format_pitch_display_label((string)$targetPitch['name'], false) : (string)$targetPitch['name'];
         json_response([
             'success' => true,
@@ -813,8 +809,6 @@ function handle_admin_manage_booking(PDO $pdo, array $data, string $method, arra
             'slot_time'     => (string)$lockedBooking['slot_time'],
             'reason'        => $reason
         ]);
-
-        trigger_waitlist_notification($pdo, (string)$lockedBooking['pitch_id'], (string)$lockedBooking['booking_date'], (string)$lockedBooking['slot_id'], (string)($lockedBooking['slot_time'] ?? ''), $actor, $code);
 
         json_response([
             'success' => true,

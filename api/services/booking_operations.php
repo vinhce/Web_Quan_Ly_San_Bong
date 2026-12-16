@@ -263,20 +263,6 @@ function handle_booking_operation(string $action, ?PDO $pdo, array $data): bool 
                 send_telegram_notification($tgMsg, 'cancel', $pdo);
             }
 
-            try {
-                trigger_waitlist_notification(
-                    $pdo,
-                    (string)$booking['pitch_id'],
-                    (string)$booking['booking_date'],
-                    (string)$booking['slot_id'],
-                    (string)($booking['slot_time'] ?? ''),
-                    is_array($currentUser) ? $currentUser : null,
-                    (string)$booking['code']
-                );
-            } catch (Throwable $wEx) {
-                error_log("[WAITLIST NOTIFY WARN] " . $wEx->getMessage());
-            }
-
             json_response([
                 'success' => true,
                 'message' => 'Hủy đơn thành công! ' . $policyApplied . ($refundAmount > 0 ? (' (Yêu cầu hoàn ' . number_format($refundAmount, 0, ',', '.') . 'đ đang chờ chủ sân duyệt và chuyển khoản trong 24 giờ)') : ''),
@@ -359,20 +345,6 @@ function handle_booking_operation(string $action, ?PDO $pdo, array $data): bool 
             }
             error_log("[NOSHOW RELEASE ERROR] " . $e->getMessage());
             json_error('Lỗi hệ thống khi đánh dấu khách chưa đến.', 500, 'ERR_NOSHOW_FAILED');
-        }
-
-        try {
-            trigger_waitlist_notification(
-                $pdo,
-                (string)$oldRow['pitch_id'],
-                (string)$oldRow['booking_date'],
-                (string)$oldRow['slot_id'],
-                (string)($oldRow['slot_time'] ?? ''),
-                is_array($actor) ? $actor : null,
-                (string)$oldRow['code']
-            );
-        } catch (Throwable $wEx) {
-            error_log("[WAITLIST NOTIFY WARN] " . $wEx->getMessage());
         }
 
         json_response([
