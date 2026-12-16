@@ -368,7 +368,7 @@
     document.getElementById('join-post-code').value = post.post_code;
     document.getElementById('join-match-summary').innerHTML = `
       <div><strong>Chủ kèo:</strong> ${esc(post.team_name)} (Cap: ${esc(post.captain_name)})</div>
-      <div><strong>Thời gian:</strong> ${esc(post.match_date)} lúc <span class="text-[#16A34A] font-bold">${esc(post.slot_time)}</span></div>
+      <div><strong>Thời gian:</strong> ${esc(window.SanBongApp?.formatDateVN ? window.SanBongApp.formatDateVN(post.match_date) : post.match_date)} lúc <span class="text-[#16A34A] font-bold">${esc(post.slot_time)}</span></div>
       <div><strong>Sân:</strong> Sân ${esc(post.pitch_type)} người | <strong>Thể lệ:</strong> ${esc(feeLabels[post.fee_mode] || post.fee_mode)}</div>
     `;
     prefillUserInfo('join-captain-name', 'join-phone');

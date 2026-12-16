@@ -51,5 +51,18 @@ test('admin_settings.js passes inputType: "password" and admin_dialogs.js update
   assert(dlg.includes('Mật khẩu xác nhận'), 'admin_dialogs.js should label password prompts cleanly');
 });
 
+test('Tab 4 maintenance reschedule modal includes target pitch selector and sends new_pitch_id', () => {
+  const html = read('portal-admin/partials/tab4_pitches.php');
+  const js = read('js/admin_pitches.js');
+  assert(html.includes('id="pmr-reschedule-pitch"'), 'tab4_pitches.php must render #pmr-reschedule-pitch');
+  assert(js.includes("getElementById('pmr-reschedule-pitch')"), 'admin_pitches.js must populate and read #pmr-reschedule-pitch');
+  assert(js.includes('new_pitch_id: newPitchId'), 'admin_pitches.js reschedule_booking must send new_pitch_id');
+});
+
+test('matchmaking.js join modal formats match_date with formatDateVN instead of raw YYYY-MM-DD', () => {
+  const mm = read('js/matchmaking.js');
+  assert(!mm.includes('<strong>Thời gian:</strong> ${esc(post.match_date)}'), 'matchmaking.js join modal must format post.match_date as DD/MM/YYYY');
+});
+
 console.log(`SUMMARY: passed=${passed} failed=${failed}`);
 process.exit(failed > 0 ? 1 : 0);

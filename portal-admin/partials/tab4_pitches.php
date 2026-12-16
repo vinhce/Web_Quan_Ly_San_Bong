@@ -159,6 +159,10 @@
                 </label>
               </div>
               <div id="pmr-reschedule-fields" class="hidden space-y-2.5">
+                <div>
+                  <label for="pmr-reschedule-pitch" class="block font-bold text-[#475569] mb-1">Sân áp dụng khi dời lịch *</label>
+                  <select id="pmr-reschedule-pitch" class="input-field w-full font-semibold"></select>
+                </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div>
                     <label class="block font-bold text-[#475569] mb-1">Ngày mới *</label>

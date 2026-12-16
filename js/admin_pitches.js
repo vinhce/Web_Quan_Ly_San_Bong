@@ -685,11 +685,18 @@ function openPitchMaintResolveModal(code) {
   `;
 
   const pitchSel = document.getElementById('pmr-target-pitch');
+  const reschedPitchSel = document.getElementById('pmr-reschedule-pitch');
+  const sameType = cachedMaintAvailablePitches.filter(p => Number(p.type) === Number(b.pitchType) && p.id !== b.pitchId);
   if (pitchSel) {
-    const sameType = cachedMaintAvailablePitches.filter(p => Number(p.type) === Number(b.pitchType) && p.id !== b.pitchId);
     pitchSel.innerHTML = sameType.length > 0
       ? sameType.map(p => `<option value="${escapeSearchHTML(p.id)}">${escapeSearchHTML(p.name)} (${escapeSearchHTML(p.id)})</option>`).join('')
       : '<option value="">Không còn sân cùng loại đang hoạt động</option>';
+  }
+  if (reschedPitchSel) {
+    const curIsActive = cachedMaintAvailablePitches.some(p => p.id === b.pitchId);
+    const curOpt = curIsActive ? `<option value="">Giữ nguyên sân hiện tại (${escapeSearchHTML(b.pitchName)})</option>` : '';
+    const otherOpts = sameType.map(p => `<option value="${escapeSearchHTML(p.id)}">${escapeSearchHTML(p.name)} (${escapeSearchHTML(p.id)})</option>`).join('');
+    reschedPitchSel.innerHTML = (curOpt + otherOpts) || '<option value="">Không còn sân cùng loại đang hoạt động</option>';
   }
   const dateInp = document.getElementById('pmr-new-date');
   if (dateInp) dateInp.value = b.bookingDate;
@@ -730,11 +737,12 @@ async function submitPitchMaintResolve(e) {
       body: JSON.stringify({ sub_action: 'transfer_pitch', code, new_pitch_id: newPitchId, adjust_price: adjustPrice, reason })
     });
   } else if (act === 'reschedule') {
+    const newPitchId = document.getElementById('pmr-reschedule-pitch')?.value || '';
     const newDate = document.getElementById('pmr-new-date')?.value || '';
     const newSlotId = document.getElementById('pmr-new-slot')?.value || '';
     r = await adminFetchJson('../api/admin.php?action=reschedule_booking', {
       method: 'POST',
-      body: JSON.stringify({ code, new_date: newDate, new_slot_id: newSlotId, reason })
+      body: JSON.stringify({ code, new_pitch_id: newPitchId, new_date: newDate, new_slot_id: newSlotId, reason })
     });
   } else {
     r = await adminFetchJson('../api/admin.php?action=manage_booking', {
