@@ -646,7 +646,7 @@
           ${isMaint ? `
             <button type="button" class="btn-base btn-disabled text-xs opacity-50 cursor-not-allowed" disabled>Sân đang bảo dưỡng</button>
           ` : `
-            <a href="/booking?pitchId=${encodeURIComponent(pitch.id)}" class="btn-base btn-primary text-xs font-bold px-5">
+            <a href="${window.SanBongApp?.getRelativePath ? window.SanBongApp.getRelativePath(`booking?pitchId=${encodeURIComponent(pitch.id)}`) : `/booking?pitchId=${encodeURIComponent(pitch.id)}`}" class="btn-base btn-primary text-xs font-bold px-5">
               Tiến hành chọn giờ & Đặt sân ngay →
             </a>
           `}

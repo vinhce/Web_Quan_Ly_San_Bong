@@ -251,7 +251,7 @@ function renderMaintenanceAffectedBanner(affectedBookings) {
     <div class="space-y-1 max-h-36 overflow-y-auto">
       ${affectedBookings.map(b => (
         `<div class="flex items-center justify-between text-[11px] bg-white/80 px-2.5 py-1 rounded border border-amber-100">
-          <span class="font-mono font-bold">${escapeSearchHTML(b.code)} (${escapeSearchHTML(b.booking_date)} · ${escapeSearchHTML(b.slot_time)})</span>
+          <span class="font-mono font-bold">${escapeSearchHTML(b.code)} (${escapeSearchHTML(window.SanBongApp?.formatDateVN ? window.SanBongApp.formatDateVN(b.booking_date) : b.booking_date)} · ${escapeSearchHTML(b.slot_time)})</span>
           <span>${escapeSearchHTML(b.customer_name)} - ${escapeSearchHTML(b.phone)}</span>
           <button type="button" onclick="openInPlayModal('${escapeJsAttr(b.code)}')" class="text-indigo-600 hover:text-indigo-800 font-bold underline cursor-pointer">Đổi sân ngay</button>
         </div>`
@@ -647,7 +647,7 @@ async function loadMaintenanceAffectedBookings() {
       </td>
       <td class="py-2.5 px-3">
         <div class="font-semibold text-[#0F172A]">${escapeSearchHTML(b.pitchName)}</div>
-        <div class="text-[11px] text-slate-500">${escapeSearchHTML(b.bookingDate)} · ${escapeSearchHTML(b.slotTime)}</div>
+        <div class="text-[11px] text-slate-500">${escapeSearchHTML(window.SanBongApp?.formatDateVN ? window.SanBongApp.formatDateVN(b.bookingDate) : b.bookingDate)} · ${escapeSearchHTML(b.slotTime)}</div>
       </td>
       <td class="py-2.5 px-3">
         <div class="font-bold text-emerald-700">${fmt(b.paidAmount)}</div>
@@ -677,7 +677,8 @@ function openPitchMaintResolveModal(code) {
 
   const fmt = window.SanBongApp?.formatVND || (n => Number(n || 0).toLocaleString('vi-VN') + 'đ');
   document.getElementById('pmr-code').value = b.code;
-  document.getElementById('pmr-subtitle').textContent = `${b.code} · ${b.pitchName} (${b.bookingDate} ${b.slotTime})`;
+  const fmtDate = window.SanBongApp?.formatDateVN ? window.SanBongApp.formatDateVN(b.bookingDate) : b.bookingDate;
+  document.getElementById('pmr-subtitle').textContent = `${b.code} · ${b.pitchName} (${fmtDate} ${b.slotTime})`;
   document.getElementById('pmr-booking-info').innerHTML = `
     <div><b>Khách:</b> ${escapeSearchHTML(b.customerName)} (${escapeSearchHTML(b.phone)})</div>
     <div><b>Đã thu:</b> ${fmt(b.paidAmount)} / ${fmt(b.totalPrice)} (${escapeSearchHTML(b.paymentStatus)})</div>

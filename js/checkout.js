@@ -651,9 +651,8 @@ function renderCheckoutDetails(shouldLoadQR = true) {
   const displayDeposit = (srvB && !isNaN(Number(srvB.depositAmount ?? srvB.deposit_amount)))
     ? Number(srvB.depositAmount ?? srvB.deposit_amount)
     : calc.depositAmount;
-  const displayRemaining = (srvB && !isNaN(Number(srvB.remainingAmount ?? srvB.remaining_amount)))
-    ? Number(srvB.remainingAmount ?? srvB.remaining_amount)
-    : Math.max(0, displayTotal - displayDeposit);
+  const srvPaidAmt = srvB ? Math.max(0, Number(srvB.paidAmount ?? srvB.paid_amount ?? 0)) : 0;
+  const displayRemaining = Math.max(0, displayTotal - Math.max(displayDeposit, srvPaidAmt));
   const displayServices = (srvB && Array.isArray(srvB.services) && srvB.services.length > 0)
     ? srvB.services
     : (calc.appliedServices || []);

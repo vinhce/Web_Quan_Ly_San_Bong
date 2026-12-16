@@ -177,7 +177,10 @@ const isFieldsTruthy = (val) => (
 
   const app = window.SanBongApp;
   const esc = (s) => (app?.escapeHTML ? app.escapeHTML(s) : String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])));
-  const buildBookingHref = (pitchId, pitchType) => `/booking?pitchId=${encodeURIComponent(pitchId)}${pitchType ? '&type=' + encodeURIComponent(pitchType) : ''}${selectedFilterDate ? '&date=' + encodeURIComponent(selectedFilterDate) : ''}`;
+  const buildBookingHref = (pitchId, pitchType) => {
+    const p = `booking?pitchId=${encodeURIComponent(pitchId)}${pitchType ? '&type=' + encodeURIComponent(pitchType) : ''}${selectedFilterDate ? '&date=' + encodeURIComponent(selectedFilterDate) : ''}`;
+    return app?.getRelativePath ? app.getRelativePath(p) : `/${p}`;
+  };
 
   grid.innerHTML = list.map(p => {
     const safeId = esc(p.id);
@@ -345,7 +348,8 @@ function openPitchDetail(pitchId) {
   const app = window.SanBongApp;
   const esc = (s) => (app?.escapeHTML ? app.escapeHTML(s) : String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])));
   const isMaint = pitch.status === 'Bảo trì' || isFieldsTruthy(pitch.inMaintenance);
-  const bookingHref = `/booking?pitchId=${encodeURIComponent(pitch.id)}${pitch.type ? '&type=' + encodeURIComponent(pitch.type) : ''}${selectedFilterDate ? '&date=' + encodeURIComponent(selectedFilterDate) : ''}`;
+  const rawBookingPath = `booking?pitchId=${encodeURIComponent(pitch.id)}${pitch.type ? '&type=' + encodeURIComponent(pitch.type) : ''}${selectedFilterDate ? '&date=' + encodeURIComponent(selectedFilterDate) : ''}`;
+  const bookingHref = app?.getRelativePath ? app.getRelativePath(rawBookingPath) : `/${rawBookingPath}`;
 
   content.innerHTML = `
     <div class="flex items-start justify-between">

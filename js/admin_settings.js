@@ -261,12 +261,13 @@ async function saveAdminSettings(e) {
     accountName !== (prevBank.accountName || '')
   );
   if (bankChanged) {
-    const pwd = await adminPrompt(
-      'Xác thực đổi tài khoản ngân hàng',
-      'Bạn đang thay đổi thông tin tài khoản VietQR nhận cọc. Vui lòng nhập lại mật khẩu Admin để xác nhận:',
-      '',
-      'Nhập mật khẩu Admin...'
-    );
+    const pwd = await adminPrompt({
+      title: 'Xác thực đổi tài khoản ngân hàng',
+      message: 'Bạn đang thay đổi thông tin tài khoản VietQR nhận cọc. Vui lòng nhập lại mật khẩu Admin để xác nhận:',
+      defaultValue: '',
+      placeholder: 'Nhập mật khẩu Admin...',
+      inputType: 'password'
+    });
     if (pwd === null || !pwd.trim()) {
       if (window.SanBongApp?.showToast) window.SanBongApp.showToast('Đã hủy lưu vì chưa xác nhận mật khẩu.', 'warning', 3000);
       return;

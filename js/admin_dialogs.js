@@ -147,6 +147,8 @@ function showAdminPrompt({
     titleEl.textContent = title || 'Nhập thông tin';
     msgEl.textContent = message || '';
     inputWrap.classList.remove('hidden');
+    const labelEl = inputWrap.querySelector('label[for="admin-dialog-input"]');
+    if (labelEl) labelEl.textContent = (inputType === 'password') ? 'Mật khẩu xác nhận' : 'Thông tin bổ sung';
     inputEl.type = inputType || 'text';
     inputEl.placeholder = placeholder || '';
     inputEl.value = defaultValue !== undefined && defaultValue !== null ? String(defaultValue) : '';

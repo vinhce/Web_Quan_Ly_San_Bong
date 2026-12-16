@@ -86,7 +86,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       primaryBookBtn.removeAttribute('href');
       primaryBookBtn.setAttribute('disabled', 'true');
     } else {
-      primaryBookBtn.href = `/booking?pitchId=${encodeURIComponent(pitch.id)}${activeType ? '&type=' + encodeURIComponent(activeType) : ''}`;
+      const bookingPath = `booking?pitchId=${encodeURIComponent(pitch.id)}${activeType ? '&type=' + encodeURIComponent(activeType) : ''}`;
+      primaryBookBtn.href = window.SanBongApp?.getRelativePath ? window.SanBongApp.getRelativePath(bookingPath) : `/${bookingPath}`;
     }
   }
 
@@ -331,7 +332,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     widgetSubmitBtn.addEventListener('click', () => {
       const d = widgetDateInput ? widgetDateInput.value : today;
       const s = widgetSlotSelect ? widgetSlotSelect.value : '';
-      window.location.href = `/booking?pitchId=${encodeURIComponent(pitch.id)}&date=${encodeURIComponent(d)}&slotId=${encodeURIComponent(s)}`;
+      const bookingPath = `booking?pitchId=${encodeURIComponent(pitch.id)}&date=${encodeURIComponent(d)}&slotId=${encodeURIComponent(s)}`;
+      window.location.href = window.SanBongApp?.getRelativePath ? window.SanBongApp.getRelativePath(bookingPath) : `/${bookingPath}`;
     });
   }
 
