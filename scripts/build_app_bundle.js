@@ -46,6 +46,8 @@ const orchestrator = `(function () {
     getVietQRUrl: helpers.getVietQRUrl || (() => ''),
     renderQRCodeSVG: helpers.renderQRCodeSVG || (() => ''),
     downloadTicketQR: helpers.downloadTicketQR || (() => {}),
+    buildBookingICSContent: helpers.buildBookingICSContent || (() => ''),
+    downloadBookingICS: helpers.downloadBookingICS || (() => false),
     playScanBeep: helpers.playScanBeep || (() => {}),
     SanBongDB: db,
     renderNavbar: ui.renderNavbar || (() => ''),

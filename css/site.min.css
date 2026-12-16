@@ -1070,6 +1070,7 @@ img,video{max-width:100%;height:auto}
 .sm\:grid-cols-7{grid-template-columns:repeat(7,minmax(0,1fr))}
 .sm\:flex-row{flex-direction:row}
 .sm\:flex-col{flex-direction:column}
+.sm\:flex-wrap{flex-wrap:wrap}
 .sm\:flex-nowrap{flex-wrap:nowrap}
 .sm\:items-start{align-items:flex-start}
 .sm\:items-end{align-items:flex-end}

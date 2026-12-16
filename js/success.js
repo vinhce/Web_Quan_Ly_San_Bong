@@ -258,8 +258,50 @@ document.addEventListener('DOMContentLoaded', async () => {
   const qrMount = document.getElementById('ticket-qr-mount');
   const titleEl = document.getElementById('success-page-title') || document.querySelector('main h1');
   const checkedInSubtitleEl = subtitleEl || document.querySelector('main h1 + p');
+  const maintBannerEl = document.getElementById('ticket-maintenance-banner');
+  const maintReasonEl = document.getElementById('ticket-maintenance-reason');
+  const isMaintAffected = window.SanBongApp?.isTruthyFlag
+    ? window.SanBongApp.isTruthyFlag(booking.maintenanceAffected)
+    : (booking.maintenanceAffected === true || Number(booking.maintenanceAffected) === 1);
+
+  if (maintBannerEl) {
+    if (!isCancelledTicket && isMaintAffected) {
+      maintBannerEl.classList.remove('hidden');
+      if (maintReasonEl && booking.maintenanceReason) {
+        maintReasonEl.textContent = `${booking.maintenanceReason} — Check-in QR tạm khóa. Quý khách có thể bấm Hủy đặt sân để được hoàn 100% tiền đã cọc (không phạt) hoặc liên hệ sân để đổi sân / dời lịch.`;
+      }
+    } else {
+      maintBannerEl.classList.add('hidden');
+    }
+  }
+
+  const addCalBtn = document.getElementById('btn-ticket-add-calendar');
+  if (addCalBtn) {
+    addCalBtn.addEventListener('click', () => {
+      if (window.SanBongApp?.downloadBookingICS) {
+        window.SanBongApp.downloadBookingICS(booking);
+      }
+    });
+  }
+
+  const cancelBtn = document.getElementById('btn-ticket-cancel');
+  if (cancelBtn) {
+    if (isCancelledTicket || isCheckedInStatus(booking.status)) {
+      cancelBtn.classList.add('hidden');
+    } else {
+      cancelBtn.addEventListener('click', () => {
+        const target = `history?code=${encodeURIComponent(booking.code)}&cancel=1`;
+        window.location.href = window.SanBongApp?.getRelativePath ? window.SanBongApp.getRelativePath(target) : ('/' + target);
+      });
+    }
+  }
 
   const renderTicketQR = (checkedIn) => {
+    if (!isCancelledTicket && isMaintAffected) {
+      if (qrBox) qrBox.classList.add('hidden');
+      if (qrMount) qrMount.innerHTML = '';
+      return;
+    }
     if (isUnpaidDeposit) {
       if (qrBox) qrBox.classList.add('hidden');
       if (qrMount) qrMount.innerHTML = '';

@@ -180,20 +180,27 @@
         <div id="modal-code" class="font-mono font-extrabold text-base text-[#0F172A]">---</div>
         <div id="modal-pitch" class="text-sm font-bold text-[#16A34A]">---</div>
         <div id="modal-time" class="text-xs text-[#64748B]">---</div>
+        <div id="modal-money-boxes" class="grid grid-cols-2 gap-2.5 text-left text-xs pt-1"></div>
       </div>
 
       <div id="modal-ticket-notice" class="text-xs text-[#64748B] text-center">
         Đưa mã này cho nhân viên tại quầy để mở đèn và nhận sân đúng giờ.
       </div>
 
-      <div class="flex gap-2">
-        <button type="button" id="modal-download-qr-btn" onclick="window.SanBongApp.downloadTicketQR && window.SanBongApp.downloadTicketQR(document.getElementById('modal-code')?.textContent)" class="btn-base btn-primary flex-1 text-xs font-bold flex items-center justify-center gap-1.5">
-          <span>💾</span> Tải vé QR về máy
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" id="modal-download-qr-btn" onclick="window.SanBongApp.downloadTicketQR && window.SanBongApp.downloadTicketQR(document.getElementById('modal-code')?.textContent)" class="btn-base btn-primary min-h-[44px] text-xs font-bold flex items-center justify-center gap-1.5">
+          <span>💾</span> Tải vé QR
         </button>
-        <a id="modal-ticket-pay-link" href="/checkout" class="hidden btn-base btn-primary flex-1 text-xs font-bold flex items-center justify-center gap-1.5">
+        <button type="button" id="modal-add-calendar-btn" class="btn-base btn-secondary min-h-[44px] text-xs font-bold flex items-center justify-center gap-1.5">
+          <span>📅</span> Thêm vào lịch
+        </button>
+        <a id="modal-ticket-pay-link" href="/checkout" class="hidden col-span-2 btn-base btn-primary min-h-[44px] text-xs font-bold flex items-center justify-center gap-1.5">
           💳 Thanh toán cọc ngay
         </a>
-        <button type="button" onclick="closeTicketModal()" class="btn-base btn-secondary flex-1 text-xs font-bold">
+        <button type="button" id="modal-cancel-booking-btn" class="hidden btn-base min-h-[44px] border border-red-300 text-red-600 bg-white hover:bg-red-50 text-xs font-bold">
+          Hủy đặt sân
+        </button>
+        <button type="button" onclick="closeTicketModal()" class="btn-base btn-secondary min-h-[44px] text-xs font-bold">
           Đóng cửa sổ
         </button>
       </div>

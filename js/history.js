@@ -14,6 +14,14 @@ let pendingFocusBookingCode = (() => {
     return '';
   }
 })();
+let pendingAutoCancelCode = (() => {
+  try {
+    const sp = new URLSearchParams(window.location.search);
+    return sp.get('cancel') === '1' ? (sp.get('code') || '').trim().toUpperCase() : '';
+  } catch (e) {
+    return '';
+  }
+})();
 
 function focusHistoryBooking(code) {
   const cleanCode = String(code || '').trim().toUpperCase();
@@ -171,6 +179,11 @@ async function updateHistoryUserInfo() {
         await syncReviewedMap(db);
         if (pendingFocusBookingCode) {
           focusHistoryBooking(pendingFocusBookingCode);
+        }
+        if (pendingAutoCancelCode) {
+          const codeToCancel = pendingAutoCancelCode;
+          pendingAutoCancelCode = '';
+          cancelBooking(codeToCancel);
         }
       }
     }
@@ -732,10 +745,43 @@ function viewQRCode(bookingCode) {
 
   if (mTime) {
     const rem = window.SanBongApp.formatVND(remainingAmt);
+    const remCls = isTerminal ? 'text-[#64748B]' : 'text-[#DC2626]';
     const timeHeader = (meta.weeks > 1 && meta.packageDates.length > 0)
       ? `Gói ${meta.weeks} tuần (${meta.packageDates[0]} – ${meta.packageDates[meta.packageDates.length - 1]}) · ${b.slotTime}`
       : `${window.SanBongApp.formatDateVN(b.date)} · ${b.slotTime}`;
-    mTime.innerHTML = `${esc(timeHeader)}<br><span class="text-[11px] font-bold text-[#0F172A]">Tổng: ${window.SanBongApp.formatVND(totalAmt)} · Đã thu: ${window.SanBongApp.formatVND(paidDisplay)} · Còn lại: <span class="text-[#DC2626]">${rem}</span></span>`;
+    mTime.innerHTML = `${esc(timeHeader)}<br><span class="text-[11px] font-bold text-[#0F172A]">Tổng: ${window.SanBongApp.formatVND(totalAmt)} · Đã thu: ${window.SanBongApp.formatVND(paidDisplay)} · Còn lại: <span class="${remCls}">${rem}</span></span>`;
+  }
+
+  const moneyBoxesEl = document.getElementById('modal-money-boxes');
+  if (moneyBoxesEl) {
+    moneyBoxesEl.innerHTML = `
+      <div class="p-2.5 rounded-xl bg-[#DCFCE7] border border-[#BBF7D0]">
+        <div class="text-[11px] font-bold text-[#15803D]">Đã cọc / thu</div>
+        <div class="font-heading font-extrabold text-sm text-[#16A34A]">${window.SanBongApp.formatVND(paidDisplay)}</div>
+      </div>
+      <div class="p-2.5 rounded-xl bg-white border border-[#E2E8F0]">
+        <div class="text-[11px] font-bold text-[#64748B]">Còn lại</div>
+        <div class="font-heading font-extrabold text-sm ${isTerminal ? 'text-[#64748B]' : 'text-[#0F172A]'}">${window.SanBongApp.formatVND(remainingAmt)}</div>
+      </div>`;
+  }
+
+  const calBtn = document.getElementById('modal-add-calendar-btn');
+  if (calBtn) {
+    calBtn.onclick = () => {
+      if (window.SanBongApp?.downloadBookingICS) {
+        window.SanBongApp.downloadBookingICS(b);
+      }
+    };
+  }
+
+  const cancelBtn = document.getElementById('modal-cancel-booking-btn');
+  if (cancelBtn) {
+    const canCancel = !isTerminal && meta.normStatus !== 'Hoàn thành' && meta.normStatus !== 'Đang đá';
+    cancelBtn.classList.toggle('hidden', !canCancel);
+    cancelBtn.onclick = () => {
+      closeTicketModal();
+      cancelBooking(b.code);
+    };
   }
 
   const qrMount = document.getElementById('modal-qr-mount');

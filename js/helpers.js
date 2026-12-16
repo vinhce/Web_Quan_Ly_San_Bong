@@ -622,6 +622,62 @@
     }
   }
 
+  function buildBookingICSContent(booking) {
+    if (!booking || typeof booking !== 'object') return '';
+    const dateISO = String(booking.date || booking.booking_date || '').trim().slice(0, 10);
+    const slotTime = String(booking.slotTime || booking.slot_time || '').trim();
+    const parts = slotTime.match(/(\d{1,2}):(\d{2})\s*[-–]\s*(\d{1,2}):(\d{2})/);
+    const ymd = dateISO.replace(/-/g, '');
+    if (!/^\d{8}$/.test(ymd)) return '';
+    const sH = parts ? String(parts[1]).padStart(2, '0') : '18';
+    const sM = parts ? String(parts[2]).padStart(2, '0') : '00';
+    const eH = parts ? String(parts[3]).padStart(2, '0') : '20';
+    const eM = parts ? String(parts[4]).padStart(2, '0') : '00';
+    const cleanIcs = (s) => String(s || '').replace(/[\r\n]+/g, ' ').replace(/([,;\\])/g, '\\$1');
+    const code = String(booking.code || 'SANBONG').trim();
+    const pitchName = String(booking.pitchName || booking.pitch_name || booking.pitchId || 'Sân Bóng Pro').trim();
+    const nowStamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
+    return [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//SanBongPro//BookingTicket//VI',
+      'CALSCALE:GREGORIAN',
+      'BEGIN:VEVENT',
+      `UID:${cleanIcs(code)}@sanbongpro.vn`,
+      `DTSTAMP:${nowStamp}`,
+      `DTSTART;TZID=Asia/Ho_Chi_Minh:${ymd}T${sH}${sM}00`,
+      `DTEND;TZID=Asia/Ho_Chi_Minh:${ymd}T${eH}${eM}00`,
+      `SUMMARY:${cleanIcs(`Đá bóng: ${pitchName} (${code})`)}`,
+      'LOCATION:Khu liên hợp Thể thao Pro\\, Số 18 Lê Đức Thọ\\, Mỹ Đình\\, Hà Nội',
+      `DESCRIPTION:${cleanIcs(`Mã đặt sân: ${code}. Vui lòng có mặt trước 10-15 phút để check-in QR.`)}`,
+      'END:VEVENT',
+      'END:VCALENDAR'
+    ].join('\r\n');
+  }
+
+  function downloadBookingICS(booking) {
+    const content = buildBookingICSContent(booking);
+    if (!content) return false;
+    try {
+      const code = String(booking?.code || 'booking').replace(/[^A-Za-z0-9_-]/g, '');
+      const blob = new Blob([content], { type: 'text/calendar;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Lich-SanBong-${code}.ics`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => { try { URL.revokeObjectURL(url); } catch (e) {} }, 1000);
+      if (window.SanBongApp?.showToast) {
+        window.SanBongApp.showToast('✓ Đã tải tệp lịch (.ics) về máy!', 'success');
+      }
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   window.SanBongHelpers = {
     isTruthyFlag,
     isTestPitch,
@@ -649,7 +705,9 @@
     getVietQRUrl,
     renderQRCodeSVG,
     playScanBeep,
-    downloadTicketQR
+    downloadTicketQR,
+    buildBookingICSContent,
+    downloadBookingICS
   };
 
   window.isTruthyFlag = isTruthyFlag;
