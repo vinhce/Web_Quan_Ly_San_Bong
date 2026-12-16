@@ -143,7 +143,7 @@ window.SanBongApp.SanBongAPI = {
     const key = `${pitchId}__${date}`;
     const now = Date.now();
     const cached = this._bookedSlotsCache[key];
-    if (!force && cached && (now - cached.at) < 3000) {
+    if (!force && cached && (now - cached.at) < 15000) {
       return cached.data;
     }
     if (!force && this._bookedSlotsInFlight[key]) {

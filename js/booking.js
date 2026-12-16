@@ -150,15 +150,31 @@ function selectQuickDate(iso) {
   if (bookingMode === 'monthly') updateMonthlyPackage();
   updateBillSummary();
 }
+const BOOKED_SLOTS_POLL_MS = 20000;
+const BOOKED_SLOTS_TTL_MS = 15000;
 let serverBookedSlotsCache = {};
 const _bookedSlotsInFlight = {};
 const _bookedSlotsFetchedAt = {};
+const _bookedSlotsSignatures = {};
+let _lastRenderedSlotsKeySig = '';
+let _lastVisibilitySyncAt = 0;
+
+function computeBookedSlotsSig(entry) {
+  if (!entry || typeof entry !== 'object') return '';
+  return JSON.stringify({
+    b: Array.isArray(entry.bookedList) ? entry.bookedList : [],
+    m: Array.isArray(entry.maintenanceWindows) ? entry.maintenanceWindows : []
+  });
+}
+
 async function fetchServerBookedSlots(pitchId, dateStr, force = false) {
   if (!pitchId || !dateStr) return { bookedList: [], maintenanceWindows: [] };
   const key = `${pitchId}__${dateStr}`;
   const now = Date.now();
-  if (!force && serverBookedSlotsCache[key] && (now - (_bookedSlotsFetchedAt[key] || 0)) < 2500) {
-    return serverBookedSlotsCache[key];
+  if (!force && serverBookedSlotsCache[key] && (now - (_bookedSlotsFetchedAt[key] || 0)) < BOOKED_SLOTS_TTL_MS) {
+    const cached = serverBookedSlotsCache[key];
+    Object.defineProperty(cached, '_changed', { value: false, configurable: true });
+    return cached;
   }
   if (!force && _bookedSlotsInFlight[key]) {
     return _bookedSlotsInFlight[key];
@@ -166,13 +182,9 @@ async function fetchServerBookedSlots(pitchId, dateStr, force = false) {
 
   const reqPromise = (async () => {
     try {
+      let nextEntry = null;
       if (window.SanBongApp?.SanBongAPI?.fetchBookedSlots) {
-        const entry = await window.SanBongApp.SanBongAPI.fetchBookedSlots(pitchId, dateStr, force);
-        if (entry) {
-          serverBookedSlotsCache[key] = entry;
-          _bookedSlotsFetchedAt[key] = Date.now();
-          return entry;
-        }
+        nextEntry = await window.SanBongApp.SanBongAPI.fetchBookedSlots(pitchId, dateStr, force);
       } else {
         const getRel = window.SanBongApp?.getRelativePath || (p => '/' + p.replace(/^\//, ''));
         const url = getRel(`api/bookings.php?action=booked_slots&pitch_id=${encodeURIComponent(pitchId)}&date=${encodeURIComponent(dateStr)}`);
@@ -180,18 +192,26 @@ async function fetchServerBookedSlots(pitchId, dateStr, force = false) {
         if (res.ok) {
           const json = await res.json();
           if (json && json.success) {
-            const entry = {
+            nextEntry = {
               bookedList: Array.isArray(json.data) ? json.data : [],
               maintenanceWindows: Array.isArray(json.maintenanceWindows) ? json.maintenanceWindows : []
             };
-            serverBookedSlotsCache[key] = entry;
-            _bookedSlotsFetchedAt[key] = Date.now();
-            return entry;
           }
         }
       }
+      if (nextEntry) {
+        const nextSig = computeBookedSlotsSig(nextEntry);
+        const changed = _bookedSlotsSignatures[key] !== nextSig;
+        _bookedSlotsSignatures[key] = nextSig;
+        serverBookedSlotsCache[key] = nextEntry;
+        _bookedSlotsFetchedAt[key] = Date.now();
+        Object.defineProperty(nextEntry, '_changed', { value: changed, configurable: true });
+        return nextEntry;
+      }
     } catch (e) {}
-    return serverBookedSlotsCache[key] || { bookedList: [], maintenanceWindows: [] };
+    const fallback = serverBookedSlotsCache[key] || { bookedList: [], maintenanceWindows: [] };
+    Object.defineProperty(fallback, '_changed', { value: false, configurable: true });
+    return fallback;
   })();
 
   _bookedSlotsInFlight[key] = reqPromise;
@@ -344,7 +364,10 @@ function renderSlots(skipServerFetch = false) {
   const selStart = activeSlotObj ? String(activeSlotObj.start || (activeSlotObj.time ? activeSlotObj.time.split('-')[0] : '') || '').trim() : '';
   const selEnd = activeSlotObj ? String(activeSlotObj.end || (activeSlotObj.time ? activeSlotObj.time.split('-')[1] : '') || '').trim() : '';
 
-  container.innerHTML = slotsWithStatus.map(s => {
+  const renderKeySig = `${cacheKey}::${_bookedSlotsSignatures[cacheKey] || ''}::${selectedSlotId || ''}::${typeof bookingMode !== 'undefined' ? bookingMode : ''}`;
+  if (!skipServerFetch || _lastRenderedSlotsKeySig !== renderKeySig) {
+    _lastRenderedSlotsKeySig = renderKeySig;
+    container.innerHTML = slotsWithStatus.map(s => {
     const isPast = isSlotPast(s);
     const isSelected = s.id === selectedSlotId;
     const isMaint = s.status === 'Bảo trì';
@@ -450,6 +473,7 @@ function renderSlots(skipServerFetch = false) {
       </button>
     `;
   }).join('');
+  }
   const badge = document.getElementById('selected-slot-badge');
   if (badge) {
     if (activeSlotObj) {
@@ -461,8 +485,9 @@ function renderSlots(skipServerFetch = false) {
     }
   }
   if (!skipServerFetch) {
+    const sigBefore = _bookedSlotsSignatures[cacheKey] || '';
     fetchServerBookedSlots(selectedPitchId, selectedDate).then(entry => {
-      if (entry) {
+      if (entry && (entry._changed || (_bookedSlotsSignatures[cacheKey] || '') !== sigBefore)) {
         renderSlots(true);
         updateBillSummary();
       }
@@ -1622,20 +1647,29 @@ window.openWaitlistPrompt = function(slotId, slotTime) {
   });
 };
 
-// Tự động đồng bộ trạng thái cọc giữa các tài khoản và thiết bị khác nhau mỗi 6 giây
+// Tự động đồng bộ trạng thái cọc giữa các tài khoản và thiết bị khác nhau mỗi 20 giây (chỉ khi tab hiển thị & dữ liệu đổi)
 if (!window._bookingAutoSyncTimer) {
   window._bookingAutoSyncTimer = setInterval(() => {
-    if (document.visibilityState === 'visible' && window.selectedPitchId && window.selectedDate) {
-      fetchServerBookedSlots(window.selectedPitchId, window.selectedDate, true).then(entry => {
-        if (entry) renderSlots(true);
+    if (document.visibilityState !== 'visible') return;
+    const pid = (typeof selectedPitchId !== 'undefined' && selectedPitchId) || window.selectedPitchId;
+    const dt = (typeof selectedDate !== 'undefined' && selectedDate) || window.selectedDate;
+    if (pid && dt) {
+      fetchServerBookedSlots(pid, dt, true).then(entry => {
+        if (entry && entry._changed) renderSlots(true);
       });
     }
-  }, 6000);
+  }, BOOKED_SLOTS_POLL_MS);
 
   window.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && window.selectedPitchId && window.selectedDate) {
-      fetchServerBookedSlots(window.selectedPitchId, window.selectedDate, true).then(entry => {
-        if (entry) renderSlots(true);
+    if (document.visibilityState !== 'visible') return;
+    const now = Date.now();
+    if (now - _lastVisibilitySyncAt < 5000) return;
+    _lastVisibilitySyncAt = now;
+    const pid = (typeof selectedPitchId !== 'undefined' && selectedPitchId) || window.selectedPitchId;
+    const dt = (typeof selectedDate !== 'undefined' && selectedDate) || window.selectedDate;
+    if (pid && dt) {
+      fetchServerBookedSlots(pid, dt, true).then(entry => {
+        if (entry && entry._changed) renderSlots(true);
       });
     }
   });
