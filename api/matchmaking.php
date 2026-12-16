@@ -17,7 +17,7 @@ if (!$pdo) {
 
 $settings = get_system_settings_map($pdo);
 $matchmakingEnabled = ((string)($settings['matchmaking_enabled'] ?? '1') !== '0');
-$requireApproval = ((string)($settings['matchmaking_require_approval'] ?? '0') === '1');
+$requireApproval = false;
 
 if ($method === 'GET') {
     if (!$matchmakingEnabled) {
@@ -177,7 +177,7 @@ if ($method === 'POST') {
         $postCode = 'KEO-' . date('ymd') . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 5));
         $currentUser = get_authenticated_user($pdo);
         $userId = $currentUser ? (int)$currentUser['id'] : null;
-        $initialStatus = $requireApproval ? 'pending' : 'open';
+        $initialStatus = 'open';
 
         $stmt = $pdo->prepare("
             INSERT INTO matchmaking_posts
@@ -202,7 +202,7 @@ if ($method === 'POST') {
             $note
         ]);
 
-        $statusTag = $requireApproval ? '⏳ CHỜ ADMIN DUYỆT' : '✅ ĐANG MỞ';
+        $statusTag = '✅ ĐANG MỞ';
         $tgMsg = "⚽ <b>CÓ KÈO TÌM ĐỐI MỚI ({$statusTag})</b>\n"
                . "• Mã kèo: <code>" . tg_escape($postCode) . "</code>\n"
                . "• Đội bóng: <b>" . tg_escape($teamName) . "</b> (Cap: " . tg_escape($captainName) . ")\n"
@@ -212,9 +212,7 @@ if ($method === 'POST') {
                . "• SĐT liên hệ: <code>" . tg_escape($phone) . "</code>";
         send_telegram_notification($tgMsg, 'matchmaking', $pdo);
 
-        $msg = $requireApproval
-            ? 'Đã gửi bài tìm đối thành công! Bài đăng đang chờ Quản trị viên duyệt trước khi hiển thị công khai.'
-            : 'Đăng tìm đối thủ thành công! Chúc đội của bạn tìm được đối tác ưng ý.';
+        $msg = 'Đăng tìm đối thủ thành công! Chúc đội của bạn tìm được đối tác ưng ý.';
 
         json_response([
             'success'   => true,

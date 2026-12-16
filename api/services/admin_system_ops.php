@@ -108,13 +108,13 @@ function handle_admin_system_ops(string $action, string $method, PDO $pdo, array
         return true;
     }
 
-    // 5.5 Ghép kèo: Danh sách & Kiểm duyệt
+    // 5.5 Ghép kèo: Danh sách & Quản lý
     if ($action === 'get_matchmaking_admin') {
         $mgr = require_manager_or_admin($pdo);
         $status = sanitize_string($_GET['status'] ?? 'all', 20);
         $where = ["1=1"];
         $params = [];
-        if ($status !== 'all' && in_array($status, ['pending', 'open', 'matched', 'closed', 'rejected'], true)) {
+        if ($status !== 'all' && in_array($status, ['open', 'matched', 'closed'], true)) {
             $where[] = "m.status = ?";
             $params[] = $status;
         }
@@ -123,7 +123,7 @@ function handle_admin_system_ops(string $action, string $method, PDO $pdo, array
             FROM matchmaking_posts m
             LEFT JOIN pitches p ON m.pitch_id = p.id
             WHERE " . implode(' AND ', $where) . "
-            ORDER BY FIELD(m.status, 'pending', 'open', 'matched', 'closed', 'rejected'), m.match_date ASC, m.id DESC
+            ORDER BY FIELD(m.status, 'open', 'matched', 'closed'), m.match_date ASC, m.id DESC
             LIMIT 200
         ");
         $stmt->execute($params);
@@ -135,7 +135,7 @@ function handle_admin_system_ops(string $action, string $method, PDO $pdo, array
         $mgr = require_manager_or_admin($pdo);
         $postCode = strtoupper(sanitize_string($data['post_code'] ?? $data['postCode'] ?? '', 40));
         $decision = sanitize_string($data['decision'] ?? $data['sub_action'] ?? '', 20);
-        if ($postCode === '' || !in_array($decision, ['approve', 'reject', 'close', 'open'], true)) {
+        if ($postCode === '' || !in_array($decision, ['close', 'open'], true)) {
             json_error('Thiếu mã tin hoặc quyết định không hợp lệ.', 400, 'ERR_INVALID_PARAMS');
         }
 
@@ -146,13 +146,13 @@ function handle_admin_system_ops(string $action, string $method, PDO $pdo, array
             json_error('Không tìm thấy tin tìm đối tương ứng.', 404, 'ERR_NOT_FOUND');
         }
 
-        $targetStatus = ($decision === 'approve' || $decision === 'open') ? 'open' : ($decision === 'reject' ? 'rejected' : 'closed');
+        $targetStatus = ($decision === 'open') ? 'open' : 'closed';
         $pdo->prepare("UPDATE matchmaking_posts SET status = ? WHERE id = ?")->execute([$targetStatus, (int)$post['id']]);
         write_audit_log($pdo, 'MATCHMAKING_MODERATE', $postCode, $post['status'], "Chuyển {$targetStatus} (Đội {$post['team_name']})", $mgr);
 
         json_response([
             'success' => true,
-            'message' => $targetStatus === 'open' ? "Đã duyệt tin {$postCode}." : "Đã cập nhật tin {$postCode} thành {$targetStatus}.",
+            'message' => $targetStatus === 'open' ? "Đã mở lại tin {$postCode}." : "Đã đóng tin {$postCode}.",
             'data'    => ['post_code' => $postCode, 'status' => $targetStatus]
         ]);
         return true;

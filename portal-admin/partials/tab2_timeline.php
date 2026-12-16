@@ -41,45 +41,6 @@
           </div>
         </div>
 
-        <!-- Danh sách chờ (Waitlist) -->
-        <div class="ui-card p-5 space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#E2E8F0]">
-            <div>
-              <h3 class="font-heading font-bold text-sm text-[#0F172A]">Danh Sách Chờ Sân Trống (Waitlist)</h3>
-              <p class="text-[11px] text-[#64748B]">Khách hàng đăng ký chờ khi khung giờ kín lịch — Tự động báo khi có ca hủy/quá hạn</p>
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-              <input type="date" id="waitlist-date-filter" data-vn-datepicker="1" data-allow-past="1" onchange="loadWaitlistAdmin()" class="h-8 px-2.5 rounded-lg border border-[#CBD5E1] text-xs font-semibold">
-              <select id="waitlist-status-filter" onchange="loadWaitlistAdmin()" class="h-8 px-2.5 rounded-lg border border-[#CBD5E1] text-xs font-semibold">
-                <option value="all">Tất cả trạng thái</option>
-                <option value="waiting">Đang chờ (waiting)</option>
-                <option value="notified">Đã báo sân trống (notified)</option>
-                <option value="converted">Đã gán sân (converted)</option>
-                <option value="cancelled">Đã hủy / Hết hạn</option>
-              </select>
-              <button type="button" onclick="loadWaitlistAdmin()" class="px-3 h-8 rounded-lg border border-[#CBD5E1] bg-white hover:bg-slate-50 text-xs font-bold cursor-pointer">Làm mới</button>
-            </div>
-          </div>
-          <div class="overflow-x-auto">
-            <table class="w-full text-left text-xs border-collapse min-w-[740px]">
-              <thead>
-                <tr class="border-b border-[#E2E8F0] text-[#64748B] font-bold uppercase text-[10px]">
-                  <th class="py-2 pr-3">Ngày đá</th>
-                  <th class="py-2 pr-3">Sân & Khung giờ</th>
-                  <th class="py-2 pr-3">Khách hàng</th>
-                  <th class="py-2 pr-3">SĐT liên hệ</th>
-                  <th class="py-2 pr-3">Ghi chú</th>
-                  <th class="py-2 pr-3">Trạng thái</th>
-                  <th class="py-2 text-right">Thao tác</th>
-                </tr>
-              </thead>
-              <tbody id="admin-waitlist-tbody" class="divide-y divide-[#F1F5F9]">
-                <tr><td colspan="7" class="py-4 text-center text-[#94A3B8]">Đang tải danh sách chờ...</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
         <!-- 5.2 Lịch Cố Định Hàng Tuần (Recurring Schedules) -->
         <div id="recurring-schedules-card" class="ui-card p-5 space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E2E8F0]">
@@ -177,21 +138,19 @@
         </div>
 
         <?php if (!isset($isManagerOrAdmin) || $isManagerOrAdmin): ?>
-        <!-- 5.5 Kiểm Duyệt Tin Tìm Đối / Ghép Kèo -->
+        <!-- 5.5 Quản Lý Tin Tìm Đối / Ghép Kèo -->
         <div id="matchmaking-moderation-card" class="ui-card p-5 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#E2E8F0]">
             <div>
-              <h3 class="font-heading font-bold text-sm text-[#0F172A]">5.5 Kiểm Duyệt Tin Tìm Đối / Ghép Kèo</h3>
-              <p class="text-[11px] text-[#64748B]">Duyệt, từ chối hoặc đóng các tin tìm đối giao hữu do đội bóng đăng tải</p>
+              <h3 class="font-heading font-bold text-sm text-[#0F172A]">5.5 Quản Lý Tin Tìm Đối / Ghép Kèo</h3>
+              <p class="text-[11px] text-[#64748B]">Theo dõi hoặc đóng các tin tìm đối giao hữu do đội bóng đăng tải (tin đăng hiển thị ngay, không cần chờ duyệt)</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
               <select id="mm-admin-status-filter" onchange="loadMatchmakingAdmin()" class="h-8 px-2.5 rounded-lg border border-[#CBD5E1] text-xs font-semibold">
                 <option value="all">Tất cả trạng thái</option>
-                <option value="pending">Chờ duyệt (pending)</option>
                 <option value="open">Đang mở (open)</option>
                 <option value="matched">Đã ghép kèo (matched)</option>
                 <option value="closed">Đã đóng (closed)</option>
-                <option value="rejected">Từ chối (rejected)</option>
               </select>
               <button type="button" onclick="loadMatchmakingAdmin()" class="px-3 h-8 rounded-lg border border-[#CBD5E1] bg-white hover:bg-slate-50 text-xs font-bold cursor-pointer">Làm mới</button>
             </div>

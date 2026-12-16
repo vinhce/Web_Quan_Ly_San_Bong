@@ -534,7 +534,6 @@ function switchAdminTab(moduleKey) {
     if (typeof renderTimelineGantt === 'function') renderTimelineGantt(true);
     if (typeof initRecurringScheduleForm === 'function') initRecurringScheduleForm();
     if (typeof loadRecurringSchedules === 'function') loadRecurringSchedules();
-    if (typeof loadWaitlistAdmin === 'function') loadWaitlistAdmin();
     if (typeof loadMatchmakingAdmin === 'function') loadMatchmakingAdmin();
   }
   if (moduleKey === 'quick-booking') {

@@ -66,9 +66,7 @@ function handleLogout() {
     const navItems = [
       { label: 'Trang chủ', href: getRelativePath('') },
       { label: 'Danh sách sân', href: getRelativePath('fields') },
-      { label: 'Đặt sân nhanh', href: getRelativePath('booking') },
-      ...(showMatchmaking ? [{ label: 'Tìm đối / Ghép kèo', href: getRelativePath('matchmaking') }] : []),
-      ...(currentUser ? [{ label: 'Lịch sử & Hội viên', href: getRelativePath('history') }] : [])
+      ...(showMatchmaking ? [{ label: 'Tìm đối / Ghép kèo', href: getRelativePath('matchmaking') }] : [])
     ];
 
     if (currentUser && currentUser.role === 'admin') {
