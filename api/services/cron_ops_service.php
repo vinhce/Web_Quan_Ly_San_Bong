@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../security_helper.php';
 require_once __DIR__ . '/../notification_helper.php';
 require_once __DIR__ . '/cancellation_helper.php';
+require_once __DIR__ . '/matchmaking_time_helper.php';
 
 /**
  * Shared Cron Auth, Lockfile, and Overdue/No-Show Operations Service (T5-01, T5-03, T5-04)
@@ -305,16 +306,19 @@ function cron_run_auto_ops(PDO $pdo, array $actor): array {
         );
     }
 
+    $expiredMatchmakingClosed = close_expired_matchmaking_posts($pdo, $nowTs);
+
     return [
-        'success'               => true,
-        'executedAt'            => date('Y-m-d H:i:s'),
-        'graceMinutes'          => $graceMinutes,
-        'noShowReleasedCount'   => count($noShowReleased),
-        'noShowReleased'        => $noShowReleased,
-        'unpaidCancelledCount'  => count($unpaidExpiredReleased),
-        'unpaidCancelled'       => $unpaidExpiredReleased,
-        'pastClosedPlaying'     => $pastClosedPlaying,
-        'pastUnpaidFlagged'     => $pastUnpaidFlagged,
-        'pastClosedNoShow'      => $pastClosedNoShow,
+        'success'                      => true,
+        'executedAt'                   => date('Y-m-d H:i:s'),
+        'graceMinutes'                 => $graceMinutes,
+        'noShowReleasedCount'          => count($noShowReleased),
+        'noShowReleased'               => $noShowReleased,
+        'unpaidCancelledCount'         => count($unpaidExpiredReleased),
+        'unpaidCancelled'              => $unpaidExpiredReleased,
+        'pastClosedPlaying'            => $pastClosedPlaying,
+        'pastUnpaidFlagged'            => $pastUnpaidFlagged,
+        'pastClosedNoShow'             => $pastClosedNoShow,
+        'expiredMatchmakingClosedCount' => $expiredMatchmakingClosed,
     ];
 }

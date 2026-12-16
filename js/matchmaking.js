@@ -325,11 +325,18 @@
     const modal = document.getElementById('post-match-modal');
     if (!modal) return;
     const dateInput = document.getElementById('post-match-date');
-    if (dateInput && !dateInput.value) {
-      const today = getTodayISO();
-      dateInput.value = today;
+    const slotsList = window.SanBongApp?.SanBongDB?.getTimeSlots?.() || [];
+    const today = getTodayISO();
+    const defaultDate = window.SanBongApp?.getDefaultBookingDateISO
+      ? window.SanBongApp.getDefaultBookingDateISO(slotsList)
+      : today;
+    if (dateInput) {
       dateInput.min = today;
+      if (!dateInput.value || dateInput.value < defaultDate) {
+        dateInput.value = defaultDate;
+      }
     }
+    populateMatchmakingSlots();
     prefillUserInfo('post-captain-name', 'post-phone');
     modal.classList.remove('hidden');
     modal.classList.add('flex');
@@ -506,30 +513,39 @@
     const sel = document.getElementById('post-slot-time');
     if (!sel) return;
     const dbSlots = window.SanBongApp?.SanBongDB?.getTimeSlots?.() || [
-      { id: 'S01', time: '05:30 - 07:30', isPeak: false },
-      { id: 'S02', time: '07:30 - 09:30', isPeak: false },
-      { id: 'S03', time: '09:30 - 11:30', isPeak: false },
-      { id: 'S04', time: '14:30 - 16:30', isPeak: false },
-      { id: 'S05', time: '16:30 - 18:30', isPeak: true },
-      { id: 'S06', time: '18:30 - 20:30', isPeak: true },
-      { id: 'S07', time: '20:30 - 22:30', isPeak: false }
+      { id: 'S01', time: '05:30 - 07:30', start: '05:30', isPeak: false },
+      { id: 'S02', time: '07:30 - 09:30', start: '07:30', isPeak: false },
+      { id: 'S03', time: '09:30 - 11:30', start: '09:30', isPeak: false },
+      { id: 'S04', time: '14:30 - 16:30', start: '14:30', isPeak: false },
+      { id: 'S05', time: '16:30 - 18:30', start: '16:30', isPeak: true },
+      { id: 'S06', time: '18:30 - 20:30', start: '18:30', isPeak: true },
+      { id: 'S07', time: '20:30 - 22:30', start: '20:30', isPeak: false }
     ];
     if (!Array.isArray(dbSlots) || dbSlots.length === 0) return;
+    const dateEl = document.getElementById('post-match-date');
+    const selectedDateVal = dateEl?.value || (window.SanBongApp?.getDefaultBookingDateISO ? window.SanBongApp.getDefaultBookingDateISO(dbSlots) : getTodayISO());
     const prevVal = sel.value;
     sel.innerHTML = dbSlots.map(s => {
-      return `<option value="${esc(s.time)}" data-slot-id="${esc(s.id)}">${esc(s.time)}</option>`;
+      const isPast = window.SanBongApp?.isSlotPast ? window.SanBongApp.isSlotPast(s, selectedDateVal) : false;
+      return `<option value="${esc(s.time)}" data-slot-id="${esc(s.id)}" ${isPast ? 'disabled' : ''}>${esc(s.time)}${isPast ? ' (Đã qua)' : ''}</option>`;
     }).join('');
-    if (prevVal && [...sel.options].some(o => o.value === prevVal)) {
-      sel.value = prevVal;
+    const prevOpt = [...sel.options].find(o => o.value === prevVal && !o.disabled);
+    if (prevOpt) {
+      sel.value = prevOpt.value;
     } else {
-      const hotOpt = [...sel.options].find(o => o.dataset.slotId === 'S06' || o.dataset.slotId === 'S05');
-      if (hotOpt) sel.value = hotOpt.value;
+      const nearestFuture = [...sel.options].find(o => !o.disabled);
+      if (nearestFuture) {
+        sel.value = nearestFuture.value;
+      } else {
+        sel.value = '';
+      }
     }
   }
 
   document.addEventListener('DOMContentLoaded', () => {
     populateMatchmakingSlots();
     window.addEventListener('sb-data-synced', populateMatchmakingSlots);
+    document.getElementById('post-match-date')?.addEventListener('change', populateMatchmakingSlots);
     loadMatches();
 
     const postFormEl = document.getElementById('post-match-form');
@@ -599,6 +615,13 @@
 
       const slotSelect = document.getElementById('post-slot-time');
       const selectedSlotOpt = slotSelect?.options?.[slotSelect.selectedIndex];
+      const chosenSlotTime = slotSelect?.value || '';
+      if (!chosenSlotTime || selectedSlotOpt?.disabled || (window.SanBongApp?.isSlotPast && window.SanBongApp.isSlotPast(chosenSlotTime, dateVal))) {
+        markFieldError(slotSelect);
+        notify('Khung giờ này đã qua hoặc chưa hợp lệ. Vui lòng chọn khung giờ trong tương lai.', 'warning');
+        return;
+      }
+      clearFieldError(slotSelect);
       const payload = {
         action: 'create_post',
         team_name: teamNameEl.value.trim(),

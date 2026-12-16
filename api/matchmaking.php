@@ -5,6 +5,7 @@ defined('SANBONG_APP') or define('SANBONG_APP', true);
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/security_helper.php';
 require_once __DIR__ . '/notification_helper.php';
+require_once __DIR__ . '/services/matchmaking_time_helper.php';
 
 secure_session_start();
 $pdo = getDBConnection(false);
@@ -30,6 +31,7 @@ if ($method === 'GET') {
     }
 
     try {
+        close_expired_matchmaking_posts($pdo);
         $currentUser = function_exists('get_authenticated_user') ? get_authenticated_user($pdo) : null;
         $status = sanitize_string($_GET['status'] ?? 'open', 20);
         $pitchType = isset($_GET['pitch_type']) && $_GET['pitch_type'] !== '' ? (int)$_GET['pitch_type'] : null;
@@ -67,7 +69,12 @@ if ($method === 'GET') {
 
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
-        $posts = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $posts = array_values(array_filter($stmt->fetchAll(PDO::FETCH_ASSOC), static function (array $row): bool {
+            if (($row['status'] ?? '') === 'open' && is_matchmaking_slot_past((string)($row['match_date'] ?? ''), (string)($row['slot_time'] ?? ''))) {
+                return false;
+            }
+            return true;
+        }));
 
         foreach ($posts as &$p) {
             $p['pitch_type'] = (int)$p['pitch_type'];
@@ -156,6 +163,9 @@ if ($method === 'POST') {
             } else {
                 $slotId = '';
             }
+        }
+        if (is_matchmaking_slot_past($matchDate, $slotTime)) {
+            json_error('Không thể đăng tin tìm đối vào khung giờ đã qua. Vui lòng chọn khung giờ trong tương lai.', 400, 'ERR_PAST_SLOT');
         }
 
         $postCode = 'KEO-' . date('ymd') . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 5));
@@ -250,6 +260,12 @@ if ($method === 'POST') {
             if ($post['status'] !== 'open') {
                 $pdo->rollBack();
                 json_error('Kèo này đã có đội khác nhận, đang chờ duyệt hoặc đã đóng.', 409, 'ERR_MATCH_NOT_OPEN');
+            }
+            if (is_matchmaking_slot_past((string)($post['match_date'] ?? ''), (string)($post['slot_time'] ?? ''))) {
+                $pdo->prepare("UPDATE matchmaking_posts SET status = 'closed' WHERE id = ? AND status = 'open'")
+                    ->execute([(int)$post['id']]);
+                $pdo->commit();
+                json_error('Khung giờ giao lưu của kèo này đã qua, bài đăng đã tự động đóng.', 409, 'ERR_MATCH_EXPIRED');
             }
             if (normalize_phone($post['phone'] ?? '') === $opponentPhone) {
                 $pdo->rollBack();
