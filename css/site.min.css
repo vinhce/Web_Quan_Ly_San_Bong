@@ -487,6 +487,7 @@ img,video{max-width:100%;height:auto}
 .bg-\[\#2563EB\]{--tw-bg-opacity:1;background-color:rgb(37 99 235/var(--tw-bg-opacity,1))}
 .bg-\[\#4ADE80\]{--tw-bg-opacity:1;background-color:rgb(74 222 128/var(--tw-bg-opacity,1))}
 .bg-\[\#CBD5E1\]{--tw-bg-opacity:1;background-color:rgb(203 213 225/var(--tw-bg-opacity,1))}
+.bg-\[\#D97706\]{--tw-bg-opacity:1;background-color:rgb(217 119 6/var(--tw-bg-opacity,1))}
 .bg-\[\#DBEAFE\]{--tw-bg-opacity:1;background-color:rgb(219 234 254/var(--tw-bg-opacity,1))}
 .bg-\[\#DC2626\]{--tw-bg-opacity:1;background-color:rgb(220 38 38/var(--tw-bg-opacity,1))}
 .bg-\[\#DCFCE7\]{--tw-bg-opacity:1;background-color:rgb(220 252 231/var(--tw-bg-opacity,1))}
@@ -503,6 +504,7 @@ img,video{max-width:100%;height:auto}
 .bg-\[\#FEE2E2\]{--tw-bg-opacity:1;background-color:rgb(254 226 226/var(--tw-bg-opacity,1))}
 .bg-\[\#FEF3C7\]{--tw-bg-opacity:1;background-color:rgb(254 243 199/var(--tw-bg-opacity,1))}
 .bg-\[\#FEF3C7\]\/40{background-color:hsla(48,96%,89%,.4)}
+.bg-\[\#FEF3C7\]\/85{background-color:hsla(48,96%,89%,.85)}
 .bg-amber-100{--tw-bg-opacity:1;background-color:rgb(254 243 199/var(--tw-bg-opacity,1))}
 .bg-amber-200{--tw-bg-opacity:1;background-color:rgb(253 230 138/var(--tw-bg-opacity,1))}
 .bg-amber-50{--tw-bg-opacity:1;background-color:rgb(255 251 235/var(--tw-bg-opacity,1))}
@@ -1043,7 +1045,6 @@ img,video{max-width:100%;height:auto}
 .sm\:grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}
 .sm\:grid-cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .sm\:grid-cols-4{grid-template-columns:repeat(4,minmax(0,1fr))}
-.sm\:grid-cols-5{grid-template-columns:repeat(5,minmax(0,1fr))}
 .sm\:flex-row{flex-direction:row}
 .sm\:flex-col{flex-direction:column}
 .sm\:flex-nowrap{flex-wrap:nowrap}
@@ -1132,6 +1133,7 @@ img,video{max-width:100%;height:auto}
 .lg\:grid-cols-4{grid-template-columns:repeat(4,minmax(0,1fr))}
 .lg\:grid-cols-5{grid-template-columns:repeat(5,minmax(0,1fr))}
 .lg\:grid-cols-6{grid-template-columns:repeat(6,minmax(0,1fr))}
+.lg\:grid-cols-7{grid-template-columns:repeat(7,minmax(0,1fr))}
 .lg\:flex-row{flex-direction:row}
 .lg\:items-center{align-items:center}
 .lg\:gap-6{gap:1.5rem}
