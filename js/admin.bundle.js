@@ -3231,17 +3231,22 @@ async function renderPendingRefunds(filter = null) {
     return;
   }
 
+  const isFlagTrue = (val) => val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true');
   tbody.innerHTML = rows.map(item => {
     const safeCode = escapeSearchHTML(item.code || '');
     const safeCodeJs = escapeJsAttr(item.code || '');
     const isPending = item.refundStatus === 'pending';
-    const bankLine = item.isCashRefund
+    const isCashRefund = isFlagTrue(item.isCashRefund);
+    const isOverdue24h = isFlagTrue(item.isOverdue24h);
+    const canConfirm = isFlagTrue(item.canConfirm);
+    const canEditOrCancel = isFlagTrue(item.canEditOrCancel);
+    const bankLine = isCashRefund
       ? `<span class="font-semibold text-emerald-700">💵 Tiền mặt tại quầy</span>`
       : `<div class="font-semibold text-[#0F172A]">${escapeSearchHTML(item.refundBankName || '---')}</div>
          <div class="font-mono text-[11px] text-[#475569]">${escapeSearchHTML(item.refundAccountMasked || '****')}${item.refundAccountName ? ' · ' + escapeSearchHTML(item.refundAccountName) : ''}</div>`;
 
     const waitBadge = isPending
-      ? (item.isOverdue24h
+      ? (isOverdue24h
           ? `<span class="inline-block mt-0.5 px-2 py-0.5 rounded bg-red-100 text-red-700 text-[10px] font-bold">Quá ${item.hoursWaiting}h (&gt;24h)</span>`
           : `<span class="inline-block mt-0.5 px-2 py-0.5 rounded bg-amber-50 text-amber-800 text-[10px] font-semibold">Chờ ${item.hoursWaiting}h</span>`)
       : `<span class="inline-block mt-0.5 px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-semibold">Đã xong</span>`;
@@ -3255,12 +3260,12 @@ async function renderPendingRefunds(filter = null) {
     if (!isManagerOrAdmin()) {
       actionsHtml = `<span class="text-[11px] text-[#64748B] italic">Chỉ xem</span>`;
     } else if (isPending) {
-      if (item.canConfirm) {
+      if (canConfirm) {
         actionsHtml += `<button type="button" onclick="openRefundProcessModal('${safeCodeJs}')" class="btn-sm btn-primary font-bold cursor-pointer">Xem STK &amp; Đã hoàn</button> `;
       } else {
         actionsHtml += `<button type="button" onclick="openRefundProcessModal('${safeCodeJs}')" class="btn-sm btn-secondary font-semibold cursor-pointer">Xem STK (Cần Admin duyệt)</button> `;
       }
-      if (item.canEditOrCancel) {
+      if (canEditOrCancel) {
         actionsHtml += `<button type="button" onclick="openRefundEditModal('${safeCodeJs}')" class="btn-sm btn-secondary font-semibold cursor-pointer">Sửa</button> `;
         actionsHtml += `<button type="button" onclick="cancelRefundRequestAdmin('${safeCodeJs}')" class="btn-sm btn-danger-outline font-semibold cursor-pointer">Hủy YC</button>`;
       }
@@ -3314,7 +3319,11 @@ async function openRefundProcessModal(code) {
     if (window.SanBongApp?.showToast) window.SanBongApp.showToast(r.message || 'Không thể tải thông tin hoàn cọc.', 'error');
     return;
   }
+  const isFlagTrue = (val) => val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true');
   const d = r.data;
+  const isCashRefund = isFlagTrue(d.isCashRefund);
+  const canConfirm = isFlagTrue(d.canConfirm);
+  const overManagerLimit = isFlagTrue(d.overManagerLimit);
   const fmt = window.SanBongApp?.formatVND || (n => Number(n || 0).toLocaleString('vi-VN') + 'đ');
   document.getElementById('refund-proc-code').value = d.code || code;
   const subEl = document.getElementById('refund-process-subtitle');
@@ -3324,7 +3333,7 @@ async function openRefundProcessModal(code) {
   const qrImg = document.getElementById('refund-proc-vietqr-img');
   const memoEl = document.getElementById('refund-proc-memo-note');
   if (qrWrap && qrImg) {
-    if (d.vietqrUrl && !d.isCashRefund) {
+    if (d.vietqrUrl && !isCashRefund) {
       qrImg.src = d.vietqrUrl;
       if (memoEl) memoEl.textContent = `Nội dung CK: ${d.transferContent || ('HOAN COC ' + d.code)}`;
       qrWrap.classList.remove('hidden');
@@ -3336,7 +3345,7 @@ async function openRefundProcessModal(code) {
 
   const infoEl = document.getElementById('refund-proc-info');
   if (infoEl) {
-    infoEl.innerHTML = d.isCashRefund
+    infoEl.innerHTML = isCashRefund
       ? `<div>• Số tiền hoàn: <strong class="text-[#DC2626] text-sm">${fmt(d.refundAmount)}</strong></div>
          <div>• Phương thức: <strong>Nhận lại tiền mặt tại quầy</strong></div>`
       : `<div>• Số tiền hoàn: <strong class="text-[#DC2626] text-sm">${fmt(d.refundAmount)}</strong></div>
@@ -3353,16 +3362,16 @@ async function openRefundProcessModal(code) {
   const submitBtn = document.getElementById('btn-confirm-refund-submit');
 
   if (warnEl) {
-    if (isPending && !d.canConfirm && d.overManagerLimit) {
+    if (isPending && !canConfirm && overManagerLimit) {
       warnEl.textContent = `⚠️ Đơn hoàn ${fmt(d.refundAmount)} đạt/vượt hạn mức Quản lý (${fmt(d.managerRefundLimitVnd)}). Chỉ Chủ sân (Admin) mới được bấm Xác nhận Đã hoàn.`;
       warnEl.classList.remove('hidden');
     } else {
       warnEl.classList.add('hidden');
     }
   }
-  if (refWrap) refWrap.classList.toggle('hidden', !isPending || !d.canConfirm);
+  if (refWrap) refWrap.classList.toggle('hidden', !isPending || !canConfirm);
   if (refInput) refInput.value = '';
-  if (submitBtn) submitBtn.classList.toggle('hidden', !isPending || !d.canConfirm);
+  if (submitBtn) submitBtn.classList.toggle('hidden', !isPending || !canConfirm);
 
   const modal = document.getElementById('refund-process-modal');
   if (modal) {
@@ -3417,10 +3426,12 @@ function openRefundEditModal(code) {
   const row = cachedPendingRefunds.find(x => x.code === code);
   document.getElementById('refund-edit-code').value = code;
   const methodEl = document.getElementById('refund-edit-method');
-  if (methodEl) methodEl.value = (row && row.isCashRefund) ? 'cash' : 'bank';
-  document.getElementById('refund-edit-bank').value = (row && !row.isCashRefund) ? (row.refundBankName || '') : '';
+  const isFlagTrue = (val) => val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true');
+  const isCashRef = row ? isFlagTrue(row.isCashRefund) : false;
+  if (methodEl) methodEl.value = isCashRef ? 'cash' : 'bank';
+  document.getElementById('refund-edit-bank').value = (row && !isCashRef) ? (row.refundBankName || '') : '';
   document.getElementById('refund-edit-acc-no').value = '';
-  document.getElementById('refund-edit-acc-name').value = (row && !row.isCashRefund) ? (row.refundAccountName || '') : '';
+  document.getElementById('refund-edit-acc-name').value = (row && !isCashRef) ? (row.refundAccountName || '') : '';
   toggleRefundEditMethod();
   const modal = document.getElementById('refund-edit-modal');
   if (modal) {
@@ -3929,7 +3940,10 @@ async function checkWalkinPhoneNoShow(rawPhone) {
   const r = await adminFetchJson(`../api/bookings.php?action=check_phone_noshow&phone=${encodeURIComponent(clean)}`);
   if (r.ok && r.data) {
     noShowCount = Math.max(noShowCount, Number(r.data.noShowCount ?? r.data.no_show_count ?? 0));
-    isBlacklisted = Boolean(r.data.isBlacklisted ?? r.data.is_blacklisted);
+    const isFlagTrue = (val) => val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true');
+    isBlacklisted = r.data.isBlacklisted !== undefined
+      ? isFlagTrue(r.data.isBlacklisted)
+      : isFlagTrue(r.data.is_blacklisted);
     customerTier = String(r.data.customerTier ?? r.data.customer_tier ?? 'standard');
     adminNote = String(r.data.adminNote ?? r.data.admin_note ?? '').trim();
   }
@@ -4862,7 +4876,9 @@ async function renderAdminCustomers() {
       spend: Number(c.totalSpent ?? c.total_spent ?? 0),
       points: Number(c.points ?? c.loyalty_points ?? 0),
       updatedAt: c.updated_at || '',
-      isMember: Boolean(c.is_member ?? c.user_id),
+      isMember: c.is_member !== undefined
+        ? (c.is_member === true || Number(c.is_member) === 1 || (typeof c.is_member === 'string' && c.is_member.trim().toLowerCase() === 'true'))
+        : (Number(c.user_id || 0) > 0),
       lastBookingDate: c.lastBookingDate || c.last_booking_date || '',
       lastBookingRelative: c.lastBookingRelative || formatCustomerLastBookingRelative(c.lastBookingDate || c.last_booking_date)
     }));
@@ -8092,12 +8108,9 @@ window.runMatchRemindersNow = runMatchRemindersNow;
     const s = (sRoot.settings && typeof sRoot.settings === 'object') ? sRoot.settings : sRoot;
     const bInfo = (sRoot.bankInfo && typeof sRoot.bankInfo === 'object') ? sRoot.bankInfo : sRoot;
     const autoRaw = s.autoCancelEnabled ?? s.auto_cancel_enabled;
-    const boolVal = (val, def = false) => val === undefined ? def : (val === true || val === 1 || val === '1' || val === 'true');
+    const boolVal = (val, def = false) => (val === undefined || val === null) ? def : (val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true'));
     const evObj = (s.telegramEvents && typeof s.telegramEvents === 'object') ? s.telegramEvents : {};
-    const tokenConfigured = Boolean(
-      s.telegramBotTokenConfigured ||
-      (s.telegramBotToken && String(s.telegramBotToken).trim() !== '')
-    );
+    const tokenConfigured = boolVal(s.telegramBotTokenConfigured, false) || Boolean(s.telegramBotToken && String(s.telegramBotToken).trim() !== '' && String(s.telegramBotToken).trim() !== '0');
 
     cfg = {
       depositRate: Number(s.depositRate ?? s.deposit_rate ?? cfg.depositRate ?? 30),
@@ -8145,8 +8158,9 @@ window.runMatchRemindersNow = runMatchRemindersNow;
     } catch (e) {}
   }
 
+  const isBoolTrue = (val) => val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true');
   const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
-  const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = Boolean(v); };
+  const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = isBoolTrue(v); };
 
   setVal('cfg-deposit-rate', cfg.depositRate || 30);
   setVal('cfg-bank-name', bank.bankName || 'Vietcombank');
@@ -8163,16 +8177,16 @@ window.runMatchRemindersNow = runMatchRemindersNow;
 
   setVal('cfg-waitlist-hold-minutes', cfg.waitlistHoldMinutes ?? 15);
   setChk('cfg-matchmaking-enabled', cfg.matchmakingEnabled !== false);
-  setChk('cfg-matchmaking-require-approval', Boolean(cfg.matchmakingRequireApproval));
+  setChk('cfg-matchmaking-require-approval', isBoolTrue(cfg.matchmakingRequireApproval));
 
-  setChk('cfg-reminder-enabled', Boolean(cfg.reminderEnabled));
+  setChk('cfg-reminder-enabled', isBoolTrue(cfg.reminderEnabled));
   setVal('cfg-reminder-hours-before', cfg.reminderHoursBefore ?? 2);
-  setChk('cfg-customer-notify-enabled', Boolean(cfg.customerNotifyEnabled));
+  setChk('cfg-customer-notify-enabled', isBoolTrue(cfg.customerNotifyEnabled));
   setVal('cfg-customer-notify-webhook', cfg.customerNotifyWebhook || '');
   setVal('cfg-booking-confirm-template', cfg.bookingConfirmTemplate || '');
   setVal('cfg-reminder-template', cfg.reminderTemplate || '');
 
-  setChk('cfg-tg-notify-enabled', Boolean(cfg.telegramNotifyEnabled));
+  setChk('cfg-tg-notify-enabled', isBoolTrue(cfg.telegramNotifyEnabled));
   setVal('cfg-tg-chat-id', cfg.telegramChatId || '');
   // Bảo mật: không điền token thật hoặc '********' vào input token
   setVal('cfg-tg-bot-token', '');
@@ -8192,7 +8206,7 @@ window.runMatchRemindersNow = runMatchRemindersNow;
   const tgEventsList = ['new_booking', 'cancel', 'shift_diff', 'unmatched_tx', 'low_stock', 'waitlist', 'matchmaking', 'review'];
   const evMap = cfg.telegramEvents || {};
   tgEventsList.forEach(ev => {
-    const val = evMap[ev] !== undefined ? Boolean(evMap[ev]) : false;
+    const val = evMap[ev] !== undefined ? isBoolTrue(evMap[ev]) : false;
     const elExact = document.getElementById(`cfg-tg-ev-${ev}`);
     if (elExact) elExact.checked = val;
     const elKebab = document.getElementById(`cfg-tg-ev-${ev.replace(/_/g, '-')}`);
@@ -9547,8 +9561,8 @@ function normalizeVoucherRecord(v) {
     valid_to: String(v.valid_to ?? v.validTo ?? '').trim(),
     pitch_type_limit: String(v.pitch_type_limit ?? v.pitchTypeLimit ?? '').trim(),
     isActive: v.isActive !== undefined
-      ? Boolean(v.isActive)
-      : (v.is_active === undefined ? true : Number(v.is_active) === 1 || v.is_active === true)
+      ? (v.isActive === true || Number(v.isActive) === 1 || (typeof v.isActive === 'string' && v.isActive.trim().toLowerCase() === 'true'))
+      : (v.is_active === undefined ? true : (v.is_active === true || Number(v.is_active) === 1 || (typeof v.is_active === 'string' && v.is_active.trim().toLowerCase() === 'true')))
   };
 }
 
@@ -13356,7 +13370,9 @@ function resolveActionMeta(actionCode, row = {}) {
         category: cat,
         categoryMeta: ADMIN_LOG_CATEGORIES[cat] || ADMIN_LOG_CATEGORIES.CN,
         dataGroup: row.data_group || hit?.dataGroup || 'Khác',
-        registered: row.action_registered !== undefined ? Boolean(row.action_registered) : Boolean(hit)
+        registered: row.action_registered !== undefined
+            ? (row.action_registered === true || Number(row.action_registered) === 1 || (typeof row.action_registered === 'string' && row.action_registered.trim().toLowerCase() === 'true'))
+            : Boolean(hit)
     };
 }
 

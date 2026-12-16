@@ -442,7 +442,10 @@ async function checkWalkinPhoneNoShow(rawPhone) {
   const r = await adminFetchJson(`../api/bookings.php?action=check_phone_noshow&phone=${encodeURIComponent(clean)}`);
   if (r.ok && r.data) {
     noShowCount = Math.max(noShowCount, Number(r.data.noShowCount ?? r.data.no_show_count ?? 0));
-    isBlacklisted = Boolean(r.data.isBlacklisted ?? r.data.is_blacklisted);
+    const isFlagTrue = (val) => val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true');
+    isBlacklisted = r.data.isBlacklisted !== undefined
+      ? isFlagTrue(r.data.isBlacklisted)
+      : isFlagTrue(r.data.is_blacklisted);
     customerTier = String(r.data.customerTier ?? r.data.customer_tier ?? 'standard');
     adminNote = String(r.data.adminNote ?? r.data.admin_note ?? '').trim();
   }

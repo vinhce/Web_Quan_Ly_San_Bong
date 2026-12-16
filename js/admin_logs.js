@@ -277,7 +277,9 @@ function resolveActionMeta(actionCode, row = {}) {
         category: cat,
         categoryMeta: ADMIN_LOG_CATEGORIES[cat] || ADMIN_LOG_CATEGORIES.CN,
         dataGroup: row.data_group || hit?.dataGroup || 'Khác',
-        registered: row.action_registered !== undefined ? Boolean(row.action_registered) : Boolean(hit)
+        registered: row.action_registered !== undefined
+            ? (row.action_registered === true || Number(row.action_registered) === 1 || (typeof row.action_registered === 'string' && row.action_registered.trim().toLowerCase() === 'true'))
+            : Boolean(hit)
     };
 }
 

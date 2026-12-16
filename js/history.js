@@ -1,4 +1,10 @@
 
+const isApiTruthy = (val) => (
+  window.SanBongApp?.isTruthyFlag
+    ? window.SanBongApp.isTruthyFlag(val)
+    : (val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true'))
+);
+
 let currentFilter = 'all';
 let reviewedMap = {};
 let pendingFocusBookingCode = (() => {
@@ -68,7 +74,7 @@ async function updateHistoryUserInfo() {
   const btnLogin = document.getElementById('btn-history-login');
 
   const rawName = user ? (user.full_name || user.name || user.username) : '';
-  const isGuest = (!user || !rawName || user.role === 'guest' || user.is_guest || (!user.phone && !user.email && !user.username && rawName === 'Khách vãng lai'));
+  const isGuest = (!user || !rawName || user.role === 'guest' || isApiTruthy(user.is_guest) || (!user.phone && !user.email && !user.username && rawName === 'Khách vãng lai'));
 
   if (isGuest) {
     if (mName) mName.textContent = 'Khách vãng lai';
@@ -449,7 +455,7 @@ function renderHistory() {
   if (!db) return;
   const user = db.getUser();
   const rawName = user ? (user.full_name || user.name || user.username) : '';
-  const isGuest = (!user || !rawName || user.role === 'guest' || user.is_guest || (!user.phone && !user.email && !user.username && rawName === 'Khách vãng lai'));
+  const isGuest = (!user || !rawName || user.role === 'guest' || isApiTruthy(user.is_guest) || (!user.phone && !user.email && !user.username && rawName === 'Khách vãng lai'));
 
   const all = db.getAllBookings();
   const searchInput = document.getElementById('history-search-input');
@@ -612,7 +618,7 @@ function renderHistory() {
       </div>
     ` : '';
 
-    const isMaintAffected = Boolean(b.maintenanceAffected || b.maintenance_affected);
+    const isMaintAffected = isApiTruthy(b.maintenanceAffected) || isApiTruthy(b.maintenance_affected);
     const maintReasonText = String(b.maintenanceReason || b.maintenance_reason || 'Sân đang có lịch bảo trì trùng khung giờ').trim();
     const maintBannerHtml = (!isTerminal && isMaintAffected)
       ? `<div class="mt-2 p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900 space-y-1">
@@ -714,6 +720,7 @@ function viewQRCode(bookingCode) {
   const remainingAmt = Math.max(0, totalAmt - paidDisplay);
   const UNPAID_STATUSES = ['Chờ cọc', 'Chờ duyệt cọc', 'Đã giữ chỗ', 'Giữ chỗ', 'Chờ thanh toán'];
   const isTerminal = (meta.normStatus === 'Đã hủy' || meta.normStatus === 'Khách chưa đến');
+  const isMaintAffected = !isTerminal && (isApiTruthy(b.maintenanceAffected) || isApiTruthy(b.maintenance_affected));
   const isUnpaidDeposit = !isTerminal && (
     paidDisplay <= 0 ||
     UNPAID_STATUSES.includes(meta.normStatus) ||
@@ -733,7 +740,19 @@ function viewQRCode(bookingCode) {
   const dlBtn = document.getElementById('modal-download-qr-btn');
   const payLink = document.getElementById('modal-ticket-pay-link');
 
-  if (isUnpaidDeposit) {
+  if (isMaintAffected) {
+    if (qrMount) {
+      qrMount.classList.add('hidden');
+      qrMount.innerHTML = '';
+    }
+    if (noticeEl) {
+      const maintReason = String(b.maintenanceReason || b.maintenance_reason || 'Sân đang có lịch bảo trì trùng khung giờ').trim();
+      noticeEl.className = 'text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded-xl p-3 text-center font-semibold';
+      noticeEl.textContent = `Sân đang bảo trì (${maintReason}) — Check-in QR tạm khóa. Quý khách có thể hủy lịch để hoàn 100% tiền đã cọc hoặc liên hệ sân đổi lịch.`;
+    }
+    if (dlBtn) dlBtn.classList.add('hidden');
+    if (payLink) payLink.classList.add('hidden');
+  } else if (isUnpaidDeposit) {
     if (qrMount) {
       qrMount.classList.add('hidden');
       qrMount.innerHTML = '';
@@ -997,7 +1016,7 @@ function cancelBooking(bookingCode) {
     : ((normSt === 'Đã hủy' || normSt === 'Giữ chỗ' || normPay === 'Chờ duyệt cọc' || normPay === 'Chưa thanh toán') ? 0 : Number(booking?.depositAmount || 0));
   const depRatePct = Number(booking?.depositRate || ((Number(booking?.weeksCount || 1) > 1) ? 60 : 30));
 
-  const isMaintAffected = Boolean(booking.maintenanceAffected || booking.maintenance_affected);
+  const isMaintAffected = isApiTruthy(booking?.maintenanceAffected) || isApiTruthy(booking?.maintenance_affected);
   const hoursLeft = computeHoursUntilKickoff(booking);
   let expectedPolicy = paidDisplayAmt <= 0 ? 'unpaid_free_cancel' : 'refund_100';
   let expectedPayStatus = paidDisplayAmt <= 0 ? 'Đã hủy' : 'Chờ hoàn cọc 100%';

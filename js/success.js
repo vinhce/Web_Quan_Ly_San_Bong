@@ -49,7 +49,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const res = checkSettled.status === 'fulfilled' ? checkSettled.value : null;
     if (res && res.ok) {
       const data = await res.json();
-      if (data && data.paid === true) {
+      if (data && (window.SanBongApp?.isTruthyFlag ? window.SanBongApp.isTruthyFlag(data.paid) : (data.paid === true || Number(data.paid) === 1))) {
         serverVerifiedPaid = true;
       }
     }
@@ -95,6 +95,8 @@ document.addEventListener('DOMContentLoaded', async () => {
           weeksCount: Number(bData.weeksCount ?? bData.weeks_count ?? booking?.weeksCount ?? 1),
           pointsUsed: Number(bData.pointsUsed ?? bData.points_used ?? booking?.pointsUsed ?? 0),
           redeemedBottles: Number(bData.redeemedBottles ?? bData.redeemed_bottles ?? booking?.redeemedBottles ?? 0),
+          maintenanceAffected: (window.SanBongApp?.isTruthyFlag ? (window.SanBongApp.isTruthyFlag(bData.maintenanceAffected) || window.SanBongApp.isTruthyFlag(bData.maintenance_affected)) : (bData.maintenanceAffected === true || Number(bData.maintenance_affected) === 1)),
+          maintenanceReason: bData.maintenanceReason || bData.maintenance_reason || booking?.maintenanceReason || null,
           note: bData.note || booking?.note || ''
         };
         booking = Object.assign({}, booking || {}, freshBooking);

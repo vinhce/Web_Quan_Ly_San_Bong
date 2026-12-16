@@ -83,7 +83,8 @@ function map_booking_row(array $item): array {
     $item['pointsUsed']          = (int)($item['points_used'] ?? $item['pointsUsed'] ?? 0);
     $item['redeemedBottles']     = (int)($item['redeemed_bottles'] ?? $item['redeemedBottles'] ?? 0);
     $item['depositRate']         = (int)($item['deposit_rate'] ?? $item['depositRate'] ?? ($item['weeksCount'] > 1 ? 60 : 30));
-    $maintAffected               = !empty($item['maintenance_affected']) || !empty($item['maintenanceAffected']);
+    $rawMaintFlag                = $item['maintenance_affected'] ?? $item['maintenanceAffected'] ?? 0;
+    $maintAffected               = ($rawMaintFlag === true || (int)$rawMaintFlag === 1 || (is_string($rawMaintFlag) && strtolower(trim($rawMaintFlag)) === 'true'));
     $maintReason                 = $item['maintenance_reason'] ?? $item['maintenanceReason'] ?? null;
     if (!$maintAffected && !in_array((string)($item['status'] ?? ''), ['Đã hủy', 'Khách chưa đến', 'Hoàn thành', 'completed'], true) && function_exists('get_booking_maintenance_detail')) {
         $dbConn = $GLOBALS['pdo'] ?? null;
@@ -95,6 +96,7 @@ function map_booking_row(array $item): array {
             }
         }
     }
+    $item['maintenance_affected'] = $maintAffected ? 1 : 0;
     $item['maintenanceAffected'] = $maintAffected;
     $item['maintenanceReason']   = $maintReason;
     $item['idempotencyKey']      = $item['idempotency_key'] ?? $item['idempotencyKey'] ?? null;

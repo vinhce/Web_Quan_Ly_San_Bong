@@ -766,6 +766,10 @@ window.SanBongData = {
       .replace(/'/g, '&#39;');
   }
 
+  function isTruthyFlag(val) {
+    return val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true');
+  }
+
   function formatVND(amount) {
     const num = Number(amount) || 0;
     return num.toLocaleString('vi-VN') + 'đ';
@@ -1263,6 +1267,7 @@ window.SanBongData = {
   }
 
   window.SanBongHelpers = {
+    isTruthyFlag,
     escapeHTML,
     formatVND,
     formatDateVN,
@@ -1284,6 +1289,7 @@ window.SanBongData = {
     downloadTicketQR
   };
 
+  window.isTruthyFlag = isTruthyFlag;
   window.escapeHTML = escapeHTML;
   window.formatVND = formatVND;
   window.formatDateVN = formatDateVN;
@@ -1813,7 +1819,8 @@ window.SanBongData = {
       const list = this.getVouchers();
       const origIdx = list.findIndex(x => String(x.code).toUpperCase() === origCode);
       const existingIdx = origIdx >= 0 ? origIdx : list.findIndex(x => String(x.code).toUpperCase() === code);
-      const prevActive = existingIdx >= 0 && list[existingIdx].isActive !== undefined ? Boolean(list[existingIdx].isActive) : true;
+      const isFlagTrue = (val) => val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true');
+      const prevActive = existingIdx >= 0 && list[existingIdx].isActive !== undefined ? isFlagTrue(list[existingIdx].isActive) : true;
       const item = {
         code,
         description: String(v.description || '').trim() || `Ưu đãi mã ${code}`,
@@ -1825,7 +1832,7 @@ window.SanBongData = {
         validFrom: v.validFrom ?? v.valid_from ?? null,
         validTo: v.validTo ?? v.valid_to ?? null,
         pitchTypeLimit: (v.pitchTypeLimit ?? v.pitch_type_limit) ? Number(v.pitchTypeLimit ?? v.pitch_type_limit) : null,
-        isActive: v.isActive !== undefined ? Boolean(v.isActive) : prevActive
+        isActive: v.isActive !== undefined ? isFlagTrue(v.isActive) : prevActive
       };
       if (existingIdx >= 0) {
         list[existingIdx] = item;
@@ -4693,6 +4700,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   const ui = window.SanBongUI || {};
 
   window.SanBongApp = Object.assign(window.SanBongApp || {}, {
+    isTruthyFlag: helpers.isTruthyFlag || (val => val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true')),
     escapeHTML: helpers.escapeHTML || (s => s),
     formatVND: helpers.formatVND || (n => Number(n).toLocaleString('vi-VN') + 'đ'),
     formatDateVN: helpers.formatDateVN || (d => d),

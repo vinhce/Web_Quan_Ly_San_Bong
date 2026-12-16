@@ -238,7 +238,9 @@ async function renderAdminCustomers() {
       spend: Number(c.totalSpent ?? c.total_spent ?? 0),
       points: Number(c.points ?? c.loyalty_points ?? 0),
       updatedAt: c.updated_at || '',
-      isMember: Boolean(c.is_member ?? c.user_id),
+      isMember: c.is_member !== undefined
+        ? (c.is_member === true || Number(c.is_member) === 1 || (typeof c.is_member === 'string' && c.is_member.trim().toLowerCase() === 'true'))
+        : (Number(c.user_id || 0) > 0),
       lastBookingDate: c.lastBookingDate || c.last_booking_date || '',
       lastBookingRelative: c.lastBookingRelative || formatCustomerLastBookingRelative(c.lastBookingDate || c.last_booking_date)
     }));

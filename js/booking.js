@@ -13,6 +13,12 @@ window.preselectedSlotId = window.preselectedSlotId || '';
 window.bookingTurnstileToken = window.bookingTurnstileToken || '';
 let _bookingNoShowTimer = null;
 const _bookingNoShowCache = new Map();
+const isApiTruthy = (val) => (
+  window.SanBongApp?.isTruthyFlag
+    ? window.SanBongApp.isTruthyFlag(val)
+    : (val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true'))
+);
+
 function setProceedBlocked(blocked) {
   isCurrentPhoneBlacklisted = blocked;
   const btn = document.getElementById('proceed-checkout-btn');
@@ -70,13 +76,13 @@ async function checkBookingPhoneNoShow(rawPhone) {
         }
       }
       if (payloadData) {
-        if (payloadData.restricted) {
-          isBlacklisted = Boolean(payloadData.isBlacklisted);
+        if (isApiTruthy(payloadData.restricted)) {
+          isBlacklisted = isApiTruthy(payloadData.isBlacklisted ?? payloadData.is_blacklisted);
           adminNote = '';
           noShowCount = 0;
         } else {
           noShowCount = Math.max(noShowCount, Number(payloadData.noShowCount ?? payloadData.no_show_count ?? 0));
-          isBlacklisted = Boolean(payloadData.isBlacklisted);
+          isBlacklisted = isApiTruthy(payloadData.isBlacklisted ?? payloadData.is_blacklisted);
           adminNote = String(payloadData.adminNote || '');
         }
       }
@@ -243,13 +249,11 @@ function renderSlots(skipServerFetch = false) {
         const bPayStatus = foundSrv.paymentStatus || foundSrv.payment_status || '';
         const bStatus = foundSrv.status || '';
         s.paymentStatus = bPayStatus;
-        s.isDeposited = Boolean(
-          foundSrv.isDeposited ||
+        s.isDeposited = isApiTruthy(foundSrv.isDeposited) ||
           bPayStatus.includes('Đã cọc') ||
           ['Đã cọc 30%', 'Đã cọc 60%', 'Đã cọc', 'Đã thanh toán đủ', 'Đã thanh toán 100%', 'Còn thiếu phần phát sinh'].includes(bPayStatus) ||
-          ['Đang đá', 'completed', 'Hoàn thành', 'Đã đá - chưa tất toán'].includes(bStatus)
-        );
-        s.isOwner = Boolean(foundSrv.isOwner);
+          ['Đang đá', 'completed', 'Hoàn thành', 'Đã đá - chưa tất toán'].includes(bStatus);
+        s.isOwner = isApiTruthy(foundSrv.isOwner);
 
         // Client-side fallback check for owner
         const curUser = window.SanBongApp?.SanBongDB?.getUser ? window.SanBongApp.SanBongDB.getUser() : null;
@@ -688,7 +692,7 @@ let _serverQuoteSeq = 0;
 function initBookingWaterRedemption() {
   const db = window.SanBongApp?.SanBongDB;
   const user = db && db.getUser ? db.getUser() : null;
-  const isLoggedIn = Boolean(user && user.id && user.role !== 'guest' && !user.is_guest);
+  const isLoggedIn = Boolean(user && user.id && user.role !== 'guest' && !isApiTruthy(user.is_guest));
   const sysCfg = db && db.getSystemConfig ? db.getSystemConfig() : null;
   const bottleCost = Math.max(1, Number(sysCfg?.loyaltyBottleCostPoints || 100) || 100);
   const userPoints = isLoggedIn ? Math.max(0, Number(user.points || 0)) : 0;
@@ -1094,7 +1098,7 @@ async function proceedToCheckout() {
 
   const db = window.SanBongApp?.SanBongDB;
   const user = db ? db.getUser() : null;
-  const isLoggedIn = Boolean(user && (user.id || user.username) && user.role !== 'guest' && !user.is_guest);
+  const isLoggedIn = Boolean(user && (user.id || user.username) && user.role !== 'guest' && !isApiTruthy(user.is_guest));
   const isOperator = Boolean(isLoggedIn && ['admin', 'manager', 'staff'].includes(String(user.role || '').toLowerCase()));
 
   if (isOperator) {

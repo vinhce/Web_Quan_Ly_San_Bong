@@ -45,8 +45,8 @@ function normalizeVoucherRecord(v) {
     valid_to: String(v.valid_to ?? v.validTo ?? '').trim(),
     pitch_type_limit: String(v.pitch_type_limit ?? v.pitchTypeLimit ?? '').trim(),
     isActive: v.isActive !== undefined
-      ? Boolean(v.isActive)
-      : (v.is_active === undefined ? true : Number(v.is_active) === 1 || v.is_active === true)
+      ? (v.isActive === true || Number(v.isActive) === 1 || (typeof v.isActive === 'string' && v.isActive.trim().toLowerCase() === 'true'))
+      : (v.is_active === undefined ? true : (v.is_active === true || Number(v.is_active) === 1 || (typeof v.is_active === 'string' && v.is_active.trim().toLowerCase() === 'true')))
   };
 }
 

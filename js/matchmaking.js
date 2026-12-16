@@ -21,13 +21,19 @@
   let currentPosts = [];
   let currentJoinPost = null;
 
+  const isApiTruthy = (val) => (
+    window.SanBongApp?.isTruthyFlag
+      ? window.SanBongApp.isTruthyFlag(val)
+      : (val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true'))
+  );
+
   function getMatchmakingUser() {
     try {
       const s = JSON.parse(sessionStorage.getItem('sb_current_user') || 'null');
-      if (s && (s.id || s.username) && s.role !== 'guest' && !s.is_guest) return s;
+      if (s && (s.id || s.username) && s.role !== 'guest' && !isApiTruthy(s.is_guest)) return s;
     } catch (e) {}
     const dbUser = window.SanBongApp?.SanBongDB?.getUser ? window.SanBongApp.SanBongDB.getUser() : null;
-    if (dbUser && (dbUser.id || dbUser.username) && dbUser.role !== 'guest' && !dbUser.is_guest) return dbUser;
+    if (dbUser && (dbUser.id || dbUser.username) && dbUser.role !== 'guest' && !isApiTruthy(dbUser.is_guest)) return dbUser;
     return null;
   }
 
@@ -137,7 +143,7 @@
     grid.innerHTML = posts.map(p => {
       const isMatched = p.status === 'matched';
       const isOpen = p.status === 'open';
-      const isMine = Boolean(p.is_mine);
+      const isMine = isApiTruthy(p.is_mine);
       const dateStr = p.match_date ? p.match_date.split('-').reverse().join('/') : '';
 
       const statusBadge = isMatched

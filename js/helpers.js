@@ -12,6 +12,10 @@
       .replace(/'/g, '&#39;');
   }
 
+  function isTruthyFlag(val) {
+    return val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true');
+  }
+
   function formatVND(amount) {
     const num = Number(amount) || 0;
     return num.toLocaleString('vi-VN') + 'đ';
@@ -509,6 +513,7 @@
   }
 
   window.SanBongHelpers = {
+    isTruthyFlag,
     escapeHTML,
     formatVND,
     formatDateVN,
@@ -530,6 +535,7 @@
     downloadTicketQR
   };
 
+  window.isTruthyFlag = isTruthyFlag;
   window.escapeHTML = escapeHTML;
   window.formatVND = formatVND;
   window.formatDateVN = formatDateVN;

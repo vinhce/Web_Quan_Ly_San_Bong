@@ -715,17 +715,22 @@ async function renderPendingRefunds(filter = null) {
     return;
   }
 
+  const isFlagTrue = (val) => val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true');
   tbody.innerHTML = rows.map(item => {
     const safeCode = escapeSearchHTML(item.code || '');
     const safeCodeJs = escapeJsAttr(item.code || '');
     const isPending = item.refundStatus === 'pending';
-    const bankLine = item.isCashRefund
+    const isCashRefund = isFlagTrue(item.isCashRefund);
+    const isOverdue24h = isFlagTrue(item.isOverdue24h);
+    const canConfirm = isFlagTrue(item.canConfirm);
+    const canEditOrCancel = isFlagTrue(item.canEditOrCancel);
+    const bankLine = isCashRefund
       ? `<span class="font-semibold text-emerald-700">💵 Tiền mặt tại quầy</span>`
       : `<div class="font-semibold text-[#0F172A]">${escapeSearchHTML(item.refundBankName || '---')}</div>
          <div class="font-mono text-[11px] text-[#475569]">${escapeSearchHTML(item.refundAccountMasked || '****')}${item.refundAccountName ? ' · ' + escapeSearchHTML(item.refundAccountName) : ''}</div>`;
 
     const waitBadge = isPending
-      ? (item.isOverdue24h
+      ? (isOverdue24h
           ? `<span class="inline-block mt-0.5 px-2 py-0.5 rounded bg-red-100 text-red-700 text-[10px] font-bold">Quá ${item.hoursWaiting}h (&gt;24h)</span>`
           : `<span class="inline-block mt-0.5 px-2 py-0.5 rounded bg-amber-50 text-amber-800 text-[10px] font-semibold">Chờ ${item.hoursWaiting}h</span>`)
       : `<span class="inline-block mt-0.5 px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-semibold">Đã xong</span>`;
@@ -739,12 +744,12 @@ async function renderPendingRefunds(filter = null) {
     if (!isManagerOrAdmin()) {
       actionsHtml = `<span class="text-[11px] text-[#64748B] italic">Chỉ xem</span>`;
     } else if (isPending) {
-      if (item.canConfirm) {
+      if (canConfirm) {
         actionsHtml += `<button type="button" onclick="openRefundProcessModal('${safeCodeJs}')" class="btn-sm btn-primary font-bold cursor-pointer">Xem STK &amp; Đã hoàn</button> `;
       } else {
         actionsHtml += `<button type="button" onclick="openRefundProcessModal('${safeCodeJs}')" class="btn-sm btn-secondary font-semibold cursor-pointer">Xem STK (Cần Admin duyệt)</button> `;
       }
-      if (item.canEditOrCancel) {
+      if (canEditOrCancel) {
         actionsHtml += `<button type="button" onclick="openRefundEditModal('${safeCodeJs}')" class="btn-sm btn-secondary font-semibold cursor-pointer">Sửa</button> `;
         actionsHtml += `<button type="button" onclick="cancelRefundRequestAdmin('${safeCodeJs}')" class="btn-sm btn-danger-outline font-semibold cursor-pointer">Hủy YC</button>`;
       }
@@ -798,7 +803,11 @@ async function openRefundProcessModal(code) {
     if (window.SanBongApp?.showToast) window.SanBongApp.showToast(r.message || 'Không thể tải thông tin hoàn cọc.', 'error');
     return;
   }
+  const isFlagTrue = (val) => val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true');
   const d = r.data;
+  const isCashRefund = isFlagTrue(d.isCashRefund);
+  const canConfirm = isFlagTrue(d.canConfirm);
+  const overManagerLimit = isFlagTrue(d.overManagerLimit);
   const fmt = window.SanBongApp?.formatVND || (n => Number(n || 0).toLocaleString('vi-VN') + 'đ');
   document.getElementById('refund-proc-code').value = d.code || code;
   const subEl = document.getElementById('refund-process-subtitle');
@@ -808,7 +817,7 @@ async function openRefundProcessModal(code) {
   const qrImg = document.getElementById('refund-proc-vietqr-img');
   const memoEl = document.getElementById('refund-proc-memo-note');
   if (qrWrap && qrImg) {
-    if (d.vietqrUrl && !d.isCashRefund) {
+    if (d.vietqrUrl && !isCashRefund) {
       qrImg.src = d.vietqrUrl;
       if (memoEl) memoEl.textContent = `Nội dung CK: ${d.transferContent || ('HOAN COC ' + d.code)}`;
       qrWrap.classList.remove('hidden');
@@ -820,7 +829,7 @@ async function openRefundProcessModal(code) {
 
   const infoEl = document.getElementById('refund-proc-info');
   if (infoEl) {
-    infoEl.innerHTML = d.isCashRefund
+    infoEl.innerHTML = isCashRefund
       ? `<div>• Số tiền hoàn: <strong class="text-[#DC2626] text-sm">${fmt(d.refundAmount)}</strong></div>
          <div>• Phương thức: <strong>Nhận lại tiền mặt tại quầy</strong></div>`
       : `<div>• Số tiền hoàn: <strong class="text-[#DC2626] text-sm">${fmt(d.refundAmount)}</strong></div>
@@ -837,16 +846,16 @@ async function openRefundProcessModal(code) {
   const submitBtn = document.getElementById('btn-confirm-refund-submit');
 
   if (warnEl) {
-    if (isPending && !d.canConfirm && d.overManagerLimit) {
+    if (isPending && !canConfirm && overManagerLimit) {
       warnEl.textContent = `⚠️ Đơn hoàn ${fmt(d.refundAmount)} đạt/vượt hạn mức Quản lý (${fmt(d.managerRefundLimitVnd)}). Chỉ Chủ sân (Admin) mới được bấm Xác nhận Đã hoàn.`;
       warnEl.classList.remove('hidden');
     } else {
       warnEl.classList.add('hidden');
     }
   }
-  if (refWrap) refWrap.classList.toggle('hidden', !isPending || !d.canConfirm);
+  if (refWrap) refWrap.classList.toggle('hidden', !isPending || !canConfirm);
   if (refInput) refInput.value = '';
-  if (submitBtn) submitBtn.classList.toggle('hidden', !isPending || !d.canConfirm);
+  if (submitBtn) submitBtn.classList.toggle('hidden', !isPending || !canConfirm);
 
   const modal = document.getElementById('refund-process-modal');
   if (modal) {
@@ -901,10 +910,12 @@ function openRefundEditModal(code) {
   const row = cachedPendingRefunds.find(x => x.code === code);
   document.getElementById('refund-edit-code').value = code;
   const methodEl = document.getElementById('refund-edit-method');
-  if (methodEl) methodEl.value = (row && row.isCashRefund) ? 'cash' : 'bank';
-  document.getElementById('refund-edit-bank').value = (row && !row.isCashRefund) ? (row.refundBankName || '') : '';
+  const isFlagTrue = (val) => val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true');
+  const isCashRef = row ? isFlagTrue(row.isCashRefund) : false;
+  if (methodEl) methodEl.value = isCashRef ? 'cash' : 'bank';
+  document.getElementById('refund-edit-bank').value = (row && !isCashRef) ? (row.refundBankName || '') : '';
   document.getElementById('refund-edit-acc-no').value = '';
-  document.getElementById('refund-edit-acc-name').value = (row && !row.isCashRefund) ? (row.refundAccountName || '') : '';
+  document.getElementById('refund-edit-acc-name').value = (row && !isCashRef) ? (row.refundAccountName || '') : '';
   toggleRefundEditMethod();
   const modal = document.getElementById('refund-edit-modal');
   if (modal) {

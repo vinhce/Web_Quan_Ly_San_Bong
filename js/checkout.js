@@ -9,9 +9,15 @@ let redeemedBottles = 0;
 let activeHoldMinutes = 15;
 let countdownTimer = null;
 
+const isApiTruthy = (val) => (
+  window.SanBongApp?.isTruthyFlag
+    ? window.SanBongApp.isTruthyFlag(val)
+    : (val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true'))
+);
+
 function buildRestoreDraftFromCurrent(draft) {
   if (!draft || typeof draft !== 'object') return null;
-  const isFriend = Boolean(draft.isBookingForFriend || draft.isBookingForOther);
+  const isFriend = isApiTruthy(draft.isBookingForFriend) || isApiTruthy(draft.isBookingForOther);
   return {
     pitchId: draft.pitchId || '',
     date: draft.date || '',
@@ -29,7 +35,7 @@ function buildRestoreDraftFromCurrent(draft) {
     isBookingForFriend: isFriend,
     friendName: draft.friendName || (isFriend ? (draft.customerName || '') : ''),
     friendPhone: draft.friendPhone || (isFriend ? (draft.phone || '') : ''),
-    policy_agree: draft.policy_agree !== undefined ? Boolean(draft.policy_agree) : true
+    policy_agree: draft.policy_agree !== undefined ? isApiTruthy(draft.policy_agree) : true
   };
 }
 
@@ -95,7 +101,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
-  const isGuest = !currentUser || (!currentUser.id && !currentUser.username) || currentUser.role === 'guest' || currentUser.is_guest;
+  const isGuest = !currentUser || (!currentUser.id && !currentUser.username) || currentUser.role === 'guest' || isApiTruthy(currentUser.is_guest);
 
   if (!currentDraft && !codeParam) {
     if (window.SanBongApp?.showToast) { window.SanBongApp.showToast('Bạn chưa chọn sân và khung giờ. Đang chuyển về trang Đặt sân...', 'warning', 2500); }
@@ -433,7 +439,7 @@ async function createInitialBookingRecord() {
       idempotencyKey: currentDraft.idempotencyKey || '',
       customerName: currentDraft.customerName,
       phone: currentDraft.phone,
-      isBookingForFriend: Boolean(currentDraft.isBookingForFriend || currentDraft.isBookingForOther),
+      isBookingForFriend: isApiTruthy(currentDraft.isBookingForFriend) || isApiTruthy(currentDraft.isBookingForOther),
       email: 'khachhang@sanbongpro.vn',
       pitchId: currentDraft.pitchId,
       date: currentDraft.date,
@@ -805,13 +811,13 @@ function startSePayAutoListener(bookingCode) {
       }
       if (response.ok) {
         const result = await response.json();
-        if (result && result.paid === true) {
+        if (result && isApiTruthy(result.paid)) {
           isPaymentAlreadyConfirmed = true;
           stopSePayAutoListener();
           handleSePayPaymentSuccess(result);
-        } else if (result && result.underpaid === true) {
+        } else if (result && isApiTruthy(result.underpaid)) {
           handleSePayUnderpaid(result);
-        } else if (result && result.expired === true) {
+        } else if (result && isApiTruthy(result.expired)) {
           stopSePayAutoListener();
           handleExpiredCheckout(bookingCode, result.message);
         }
@@ -843,11 +849,11 @@ function handleSePayUnderpaid(result) {
     badge.className = 'p-3 rounded-xl bg-amber-50 border-2 border-amber-400 text-amber-900 text-xs font-semibold flex items-start justify-center md:justify-start gap-2 shadow-sm';
   }
   if (text) {
-    const overduePrefix = result?.holdOverdue ? '⏰ <strong>Đã quá 15 phút giữ chỗ — </strong>' : '⚠️ ';
+    const overduePrefix = isApiTruthy(result?.holdOverdue) ? '⏰ <strong>Đã quá 15 phút giữ chỗ — </strong>' : '⚠️ ';
     const codeLabel = esc(generatedBookingCode || result?.code || '');
     text.innerHTML = `${overduePrefix}<strong>Chuyển thiếu tiền cọc!</strong> Đã nhận <strong>${esc(fmt(paidAmt))}</strong> / <strong>${esc(fmt(expAmt))}</strong>. Vui lòng chuyển bù thêm <strong class="text-rose-700">${esc(fmt(missingAmt))}</strong> với đúng nội dung <code>${codeLabel}</code> để hệ thống tự duyệt ngay.`;
   }
-  if (result?.holdOverdue && countdownTimer) {
+  if (isApiTruthy(result?.holdOverdue) && countdownTimer) {
     clearInterval(countdownTimer);
     countdownTimer = null;
     const timerEl = document.getElementById('countdown-timer');
@@ -909,7 +915,7 @@ function startCountdown(seconds) {
             const finalRes = await fetch(getCheckPaymentUrl(generatedBookingCode), { cache: 'no-store', credentials: 'same-origin' });
             if (finalRes.ok) {
               const finalJson = await finalRes.json().catch(() => null);
-              if (finalJson && finalJson.paid === true) {
+              if (finalJson && isApiTruthy(finalJson.paid)) {
                 isPaymentAlreadyConfirmed = true;
                 handleSePayPaymentSuccess(finalJson);
                 return;
@@ -1033,12 +1039,12 @@ async function confirmPayment(isAuto = false) {
       });
       if (response.ok) {
         const result = await response.json();
-        if (result && result.paid === true) {
+        if (isApiTruthy(result?.paid)) {
           isPaymentAlreadyConfirmed = true;
           handleSePayPaymentSuccess(result);
           return;
         }
-        if (result && result.underpaid === true) {
+        if (isApiTruthy(result?.underpaid)) {
           handleSePayUnderpaid(result);
           if (btn) {
             btn.disabled = false;
@@ -1050,7 +1056,7 @@ async function confirmPayment(isAuto = false) {
           }
           return;
         }
-        if (result && result.expired === true) {
+        if (isApiTruthy(result?.expired)) {
           handleExpiredCheckout(generatedBookingCode, result.message);
           return;
         }

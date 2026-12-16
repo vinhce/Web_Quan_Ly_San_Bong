@@ -91,7 +91,10 @@ function admin_map_booking(array $b): array {
     $b['bookingMode']         = $b['booking_mode'] ?? $b['bookingMode'] ?? 'single';
     $b['recurringScheduleId'] = !empty($b['recurring_schedule_id']) ? (int)$b['recurring_schedule_id'] : null;
     $b['depositRate']         = (int)($b['deposit_rate'] ?? $b['depositRate'] ?? 30);
-    $b['maintenanceAffected'] = !empty($b['maintenance_affected']) || !empty($b['maintenanceAffected']);
+    $rawMaintFlag             = $b['maintenance_affected'] ?? $b['maintenanceAffected'] ?? 0;
+    $maintBool                = ($rawMaintFlag === true || (int)$rawMaintFlag === 1 || (is_string($rawMaintFlag) && strtolower(trim($rawMaintFlag)) === 'true'));
+    $b['maintenance_affected'] = $maintBool ? 1 : 0;
+    $b['maintenanceAffected'] = $maintBool;
     $b['maintenanceReason']   = $b['maintenance_reason'] ?? $b['maintenanceReason'] ?? null;
     $b['expiresAt']           = $b['expires_at'] ?? $b['expiresAt'] ?? null;
     $b['createdAt']           = $b['created_at'] ?? $b['createdAt'] ?? '';

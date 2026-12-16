@@ -140,7 +140,13 @@ function renderPitches() {
 
   let list = visibleBase.filter(p => {
     if (typeVal !== 'all' && String(p.type) !== String(typeVal)) return false;
-    if (activeOnly && (p.status !== 'Hoạt động' || p.inMaintenance)) return false;
+const isFieldsTruthy = (val) => (
+  window.SanBongApp?.isTruthyFlag
+    ? window.SanBongApp.isTruthyFlag(val)
+    : (val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true'))
+);
+
+    if (activeOnly && (p.status !== 'Hoạt động' || isFieldsTruthy(p.inMaintenance))) return false;
     if (p.basePrice > maxPrice) return false;
     if (selectedFilterDate && p.availableSlotCount !== undefined && Number(p.availableSlotCount) <= 0) return false;
     return true;
@@ -170,7 +176,7 @@ function renderPitches() {
 
   grid.innerHTML = list.map(p => {
     const safeId = esc(p.id);
-    const isMaint = p.status === 'Bảo trì' || Boolean(p.inMaintenance);
+    const isMaint = p.status === 'Bảo trì' || isFieldsTruthy(p.inMaintenance);
     const ratingText = Number(p.reviewCount || 0) > 0
       ? `<span class="text-[#F59E0B]">★</span> ${Number(p.rating || 0).toFixed(1)} (${Number(p.reviewCount)})`
       : 'Chưa có đánh giá';
@@ -330,7 +336,7 @@ function openPitchDetail(pitchId) {
 
   const app = window.SanBongApp;
   const esc = (s) => (app?.escapeHTML ? app.escapeHTML(s) : String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])));
-  const isMaint = pitch.status === 'Bảo trì' || Boolean(pitch.inMaintenance);
+  const isMaint = pitch.status === 'Bảo trì' || isFieldsTruthy(pitch.inMaintenance);
   const bookingHref = `/booking?pitchId=${encodeURIComponent(pitch.id)}${pitch.type ? '&type=' + encodeURIComponent(pitch.type) : ''}${selectedFilterDate ? '&date=' + encodeURIComponent(selectedFilterDate) : ''}`;
 
   content.innerHTML = `

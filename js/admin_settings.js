@@ -37,12 +37,9 @@
     const s = (sRoot.settings && typeof sRoot.settings === 'object') ? sRoot.settings : sRoot;
     const bInfo = (sRoot.bankInfo && typeof sRoot.bankInfo === 'object') ? sRoot.bankInfo : sRoot;
     const autoRaw = s.autoCancelEnabled ?? s.auto_cancel_enabled;
-    const boolVal = (val, def = false) => val === undefined ? def : (val === true || val === 1 || val === '1' || val === 'true');
+    const boolVal = (val, def = false) => (val === undefined || val === null) ? def : (val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true'));
     const evObj = (s.telegramEvents && typeof s.telegramEvents === 'object') ? s.telegramEvents : {};
-    const tokenConfigured = Boolean(
-      s.telegramBotTokenConfigured ||
-      (s.telegramBotToken && String(s.telegramBotToken).trim() !== '')
-    );
+    const tokenConfigured = boolVal(s.telegramBotTokenConfigured, false) || Boolean(s.telegramBotToken && String(s.telegramBotToken).trim() !== '' && String(s.telegramBotToken).trim() !== '0');
 
     cfg = {
       depositRate: Number(s.depositRate ?? s.deposit_rate ?? cfg.depositRate ?? 30),
@@ -90,8 +87,9 @@
     } catch (e) {}
   }
 
+  const isBoolTrue = (val) => val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true');
   const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
-  const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = Boolean(v); };
+  const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = isBoolTrue(v); };
 
   setVal('cfg-deposit-rate', cfg.depositRate || 30);
   setVal('cfg-bank-name', bank.bankName || 'Vietcombank');
@@ -108,16 +106,16 @@
 
   setVal('cfg-waitlist-hold-minutes', cfg.waitlistHoldMinutes ?? 15);
   setChk('cfg-matchmaking-enabled', cfg.matchmakingEnabled !== false);
-  setChk('cfg-matchmaking-require-approval', Boolean(cfg.matchmakingRequireApproval));
+  setChk('cfg-matchmaking-require-approval', isBoolTrue(cfg.matchmakingRequireApproval));
 
-  setChk('cfg-reminder-enabled', Boolean(cfg.reminderEnabled));
+  setChk('cfg-reminder-enabled', isBoolTrue(cfg.reminderEnabled));
   setVal('cfg-reminder-hours-before', cfg.reminderHoursBefore ?? 2);
-  setChk('cfg-customer-notify-enabled', Boolean(cfg.customerNotifyEnabled));
+  setChk('cfg-customer-notify-enabled', isBoolTrue(cfg.customerNotifyEnabled));
   setVal('cfg-customer-notify-webhook', cfg.customerNotifyWebhook || '');
   setVal('cfg-booking-confirm-template', cfg.bookingConfirmTemplate || '');
   setVal('cfg-reminder-template', cfg.reminderTemplate || '');
 
-  setChk('cfg-tg-notify-enabled', Boolean(cfg.telegramNotifyEnabled));
+  setChk('cfg-tg-notify-enabled', isBoolTrue(cfg.telegramNotifyEnabled));
   setVal('cfg-tg-chat-id', cfg.telegramChatId || '');
   // Bảo mật: không điền token thật hoặc '********' vào input token
   setVal('cfg-tg-bot-token', '');
@@ -137,7 +135,7 @@
   const tgEventsList = ['new_booking', 'cancel', 'shift_diff', 'unmatched_tx', 'low_stock', 'waitlist', 'matchmaking', 'review'];
   const evMap = cfg.telegramEvents || {};
   tgEventsList.forEach(ev => {
-    const val = evMap[ev] !== undefined ? Boolean(evMap[ev]) : false;
+    const val = evMap[ev] !== undefined ? isBoolTrue(evMap[ev]) : false;
     const elExact = document.getElementById(`cfg-tg-ev-${ev}`);
     if (elExact) elExact.checked = val;
     const elKebab = document.getElementById(`cfg-tg-ev-${ev.replace(/_/g, '-')}`);

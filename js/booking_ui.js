@@ -529,7 +529,8 @@ function initBookingPage() {
     if (!curUser && window.SanBongApp?.SanBongDB?.getUser) {
       curUser = window.SanBongApp.SanBongDB.getUser();
     }
-    if (curUser && (curUser.role === 'guest' || curUser.is_guest || ['admin', 'manager', 'staff'].includes(String(curUser.role || '').toLowerCase()))) {
+    const isGuestFlag = (val) => window.SanBongApp?.isTruthyFlag ? window.SanBongApp.isTruthyFlag(val) : (val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true'));
+  if (curUser && (curUser.role === 'guest' || isGuestFlag(curUser.is_guest) || ['admin', 'manager', 'staff'].includes(String(curUser.role || '').toLowerCase()))) {
       curUser = null;
     }
 
@@ -940,7 +941,8 @@ function initPitchSelect() {
 
   const allPitches = db.getPitches().filter(p => p.status !== 'Ẩn');
   const pitches = allPitches.filter(p => Number(p.type) === selectedPitchType);
-  const availablePitches = pitches.filter(p => p.status !== 'Bảo trì' && !p.inMaintenance);
+  const isMaintFlag = (val) => window.SanBongApp?.isTruthyFlag ? window.SanBongApp.isTruthyFlag(val) : (val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true'));
+  const availablePitches = pitches.filter(p => p.status !== 'Bảo trì' && !isMaintFlag(p.inMaintenance));
   const select = document.getElementById('booking-pitch-select');
   if (!select) return;
 
@@ -951,7 +953,7 @@ function initPitchSelect() {
 
   const esc = window.SanBongApp?.escapeHTML || (s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])));
   select.innerHTML = pitches.map(p => {
-    const isMaint = p.status === 'Bảo trì' || Boolean(p.inMaintenance);
+    const isMaint = p.status === 'Bảo trì' || isMaintFlag(p.inMaintenance);
     const priceText = window.SanBongApp ? window.SanBongApp.formatVND(p.basePrice) : (Number(p.basePrice) || 0) + 'đ';
     return `
     <option value="${esc(p.id)}" ${p.id === selectedPitchId ? 'selected' : ''} ${isMaint ? 'disabled' : ''}>

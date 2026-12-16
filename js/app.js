@@ -10,6 +10,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   const ui = window.SanBongUI || {};
 
   window.SanBongApp = Object.assign(window.SanBongApp || {}, {
+    isTruthyFlag: helpers.isTruthyFlag || (val => val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true')),
     escapeHTML: helpers.escapeHTML || (s => s),
     formatVND: helpers.formatVND || (n => Number(n).toLocaleString('vi-VN') + 'đ'),
     formatDateVN: helpers.formatDateVN || (d => d),

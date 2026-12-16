@@ -350,7 +350,12 @@
       if (descPitchEl) descPitchEl.textContent = `${visibleCount} sân`;
     }
 
-    const featuredPitches = allPitches.filter(p => p.status !== 'Ẩn' && p.status !== 'Bảo trì' && !p.inMaintenance);
+    const isMaintFlag = (val) => (
+      window.SanBongApp?.isTruthyFlag
+        ? window.SanBongApp.isTruthyFlag(val)
+        : (val === true || Number(val) === 1 || (typeof val === 'string' && val.trim().toLowerCase() === 'true'))
+    );
+    const featuredPitches = allPitches.filter(p => p.status !== 'Ẩn' && p.status !== 'Bảo trì' && !isMaintFlag(p.inMaintenance));
     if (featuredPitches.length === 0) {
       lastFeaturedSignature = 'EMPTY';
       grid._remainingPitches = [];
@@ -368,7 +373,7 @@
 
     const renderPitchCardHtml = (p) => {
       const safeId = esc(p.id);
-      const isMaint = p.status === 'Bảo trì' || Boolean(p.inMaintenance);
+      const isMaint = p.status === 'Bảo trì' || isMaintFlag(p.inMaintenance);
       const ratingBadge = Number(p.reviewCount || 0) > 0
         ? `<span class="text-[11px] font-bold text-[#0F172A] flex items-center gap-1"><span class="text-[#B45309]" aria-hidden="true">★</span> ${Number(p.rating || 5).toFixed(1)} (${Number(p.reviewCount)})</span>`
         : '';
@@ -442,7 +447,7 @@
       const content = document.getElementById('modal-content');
       if (!modal || !content) return;
 
-      const isMaint = pitch.status === 'Bảo trì' || Boolean(pitch.inMaintenance);
+      const isMaint = pitch.status === 'Bảo trì' || isMaintFlag(pitch.inMaintenance);
 
       content.innerHTML = `
         <div class="flex items-start justify-between">
