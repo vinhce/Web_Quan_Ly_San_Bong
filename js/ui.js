@@ -1099,9 +1099,12 @@ Hệ thống áp dụng các biện pháp mã hóa đường truyền HTTPS/TLS,
       if (!label) continue;
       const isLast = i === total - 1;
       const isMid = i > 0 && !isLast;
-      const url = c.url !== null && c.url !== undefined && String(c.url).trim() !== ''
+      const rawUrl = c.url !== null && c.url !== undefined && String(c.url).trim() !== ''
         ? String(c.url).trim()
         : null;
+      const url = (rawUrl !== null && rawUrl.startsWith('/') && !rawUrl.startsWith('//'))
+        ? getRelativePath(rawUrl.replace(/^\/+/, ''))
+        : rawUrl;
       const safeLabel = escapeHTML(label);
       const idAttr = c.id ? ` id="${escapeHTML(String(c.id))}"` : '';
       const liClass = `sb-breadcrumb-item${isMid ? ' sb-breadcrumb-mid' : ''}`;

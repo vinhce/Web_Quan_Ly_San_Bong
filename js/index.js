@@ -292,13 +292,14 @@
         const d = document.getElementById('search-date')?.value || '';
         const t = document.getElementById('search-type')?.value || 'all';
         const tm = document.getElementById('search-time')?.value || 'all';
+        const getRel = (p) => (app?.getRelativePath ? app.getRelativePath(p) : ('/' + String(p || '').replace(/^\/+/, '')));
         if (/^S\d+$/i.test(tm)) {
           const qp = [`date=${encodeURIComponent(d)}`, `slotId=${encodeURIComponent(tm)}`];
           if (t !== 'all') qp.push(`type=${encodeURIComponent(t)}`);
-          window.location.href = `/booking?${qp.join('&')}`;
+          window.location.href = getRel(`booking?${qp.join('&')}`);
           return;
         }
-        window.location.href = `/fields?date=${encodeURIComponent(d)}&type=${encodeURIComponent(t)}&time=${encodeURIComponent(tm)}`;
+        window.location.href = getRel(`fields?date=${encodeURIComponent(d)}&type=${encodeURIComponent(t)}&time=${encodeURIComponent(tm)}`);
       });
     }
   }
@@ -564,7 +565,7 @@
               ${isMaint ? `
                 <span class="btn-sm btn-disabled flex-1 whitespace-nowrap justify-center text-xs font-bold px-3 opacity-60 cursor-not-allowed">Bảo trì</span>
               ` : `
-                <a href="/booking?pitchId=${encodeURIComponent(p.id)}" aria-label="Đặt ${esc(p.name)} ngay" class="btn-sm btn-primary flex-1 whitespace-nowrap justify-center text-xs font-bold px-3 shadow-sm hover:bg-[#166534] transition-colors">
+                <a href="${app.getRelativePath ? app.getRelativePath(`booking?pitchId=${encodeURIComponent(p.id)}`) : `/booking?pitchId=${encodeURIComponent(p.id)}`}" aria-label="Đặt ${esc(p.name)} ngay" class="btn-sm btn-primary flex-1 whitespace-nowrap justify-center text-xs font-bold px-3 shadow-sm hover:bg-[#166534] transition-colors">
                   Đặt sân ngay
                 </a>
               `}

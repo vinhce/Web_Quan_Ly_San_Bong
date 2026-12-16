@@ -4,6 +4,27 @@ declare(strict_types=1);
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../partials/breadcrumb.php';
 
+function seo_get_app_base_path(): string {
+    $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? ''));
+    if (preg_match('#^(.*?)/api/seo_helper\.php$#i', $script, $m)) {
+        return rtrim($m[1], '/');
+    }
+    return '';
+}
+
+function seo_inject_base_and_rewrite_links(string $html, bool $useHtmlBase): string {
+    $appBase = seo_get_app_base_path();
+    if ($appBase !== '') {
+        $safeBase = htmlspecialchars($appBase, ENT_QUOTES, 'UTF-8');
+        $html = preg_replace('/href="\/(?!\/)/', 'href="' . $safeBase . '/', $html) ?: $html;
+    }
+    if ($useHtmlBase && !preg_match('/<base\s/i', $html)) {
+        $baseHref = htmlspecialchars($appBase . '/html/', ENT_QUOTES, 'UTF-8');
+        $html = preg_replace('/(<head\b[^>]*>)/i', "$1\n  <base href=\"{$baseHref}\">", $html, 1) ?: $html;
+    }
+    return $html;
+}
+
 /**
  * Chuẩn hóa base URL từ APP_URL trong .env (không có dấu / ở cuối).
  */
@@ -272,7 +293,8 @@ function seo_serve_page(string $pageKey): void {
         }
         $file404 = $rootDir . '/html/404.html';
         if (is_file($file404)) {
-            readfile($file404);
+            $html404 = (string)file_get_contents($file404);
+            echo seo_inject_base_and_rewrite_links($html404, true);
         } else {
             echo '<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><meta name="robots" content="noindex, nofollow"><title>404 Không tìm thấy trang</title></head><body><h1>404 Không tìm thấy trang</h1></body></html>';
         }
@@ -310,6 +332,7 @@ function seo_serve_page(string $pageKey): void {
         if ($add !== '') {
             $html = preg_replace('/<\/head>/i', $add . "\n</head>", $html, 1) ?: $html;
         }
+        $html = seo_inject_base_and_rewrite_links($html, true);
         echo $html;
         return;
     }
@@ -367,6 +390,7 @@ function seo_serve_page(string $pageKey): void {
     if ($add !== '') {
         $html = preg_replace('/<\/head>/i', $add . "\n</head>", $html, 1) ?: $html;
     }
+    $html = seo_inject_base_and_rewrite_links($html, $pageKey !== 'home');
     echo $html;
 }
 
