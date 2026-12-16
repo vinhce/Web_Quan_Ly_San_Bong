@@ -126,12 +126,12 @@
       let left = Math.max(0, Number(seconds) || 0);
       if (left <= 0) {
         resendBtn.disabled = false;
-        resendBtn.textContent = 'Gửi lại SMS';
+        resendBtn.textContent = 'Gửi lại Email';
         return;
       }
       const tick = () => {
         resendBtn.disabled = left > 0;
-        resendBtn.textContent = left > 0 ? `Gửi lại SMS (${left}s)` : 'Gửi lại SMS';
+        resendBtn.textContent = left > 0 ? `Gửi lại Email (${left}s)` : 'Gửi lại Email';
         if (left <= 0) clearCountdown();
       };
       tick();
@@ -206,7 +206,7 @@
           setAlert('');
           setVisible(form, false);
           setVisible(successPanel, true);
-          if (successMessage) successMessage.textContent = res.message || 'Hệ thống đã gửi mã khôi phục mật khẩu qua SMS tới số điện thoại của bạn.';
+          if (successMessage) successMessage.textContent = res.message || 'Nếu số điện thoại đã đăng ký và có liên kết Email, hướng dẫn khôi phục mật khẩu sẽ được gửi qua Email trong ít phút.';
           return startResendCooldown(res?.data?.cooldown_seconds);
         }
         await handleHttpFailure(response.status, res, payload, allowCsrfRetry);
@@ -225,7 +225,7 @@
       isSubmitting = loading;
       if (!submitBtn) return;
       submitBtn.disabled = loading;
-      submitBtn.textContent = loading ? 'Đang kiểm tra...' : 'Gửi mã SMS khôi phục';
+      submitBtn.textContent = loading ? 'Đang kiểm tra...' : 'Gửi yêu cầu qua Email';
       submitBtn.setAttribute('aria-busy', loading ? 'true' : 'false');
     };
 

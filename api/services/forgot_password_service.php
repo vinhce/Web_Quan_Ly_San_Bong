@@ -57,7 +57,7 @@ function handle_forgot_password(PDO $pdo, array $data): void {
         'FORGOT_PASSWORD_REQUEST',
         null,
         null,
-        'Yêu cầu khôi phục mật khẩu qua SMS cho SĐT ' . $maskedPhone,
+        'Yêu cầu khôi phục mật khẩu qua Email cho SĐT ' . $maskedPhone,
         ['id' => (int)$user['id'], 'username' => $user['username'], 'role' => $user['role']],
         'user'
     );
@@ -67,8 +67,8 @@ function handle_forgot_password(PDO $pdo, array $data): void {
 function forgot_password_success_response(): void {
     json_response([
         'success' => true,
-        'data' => ['sms_sent' => true, 'cooldown_seconds' => 30],
-        'message' => 'Nếu số điện thoại đã đăng ký, mã khôi phục sẽ được gửi qua SMS trong ít phút.',
+        'data' => ['sms_sent' => true, 'email_sent' => true, 'cooldown_seconds' => 30],
+        'message' => 'Nếu số điện thoại đã đăng ký và có liên kết Email, hướng dẫn khôi phục mật khẩu sẽ được gửi qua Email trong ít phút.',
         'ref_code' => 'OK_FORGOT_PASSWORD_SMS_SENT',
     ], 200);
 }
