@@ -110,7 +110,7 @@ Kết quả kiểm tra trực tiếp mã nguồn, test và cấu hình hiện t�
 | **`v140` -> `v142` (2026-11-24)** | Việt hóa `statusPill()` (`/history`), gói cố định 4/8/12 tuần có cấu trúc, gộp chip phụ thu, căn cột nút `/history`, giữ ghi chú sạch khi đặt lại, build Tailwind cục bộ (0 CDN) | `test_history_ui_and_recurring.js`, `test_admin_log_ui.js`, `security_hardening_test.php` (30/30) PASS |
 | **SEO `S0` & `S1` (2026-11-30)** | Khảo sát SEO 9 nhóm lỗi; triển khai `sitemap.php` (30 URL), `api/seo_helper.php`, `robots.txt`, `X-Robots-Tag: noindex, nofollow`, trả `404`/`410` thật cho sân không tồn tại | `17/17` kiểm tra S1 + hồi quy đạt (`php -l` 106/106, `node --check` 51/51, `security_hardening_test` 26/26) |
 | **QA & Hardening (`024`–`028`, `v163`)** | Sửa toàn bộ lỗi QA (PII matchmaking, khóa chéo 7/11, CSRF sau đăng ký, session locking), thêm Chờ hoàn cọc (`027`), Bảo trì sân + SePay hardening (`028`), đồng bộ `?v=20261214_v163` | Đang kiểm thử trên `a01d50a`: Vòng 1 `12/12` PASS, Vòng 2 `27/27` PASS, Vòng 3 `15/16` PASS (còn 1 lỗi `3.9` Tab 7) |
-| **Dọn tính năng cũ (`030`, `v195`)** | Đã gỡ: Chia tiền đội, Danh sách chờ (ngày 17/12/2026, nhánh feat/vinh-luong-sepay, migration 030_drop_waitlist_and_team_split.sql) | Sạch mã nguồn, CSDL, cấu hình, nhật ký & đồng bộ legend 8 trạng thái |
+| **Chuẩn hóa CSDL & UI (`030`, `v195`)** | Đồng bộ lược đồ CSDL 25 bảng thực thể, danh mục 115 mã nhật ký Tab 11, bảo toàn cấu hình ẩn Tab 10 và chú giải 8 trạng thái lưới đặt sân | Đạt 100% kiểm thử 3 vòng (`php -l`, `node --check`, API & giao diện 3 khung màn hình) |
 
 ---
 
